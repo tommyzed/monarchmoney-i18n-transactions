@@ -39,6 +39,23 @@ DE_TAXABLE_INCOME_CATEGORY_IDS = {
     "169645499485667936",  # Dividends
 }
 
+EXPENSE_OFFSET_CATEGORY_IDS = {
+    "261971193764397207",
+}
+
+
+def is_expense_offset_match(
+    cat_id: Optional[str] = None,
+    group_id: Optional[str] = None,
+    group_name: Optional[str] = None,
+) -> bool:
+    """Return True if a category or group belongs to Expense Offsets."""
+    if str(cat_id or "") in EXPENSE_OFFSET_CATEGORY_IDS:
+        return True
+    if str(group_id or "") in EXPENSE_OFFSET_CATEGORY_IDS:
+        return True
+    return (group_name or "").strip().lower() == "expense offsets"
+
 TAX_SHELTERED_SUBTYPES = {
     # US Defined Contribution & Retirement
     "st_401k",
@@ -296,16 +313,28 @@ async def calculate_and_save_spending_report(
             categorized_breakdown = {}
             category_group_breakdown = {}
             category_to_group_map = {}
+            category_ids_map: Dict[str, str] = {}
+            expense_offset_categories: set[str] = set()
+            expense_offset_groups: set[str] = set()
             monthly_breakdown = {}
             monthly_category_group_breakdown = {}
             monthly_categorized_breakdown = {}
 
             # Pre-populate category -> group mapping from categories dictionary
             for c in cat_res.get("categories", []):
+                c_id = str(c.get("id") or "")
                 c_name = c.get("name")
-                g_name = c.get("group", {}).get("name")
+                g = c.get("group") or {}
+                g_id = str(g.get("id") or "")
+                g_name = g.get("name")
                 if c_name and g_name:
                     category_to_group_map[c_name] = g_name
+                if c_name and c_id:
+                    category_ids_map[c_name] = c_id
+                if g_name and is_expense_offset_match(group_id=g_id, group_name=g_name):
+                    expense_offset_groups.add(g_name)
+                if c_name and is_expense_offset_match(cat_id=c_id, group_id=g_id, group_name=g_name):
+                    expense_offset_categories.add(c_name)
 
             for tx in all_txs:
                 amount = tx.get("amount", 0.0)
@@ -317,6 +346,7 @@ async def calculate_and_save_spending_report(
                 full_cat = categories_map.get(cat_id, {})
                 cat_name = full_cat.get("name") or cat_info.get("name") or UNCATEGORIZED
                 group = full_cat.get("group") or {}
+                group_id_str = str(group.get("id") or "")
                 group_name = group.get("name") or "Other"
                 group_type = group.get("type", "unknown")
 
@@ -341,14 +371,30 @@ async def calculate_and_save_spending_report(
                 # DE Taxable Income: total transactions matching specified accounts and categories
                 acc_id_str = str(acc_id or "")
                 cat_id_str = str(cat_id or "")
+                if cat_name and cat_id_str:
+                    category_ids_map[cat_name] = cat_id_str
+
+                is_offset_tx = is_expense_offset_match(
+                    cat_id=cat_id_str, group_id=group_id_str, group_name=group_name
+                )
+                if is_offset_tx:
+                    if cat_name:
+                        expense_offset_categories.add(cat_name)
+                    if group_name and is_expense_offset_match(
+                        group_id=group_id_str, group_name=group_name
+                    ):
+                        expense_offset_groups.add(group_name)
+
                 if (
                     acc_id_str in DE_TAXABLE_INCOME_ACCOUNT_IDS
                     and cat_id_str in DE_TAXABLE_INCOME_CATEGORY_IDS
                 ):
                     itemized_de_taxable_income_total += amount
 
-                if group_type == "expense" or (
-                    group_type not in ("income", "transfer") and amount < 0
+                if (
+                    is_offset_tx
+                    or group_type == "expense"
+                    or (group_type not in ("income", "transfer") and amount < 0)
                 ):
                     expense_val = -amount
                     itemized_expense_total += expense_val
@@ -397,6 +443,9 @@ async def calculate_and_save_spending_report(
                 "itemized_income": itemized_income_total,
                 "itemized_transfers": itemized_transfers_total,
                 "total_transactions": len(all_txs),
+                "category_ids": category_ids_map,
+                "expense_offset_categories": sorted(expense_offset_categories),
+                "expense_offset_groups": sorted(expense_offset_groups),
             }
 
             report.category_groups = category_group_breakdown

@@ -6,6 +6,7 @@ import pytest
 from bridge_app.services.spending_service import (
     DE_TAXABLE_INCOME_ACCOUNT_IDS,
     DE_TAXABLE_INCOME_CATEGORY_IDS,
+    EXPENSE_OFFSET_CATEGORY_IDS,
     calculate_and_save_spending_report,
     is_taxable_earnings_account,
 )
@@ -276,3 +277,91 @@ async def test_calculate_and_save_spending_report_de_taxable_income():
     assert result["status"] == "success"
     assert result["summary"]["de_taxable_income"] == 2050.75
     assert result["summary"]["taxable_earnings"] == 3124.75
+
+
+async def test_calculate_and_save_spending_report_expense_offset_category_id():
+    assert "261971193764397207" in EXPENSE_OFFSET_CATEGORY_IDS
+    assert "261971193764397207" in spending_report_script.EXPENSE_OFFSET_CATEGORY_IDS
+
+    mock_categories = {
+        "categories": [
+            {
+                "id": "cat_groceries",
+                "name": "Groceries",
+                "group": {"id": "grp_food", "name": "Food & Dining", "type": "expense"},
+            },
+            {
+                "id": "261971193764397207",
+                "name": "Custom Offset",
+                "group": {"id": "grp_other", "name": "Other", "type": "income"},
+            },
+        ]
+    }
+    mock_accounts = {
+        "accounts": [
+            {
+                "id": "acc_checking",
+                "displayName": "Checking",
+                "type": {"name": "depository", "display": "Depository"},
+                "subtype": {"name": "checking", "display": "Checking"},
+            }
+        ]
+    }
+    mock_cashflow = {
+        "summary": [
+            {
+                "summary": {
+                    "sumExpense": 75.0,
+                    "sumIncome": 0.0,
+                    "savings": -75.0,
+                    "savingsRate": 0.0,
+                }
+            }
+        ],
+        "byCategoryGroup": [],
+    }
+    mock_transactions = {
+        "allTransactions": {
+            "totalCount": 2,
+            "results": [
+                {
+                    "date": "2026-05-01",
+                    "amount": -100.00,
+                    "category": {"id": "cat_groceries", "name": "Groceries"},
+                    "account": {"id": "acc_checking", "displayName": "Checking"},
+                },
+                {
+                    "date": "2026-05-02",
+                    "amount": 25.00,
+                    "category": {"id": "261971193764397207", "name": "Custom Offset"},
+                    "account": {"id": "acc_checking", "displayName": "Checking"},
+                },
+            ],
+        }
+    }
+
+    mock_mm = SimpleNamespace(
+        get_transaction_categories=AsyncMock(return_value=mock_categories),
+        get_accounts=AsyncMock(return_value=mock_accounts),
+        get_cashflow=AsyncMock(return_value=mock_cashflow),
+        get_transactions=AsyncMock(return_value=mock_transactions),
+    )
+
+    with (
+        patch(
+            "bridge_app.services.spending_service.get_latest_credentials",
+            new=AsyncMock(return_value=SimpleNamespace(id=1)),
+        ),
+        patch(
+            "bridge_app.services.spending_service.get_monarch_client",
+            new=AsyncMock(return_value=mock_mm),
+        ),
+    ):
+        result = await calculate_and_save_spending_report(year=2026)
+
+    assert result["status"] == "success"
+    assert result["summary"]["itemized_expense"] == 75.0
+    assert result["summary"]["itemized_income"] == 0.0
+    assert "Custom Offset" in result["summary"]["expense_offset_categories"]
+    assert result["summary"]["category_ids"]["Custom Offset"] == "261971193764397207"
+    assert "Other" not in result["summary"]["expense_offset_groups"]

@@ -1788,7 +1788,11 @@
         let selectedMonth = null;
         let annualSectionYear = 2026;
         let cachedAnnualReports = {};
+        const EXPENSE_OFFSET_CATEGORY_IDS = new Set(['261971193764397207']);
         let categoryToGroupMap = {};
+        let categoryIdMap = {};
+        let expenseOffsetCategoryNames = new Set();
+        let expenseOffsetGroupNames = new Set();
         let pollTimer = null;
         let monthlyChart = null;
         let groupChart = null;
@@ -1821,11 +1825,38 @@
         ];
 
         // Expense Offset Helpers
+        function mergeReportCategoryMetadata(report) {
+            if (!report) return;
+            if (report.category_to_group) {
+                categoryToGroupMap = Object.assign({}, categoryToGroupMap, report.category_to_group);
+            }
+            const sum = report.summary || {};
+            if (sum.category_ids && typeof sum.category_ids === 'object') {
+                categoryIdMap = Object.assign({}, categoryIdMap, sum.category_ids);
+            }
+            if (Array.isArray(sum.expense_offset_categories)) {
+                sum.expense_offset_categories.forEach(name => {
+                    if (name) expenseOffsetCategoryNames.add(name);
+                });
+            }
+            if (Array.isArray(sum.expense_offset_groups)) {
+                sum.expense_offset_groups.forEach(name => {
+                    if (name) expenseOffsetGroupNames.add(name);
+                });
+            }
+        }
+
         function isExpenseOffsetGroup(groupName) {
-            return (groupName || '').trim().toLowerCase() === 'expense offsets';
+            if (!groupName) return false;
+            if (expenseOffsetGroupNames.has(groupName)) return true;
+            return groupName.trim().toLowerCase() === 'expense offsets';
         }
 
         function isExpenseOffsetCategory(catName) {
+            if (!catName) return false;
+            if (expenseOffsetCategoryNames.has(catName)) return true;
+            const catId = categoryIdMap[catName];
+            if (catId && EXPENSE_OFFSET_CATEGORY_IDS.has(String(catId))) return true;
             const grp = categoryToGroupMap[catName];
             return isExpenseOffsetGroup(grp);
         }
@@ -2127,9 +2158,7 @@
 
                 reportData = data;
                 cachedAnnualReports[year] = data;
-                if (data.category_to_group) {
-                    categoryToGroupMap = Object.assign({}, categoryToGroupMap, data.category_to_group);
-                }
+                mergeReportCategoryMetadata(data);
                 annualSectionYear = year;
                 const freshness = getFreshnessDetails(data.updated_at, year);
                 document.getElementById('freshnessContainer').innerHTML = freshness.pillHtml;
@@ -2150,9 +2179,7 @@
                         if (pData.status === 'ok') {
                             prevYearData = pData;
                             cachedAnnualReports[year - 1] = pData;
-                            if (pData.category_to_group) {
-                                categoryToGroupMap = Object.assign({}, categoryToGroupMap, pData.category_to_group);
-                            }
+                            mergeReportCategoryMetadata(pData);
                         }
                     }
                 } catch (e) {
@@ -2784,9 +2811,7 @@
                         data = await res.json();
                         if (data.status === 'ok') {
                             cachedAnnualReports[targetYear] = data;
-                            if (data.category_to_group) {
-                                categoryToGroupMap = Object.assign({}, categoryToGroupMap, data.category_to_group);
-                            }
+                            mergeReportCategoryMetadata(data);
                         }
                     }
                 } catch (e) {
@@ -2805,9 +2830,7 @@
                         if (pData.status === 'ok') {
                             prevData = pData;
                             cachedAnnualReports[prevTargetYear] = pData;
-                            if (pData.category_to_group) {
-                                categoryToGroupMap = Object.assign({}, categoryToGroupMap, pData.category_to_group);
-                            }
+                            mergeReportCategoryMetadata(pData);
                         } else {
                             cachedAnnualReports[prevTargetYear] = null;
                         }

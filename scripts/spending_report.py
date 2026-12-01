@@ -28,9 +28,11 @@ from bridge_app.database import AsyncSessionLocal
 from bridge_app.services.monarch import get_latest_credentials, get_monarch_client
 from bridge_app.services.spending_service import (
     is_taxable_earnings_account,
+    is_expense_offset_match,
     TAXABLE_EARNINGS_CATEGORIES,
     DE_TAXABLE_INCOME_ACCOUNT_IDS,
     DE_TAXABLE_INCOME_CATEGORY_IDS,
+    EXPENSE_OFFSET_CATEGORY_IDS,
 )
 
 
@@ -177,16 +179,28 @@ async def fetch_spending_report(
         categorized_breakdown = {}
         category_group_breakdown = {}
         category_to_group_map = {}
+        category_ids_map = {}
+        expense_offset_categories = set()
+        expense_offset_groups = set()
         monthly_breakdown = {}
         monthly_category_group_breakdown = {}
         monthly_categorized_breakdown = {}
 
         # Pre-populate category -> group mapping from categories dictionary
         for c in categories_data.get("categories", []):
+            c_id = str(c.get("id") or "")
             c_name = c.get("name")
-            g_name = c.get("group", {}).get("name")
+            g = c.get("group") or {}
+            g_id = str(g.get("id") or "")
+            g_name = g.get("name")
             if c_name and g_name:
                 category_to_group_map[c_name] = g_name
+            if c_name and c_id:
+                category_ids_map[c_name] = c_id
+            if g_name and is_expense_offset_match(group_id=g_id, group_name=g_name):
+                expense_offset_groups.add(g_name)
+            if c_name and is_expense_offset_match(cat_id=c_id, group_id=g_id, group_name=g_name):
+                expense_offset_categories.add(c_name)
 
         for tx in all_txs:
             amount = tx.get("amount", 0.0)
@@ -198,6 +212,7 @@ async def fetch_spending_report(
             full_cat = categories_map.get(cat_id, {})
             cat_name = full_cat.get("name") or cat_info.get("name") or UNCATEGORIZED
             group = full_cat.get("group") or {}
+            group_id_str = str(group.get("id") or "")
             group_name = group.get("name") or "Other"
             group_type = group.get("type", "unknown")
 
@@ -219,13 +234,27 @@ async def fetch_spending_report(
             # DE Taxable Income: total transactions matching specified accounts and categories
             acc_id_str = str(acc_id or "")
             cat_id_str = str(cat_id or "")
+            if cat_name and cat_id_str:
+                category_ids_map[cat_name] = cat_id_str
+
+            is_offset_tx = is_expense_offset_match(
+                cat_id=cat_id_str, group_id=group_id_str, group_name=group_name
+            )
+            if is_offset_tx:
+                if cat_name:
+                    expense_offset_categories.add(cat_name)
+                if group_name and is_expense_offset_match(
+                    group_id=group_id_str, group_name=group_name
+                ):
+                    expense_offset_groups.add(group_name)
+
             if (
                 acc_id_str in DE_TAXABLE_INCOME_ACCOUNT_IDS
                 and cat_id_str in DE_TAXABLE_INCOME_CATEGORY_IDS
             ):
                 itemized_de_taxable_income_total += amount
 
-            if group_type == "expense" or (group_type not in ("income", "transfer") and amount < 0):
+            if is_offset_tx or group_type == "expense" or (group_type not in ("income", "transfer") and amount < 0):
                 expense_val = -amount
                 itemized_expense_total += expense_val
                 categorized_breakdown[cat_name] = (
@@ -286,6 +315,9 @@ async def fetch_spending_report(
                     "itemized_income": itemized_income_total,
                     "itemized_transfers": itemized_transfers_total,
                     "total_transactions": len(all_txs),
+                    "category_ids": category_ids_map,
+                    "expense_offset_categories": sorted(expense_offset_categories),
+                    "expense_offset_groups": sorted(expense_offset_groups),
                 }
                 db_report.category_groups = category_group_breakdown
                 db_report.categories = categorized_breakdown
@@ -318,6 +350,9 @@ async def fetch_spending_report(
                 "total_transfers": itemized_transfers_total,
                 "taxable_earnings": round(itemized_taxable_earnings_total, 2),
                 "de_taxable_income": round(itemized_de_taxable_income_total, 2),
+                "category_ids": category_ids_map,
+                "expense_offset_categories": sorted(expense_offset_categories),
+                "expense_offset_groups": sorted(expense_offset_groups),
             },
             "server_group_aggregates": server_group_aggregates,
             "category_groups": category_group_breakdown,
@@ -356,11 +391,13 @@ def print_formatted_report(data: dict, top_n: int = 15):
     print()
 
     cat_to_group = data.get("category_to_group") or {}
+    offset_cats = set(itemized_sum.get("expense_offset_categories") or [])
+    offset_groups = set(itemized_sum.get("expense_offset_groups") or [])
 
     print("--- SPENDING BY CATEGORY GROUP ---")
     total_exp = server_sum["total_expense"] if server_sum["total_expense"] > 0 else 1.0
     for g_name, amt in sorted(cat_groups.items(), key=lambda x: abs(x[1]), reverse=True):
-        is_offset = (g_name or "").strip().lower() == "expense offsets"
+        is_offset = (g_name in offset_groups) or ((g_name or "").strip().lower() == "expense offsets")
         display_amt = abs(amt) if is_offset else amt
         pct = (abs(amt) if is_offset else amt) / total_exp * 100
         tag = " [OFFSET]" if is_offset else ""
@@ -370,7 +407,11 @@ def print_formatted_report(data: dict, top_n: int = 15):
     print(f"--- TOP {top_n} SPENDING CATEGORIES ---")
     sorted_cats = sorted(categories.items(), key=lambda x: abs(x[1]), reverse=True)[:top_n]
     for c_name, amt in sorted_cats:
-        is_offset = (cat_to_group.get(c_name, "").strip().lower() == "expense offsets") or amt < 0
+        is_offset = (
+            c_name in offset_cats
+            or cat_to_group.get(c_name, "").strip().lower() == "expense offsets"
+            or amt < 0
+        )
         display_amt = abs(amt) if is_offset else amt
         pct = (abs(amt) if is_offset else amt) / total_exp * 100
         tag = " [OFFSET]" if is_offset else ""
