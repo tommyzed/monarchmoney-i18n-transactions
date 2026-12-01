@@ -29,10 +29,15 @@ from bridge_app.services.monarch import get_latest_credentials, get_monarch_clie
 from bridge_app.services.spending_service import (
     is_taxable_earnings_account,
     is_expense_offset_match,
+    compute_cc_fees_vs_benefits,
     TAXABLE_EARNINGS_CATEGORIES,
     DE_TAXABLE_INCOME_ACCOUNT_IDS,
     DE_TAXABLE_INCOME_CATEGORY_IDS,
     EXPENSE_OFFSET_CATEGORY_IDS,
+    CC_ANNUAL_FEE_CATEGORY_ID,
+    CC_BENEFIT_TAG_ID,
+    CC_ANNUAL_FEE_CATEGORY_IDS,
+    CC_BENEFIT_TAG_IDS,
 )
 
 
@@ -285,6 +290,7 @@ async def fetch_spending_report(
         sum_income = server_summary.get("sumIncome") or 0.0
         sum_savings = server_summary.get("savings") or 0.0
         sum_savings_rate = server_summary.get("savingsRate") or 0.0
+        cc_fees_vs_benefits = compute_cc_fees_vs_benefits(all_txs, accounts_map)
 
         if save_db:
             from bridge_app.models import SpendingReport
@@ -318,6 +324,7 @@ async def fetch_spending_report(
                     "category_ids": category_ids_map,
                     "expense_offset_categories": sorted(expense_offset_categories),
                     "expense_offset_groups": sorted(expense_offset_groups),
+                    "cc_fees_vs_benefits": cc_fees_vs_benefits,
                 }
                 db_report.category_groups = category_group_breakdown
                 db_report.categories = categorized_breakdown
@@ -353,6 +360,7 @@ async def fetch_spending_report(
                 "category_ids": category_ids_map,
                 "expense_offset_categories": sorted(expense_offset_categories),
                 "expense_offset_groups": sorted(expense_offset_groups),
+                "cc_fees_vs_benefits": cc_fees_vs_benefits,
             },
             "server_group_aggregates": server_group_aggregates,
             "category_groups": category_group_breakdown,
@@ -422,6 +430,24 @@ def print_formatted_report(data: dict, top_n: int = 15):
     for m_key in sorted(monthly.keys()):
         amt = monthly[m_key]
         print(f"  {m_key} : ${amt:>10,.2f}")
+
+    cc_data = itemized_sum.get("cc_fees_vs_benefits") or {}
+    cc_cards = cc_data.get("cards") or []
+    if cc_cards:
+        cc_totals = cc_data.get("totals") or {}
+        print()
+        print("--- CREDIT CARD ANNUAL FEES VS. BENEFITS ---")
+        print(
+            f"  {'All Credit Cards':<30} | Fees: ${cc_totals.get('annual_fees', 0.0):>8,.2f} | "
+            f"Benefits: ${cc_totals.get('benefits', 0.0):>8,.2f} | "
+            f"Net: ${cc_totals.get('net_value', 0.0):>+9,.2f}"
+        )
+        for card in cc_cards:
+            print(
+                f"  {card.get('account_name', 'Unknown'):<30} | Fees: ${card.get('annual_fees', 0.0):>8,.2f} | "
+                f"Benefits: ${card.get('benefits', 0.0):>8,.2f} | "
+                f"Net: ${card.get('net_value', 0.0):>+9,.2f}"
+            )
     print("=" * len(header))
 
 

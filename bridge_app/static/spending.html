@@ -68,7 +68,7 @@
             background: var(--bg-primary);
             color: var(--text-primary);
             min-height: 100vh;
-            overflow-x: hidden;
+            overflow-x: clip;
         }
 
         /* Ambient background glow */
@@ -268,16 +268,29 @@
 
         /* Controls / Year Bar */
         .controls-bar {
+            position: sticky;
+            top: var(--header-actual-height, 71px);
+            z-index: 90;
             display: flex;
             justify-content: space-between;
             align-items: center;
             flex-wrap: wrap;
             gap: 16px;
             margin-bottom: 2rem;
-            background: var(--bg-card);
+            background: rgba(15, 15, 26, 0.88);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
             border: 1px solid var(--border);
             padding: 1rem 1.25rem;
             border-radius: var(--radius);
+            box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.35);
+            transition: box-shadow 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+        }
+
+        .controls-bar.is-stuck {
+            border-color: rgba(99, 102, 241, 0.35);
+            box-shadow: 0 10px 28px -4px rgba(0, 0, 0, 0.55);
+            background: rgba(15, 15, 26, 0.96);
         }
 
         .year-selector {
@@ -1093,6 +1106,161 @@
             white-space: nowrap;
         }
 
+        /* Credit Card Fees vs Benefits Comparison Table */
+        .sr-only {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            margin: -1px;
+            overflow: hidden;
+            clip: rect(0, 0, 0, 0);
+            white-space: nowrap;
+            border: 0;
+        }
+
+        .cc-comparison-table th,
+        .cc-comparison-table td {
+            font-variant-numeric: tabular-nums;
+            vertical-align: middle;
+        }
+
+        .cc-comparison-table th.num-col,
+        .cc-comparison-table td.num-col {
+            text-align: right;
+            white-space: nowrap;
+        }
+
+        .cc-comparison-table tbody th[scope="row"] {
+            text-align: left;
+            text-transform: none;
+            letter-spacing: normal;
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            padding: 12px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+        }
+
+        .cc-comparison-table tbody tr:hover th[scope="row"] {
+            background: rgba(255, 255, 255, 0.02);
+        }
+
+        .cc-comparison-table tr.cc-summary-row th[scope="row"],
+        .cc-comparison-table tr.cc-summary-row td {
+            background: rgba(99, 102, 241, 0.1);
+            border-top: 1px solid rgba(99, 102, 241, 0.25);
+            border-bottom: 2px solid rgba(255, 255, 255, 0.14);
+            font-weight: 700;
+            color: var(--text-primary);
+        }
+
+        .cc-comparison-table tr.cc-summary-row:hover th[scope="row"],
+        .cc-comparison-table tr.cc-summary-row:hover td {
+            background: rgba(99, 102, 241, 0.14);
+        }
+
+        .cc-card-cell {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            min-width: 0;
+        }
+
+        .cc-card-name {
+            color: var(--text-primary);
+            font-weight: 600;
+            line-height: 1.3;
+            word-break: break-word;
+        }
+
+        .cc-summary-row .cc-card-name {
+            font-weight: 700;
+        }
+
+        .cc-card-meta {
+            font-size: 0.74rem;
+            font-weight: 500;
+            color: var(--text-muted);
+            line-height: 1.2;
+        }
+
+        .cc-fee-val {
+            color: #fda4af;
+            font-weight: 600;
+        }
+
+        .cc-benefit-val {
+            color: #6ee7b7;
+            font-weight: 600;
+        }
+
+        .cc-zero-val {
+            color: var(--text-muted);
+            font-weight: 500;
+        }
+
+        .cc-net-pos {
+            color: #10b981;
+            font-weight: 700;
+        }
+
+        .cc-net-neg {
+            color: #fda4af;
+            font-weight: 700;
+        }
+
+        .cc-net-zero {
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+
+        .cc-offset-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 2px 8px;
+            border-radius: 999px;
+            font-size: 0.74rem;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .cc-offset-badge.offset-high {
+            background: rgba(16, 185, 129, 0.15);
+            color: #6ee7b7;
+            border: 1px solid rgba(16, 185, 129, 0.35);
+        }
+
+        .cc-offset-badge.offset-mid {
+            background: rgba(245, 158, 11, 0.14);
+            color: #fde68a;
+            border: 1px solid rgba(245, 158, 11, 0.35);
+        }
+
+        .cc-offset-badge.offset-low {
+            background: rgba(244, 63, 94, 0.14);
+            color: #fda4af;
+            border: 1px solid rgba(244, 63, 94, 0.35);
+        }
+
+        .cc-offset-badge.offset-neutral {
+            background: rgba(255, 255, 255, 0.05);
+            color: var(--text-muted);
+            border: 1px solid var(--border);
+        }
+
+        .cc-net-cell {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 2px;
+        }
+
+        .cc-net-sub-mobile {
+            display: none;
+        }
+
         [data-tooltip] {
             cursor: help;
         }
@@ -1351,6 +1519,9 @@
             .controls-bar {
                 flex-direction: column;
                 align-items: stretch;
+                padding: 0.7rem 0.9rem;
+                gap: 10px;
+                border-radius: 12px;
             }
 
             .action-group {
@@ -1534,6 +1705,34 @@
 
             .cat-amount-sub-mobile span {
                 font-size: 0.75rem !important;
+            }
+
+            .custom-table th.col-cc-offset,
+            .custom-table td.col-cc-offset {
+                display: none !important;
+            }
+
+            .cc-comparison-table tbody th[scope="row"] {
+                padding: 0.55rem 0.45rem;
+                font-size: 0.84rem;
+            }
+
+            .cc-card-name {
+                font-size: 0.84rem;
+            }
+
+            .cc-card-meta {
+                font-size: 0.68rem;
+            }
+
+            .cc-net-sub-mobile {
+                display: inline-flex;
+                align-items: center;
+                font-size: 0.72rem;
+                color: var(--text-muted);
+                line-height: 1.2;
+                white-space: nowrap;
+                font-weight: 500;
             }
         }
 
@@ -2029,8 +2228,53 @@
             }
         }
 
+        function setupStickyControlsBar() {
+            const headerEl = document.querySelector('.header');
+            const controlsBarEl = document.querySelector('.controls-bar');
+            if (!controlsBarEl) return;
+
+            let observer = null;
+            let sentinel = document.getElementById('controlsBarSentinel');
+            if (!sentinel) {
+                sentinel = document.createElement('div');
+                sentinel.id = 'controlsBarSentinel';
+                sentinel.setAttribute('aria-hidden', 'true');
+                sentinel.style.cssText = 'height: 1px; width: 100%; margin-bottom: -1px; pointer-events: none; visibility: hidden;';
+                controlsBarEl.parentNode.insertBefore(sentinel, controlsBarEl);
+            }
+
+            function syncHeaderHeightAndObserver() {
+                const headerHeight = headerEl ? Math.ceil(headerEl.getBoundingClientRect().height || headerEl.offsetHeight || 71) : 71;
+                document.documentElement.style.setProperty('--header-actual-height', `${headerHeight}px`);
+
+                if (observer) {
+                    observer.disconnect();
+                }
+                if ('IntersectionObserver' in window) {
+                    observer = new IntersectionObserver(
+                        ([entry]) => {
+                            controlsBarEl.classList.toggle('is-stuck', !entry.isIntersecting);
+                        },
+                        {
+                            threshold: [0, 1],
+                            rootMargin: `-${headerHeight + 1}px 0px 0px 0px`
+                        }
+                    );
+                    observer.observe(sentinel);
+                }
+            }
+
+            syncHeaderHeightAndObserver();
+            window.addEventListener('resize', syncHeaderHeightAndObserver, { passive: true });
+            if (document.fonts && document.fonts.ready) {
+                document.fonts.ready.then(syncHeaderHeightAndObserver).catch(() => {});
+            }
+        }
+
         // Init App
         async function init() {
+            setupStickyControlsBar();
+
             // Check if returned from app update
             if (new URLSearchParams(window.location.search).get('updated') === '1') {
                 showToast("✨ Updated to the latest version!", "success");
@@ -2386,6 +2630,21 @@
                         </div>
                     </div>
                 </div>
+
+                <!-- Credit Card Annual Fees vs. Benefits Comparison -->
+                <section class="section-card deferred-table-section" id="ccFeesBenefitsCard">
+                    <div class="drilldown-header">
+                        <div class="drilldown-header-left">
+                            <span class="drilldown-title-full">💳 Credit Card Fees vs. Benefits</span>
+                            <span class="drilldown-title-short">💳 CC Fees vs. Benefits</span>
+                            <span id="ccYearBadge" class="month-active-badge">${data.year || currentYear}</span>
+                        </div>
+                        <div class="drilldown-header-right">
+                            <span id="ccHeaderNetBadge" class="drilldown-total-spend"></span>
+                        </div>
+                    </div>
+                    <div id="ccFeesBenefitsContainer"></div>
+                </section>
             `;
 
             // Render Charts & Monthly Drill-Down
@@ -2394,6 +2653,9 @@
 
             // Render Annual Category Group & Ranked Categories in-place
             await renderAnnualSection(annualSectionYear);
+
+            // Render Credit Card Fees vs. Benefits Table
+            renderCcFeesVsBenefitsTable(data);
         }
 
         // Helper to retrieve Previous Month data for M/M Comparison
@@ -3073,6 +3335,161 @@
             renderCategoryTable(data.categories || {}, sum.total_expense || 0, query);
         }
 
+        function formatSignedCurrency(val) {
+            const num = Number(val || 0);
+            if (isNaN(num) || Math.abs(num) < 0.005) return '$0.00';
+            return (num > 0 ? '+' : '-') + formatCurrency(Math.abs(num));
+        }
+
+        function formatOffsetDisplay(fees, benefits) {
+            const f = Number(fees || 0);
+            const b = Number(benefits || 0);
+            if (f > 0.005) {
+                const pct = (b / f) * 100;
+                let cls = 'offset-low';
+                if (pct >= 100) cls = 'offset-high';
+                else if (pct >= 50) cls = 'offset-mid';
+                return { text: `${pct.toFixed(0)}%`, cls };
+            }
+            if (b > 0.005) {
+                return { text: 'No Fee', cls: 'offset-high' };
+            }
+            return { text: '—', cls: 'offset-neutral' };
+        }
+
+        function formatCardMeta(card) {
+            const nameLower = String(card?.account_name || '').toLowerCase();
+            const parts = [];
+            const inst = String(card?.institution || '').trim();
+            if (inst && !nameLower.includes(inst.toLowerCase())) {
+                parts.push(inst);
+            }
+            const mask = String(card?.mask || '').trim();
+            if (mask && !nameLower.includes(mask.toLowerCase())) {
+                parts.push(`••••${mask}`);
+            }
+            return parts.join(' · ');
+        }
+
+        function renderCcFeesVsBenefitsTable(data) {
+            const container = document.getElementById('ccFeesBenefitsContainer');
+            const netBadge = document.getElementById('ccHeaderNetBadge');
+            const yearBadge = document.getElementById('ccYearBadge');
+            if (!container) return;
+
+            const targetYear = data?.year || currentYear;
+            if (yearBadge) yearBadge.textContent = `${targetYear}`;
+
+            const ccData = data?.summary?.cc_fees_vs_benefits;
+            if (!ccData) {
+                if (netBadge) netBadge.textContent = '';
+                container.innerHTML = `
+                    <div style="text-align:center; color:var(--text-muted); padding:1.5rem 0.5rem;">
+                        <div>Credit card annual fees &amp; benefits haven't been calculated for ${targetYear} yet.</div>
+                        <button id="ccRecalcBtn" class="recalc-btn" style="margin: 0.85rem auto 0;" onclick="triggerRecalculate()">
+                            <span>🔄</span>
+                            <span>Refresh ${targetYear} Data</span>
+                        </button>
+                    </div>
+                `;
+                return;
+            }
+
+            const cards = Array.isArray(ccData.cards) ? ccData.cards : [];
+            if (cards.length === 0) {
+                if (netBadge) netBadge.textContent = '';
+                container.innerHTML = `
+                    <div style="text-align:center; color:var(--text-muted); padding:1.5rem 0;">
+                        No credit card annual fees or benefits recorded for ${targetYear}.
+                    </div>
+                `;
+                return;
+            }
+
+            const totals = ccData.totals || {};
+            const totalFees = Number(totals.annual_fees || 0);
+            const totalBenefits = Number(totals.benefits || 0);
+            const totalNet = Number(totals.net_value ?? (totalBenefits - totalFees));
+            const cardCount = Number(totals.card_count ?? cards.length);
+
+            if (netBadge) {
+                const netColor = totalNet > 0.005 ? '#10b981' : (totalNet < -0.005 ? '#fda4af' : 'var(--text-muted)');
+                netBadge.style.color = netColor;
+                netBadge.textContent = `Net: ${formatSignedCurrency(totalNet)}`;
+            }
+
+            const buildRowHtml = (labelHtml, metaHtml, fees, benefits, netVal, isSummary = false) => {
+                const feesCls = Math.abs(fees) >= 0.005 ? 'cc-fee-val' : 'cc-zero-val';
+                const benefitsCls = Math.abs(benefits) >= 0.005 ? 'cc-benefit-val' : 'cc-zero-val';
+                const netCls = netVal > 0.005 ? 'cc-net-pos' : (netVal < -0.005 ? 'cc-net-neg' : 'cc-net-zero');
+                const offset = formatOffsetDisplay(fees, benefits);
+                const mobileOffsetText = offset.text.endsWith('%')
+                    ? `${offset.text} offset`
+                    : (offset.text === '—' ? '' : offset.text);
+
+                return `
+                    <tr class="${isSummary ? 'cc-summary-row' : ''}">
+                        <th scope="row">
+                            <div class="cc-card-cell">
+                                <span class="cc-card-name">${labelHtml}</span>
+                                ${metaHtml ? `<span class="cc-card-meta">${metaHtml}</span>` : ''}
+                            </div>
+                        </th>
+                        <td class="num-col"><span class="${feesCls}">${formatCurrency(fees)}</span></td>
+                        <td class="num-col"><span class="${benefitsCls}">${formatCurrency(benefits)}</span></td>
+                        <td class="num-col">
+                            <div class="cc-net-cell">
+                                <span class="${netCls}">${formatSignedCurrency(netVal)}</span>
+                                ${mobileOffsetText ? `<span class="cc-net-sub-mobile">${escHtml(mobileOffsetText)}</span>` : ''}
+                            </div>
+                        </td>
+                        <td class="num-col col-cc-offset">
+                            <span class="cc-offset-badge ${offset.cls}">${escHtml(offset.text)}</span>
+                        </td>
+                    </tr>
+                `;
+            };
+
+            const summaryMeta = `${cardCount} card${cardCount === 1 ? '' : 's'}`;
+            const rowsHtml = [
+                buildRowHtml('All Credit Cards', escHtml(summaryMeta), totalFees, totalBenefits, totalNet, true),
+                ...cards.map(card => {
+                    const meta = formatCardMeta(card);
+                    const fees = Number(card.annual_fees || 0);
+                    const benefits = Number(card.benefits || 0);
+                    const netVal = Number(card.net_value ?? (benefits - fees));
+                    return buildRowHtml(
+                        escHtml(card.account_name || 'Unknown Credit Card'),
+                        meta ? escHtml(meta) : '',
+                        fees,
+                        benefits,
+                        netVal,
+                        false
+                    );
+                })
+            ].join('');
+
+            container.innerHTML = `
+                <div style="overflow-x: auto;">
+                    <table class="custom-table cc-comparison-table" style="font-size:0.88rem;">
+                        <caption class="sr-only">Annual credit card fees compared to credit card benefits for ${targetYear}</caption>
+                        <thead>
+                            <tr>
+                                <th>Credit Card</th>
+                                <th class="num-col">Annual Fees</th>
+                                <th class="num-col">CC Benefits</th>
+                                <th class="num-col">Net Value</th>
+                                <th class="num-col col-cc-offset" style="width:95px;">Offset</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${rowsHtml}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+        }
+
         // Render Monthly Bar Chart with Average Line for Completed Months
         function renderMonthlyChart(monthly, year) {
             const chartDom = document.getElementById('monthlyChart');
@@ -3427,6 +3844,8 @@
 
             const emptyBtn = document.getElementById('emptyRecalcBtn');
             if (emptyBtn) emptyBtn.disabled = true;
+            const ccRecalcBtn = document.getElementById('ccRecalcBtn');
+            if (ccRecalcBtn) ccRecalcBtn.disabled = true;
 
             // Setup main page progress banner
             if (dismissTimer) {
@@ -3537,6 +3956,7 @@
             if (menuIcon) menuIcon.textContent = '🔄';
             if (menuText) menuText.textContent = 'Refresh Data';
             if (emptyBtn) emptyBtn.disabled = false;
+            if (ccRecalcBtn) ccRecalcBtn.disabled = false;
 
             // Reload current year if it was refreshed
             if (years.includes(currentYear)) {
@@ -3566,9 +3986,11 @@
             const menuIcon = document.getElementById('menuRefreshIcon');
             const menuText = document.getElementById('menuRefreshText');
             const emptyBtn = document.getElementById('emptyRecalcBtn');
+            const ccRecalcBtn = document.getElementById('ccRecalcBtn');
             const fContainer = document.getElementById('freshnessContainer');
 
             if (emptyBtn) emptyBtn.disabled = syncing;
+            if (ccRecalcBtn) ccRecalcBtn.disabled = syncing;
 
             if (syncing) {
                 if (menuBtn) menuBtn.disabled = true;

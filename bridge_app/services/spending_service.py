@@ -43,6 +43,148 @@ EXPENSE_OFFSET_CATEGORY_IDS = {
     "261971193764397207",
 }
 
+CC_ANNUAL_FEE_CATEGORY_ID = "261986342131876249"
+CC_BENEFIT_TAG_ID = "237332030317543485"
+CC_ANNUAL_FEE_CATEGORY_IDS = {CC_ANNUAL_FEE_CATEGORY_ID}
+CC_BENEFIT_TAG_IDS = {CC_BENEFIT_TAG_ID}
+
+
+def _round_currency(val: float) -> float:
+    """Round currency value to 2 decimals and normalize near-zero to avoid -0.0."""
+    return 0.0 if abs(val) < 0.005 else round(val, 2)
+
+
+def is_credit_card_account(account: Optional[Dict[str, Any]]) -> bool:
+    """Return True if the Monarch account object represents a credit card account."""
+    if not account:
+        return False
+
+    type_info = account.get("type") or {}
+    type_name = (type_info.get("name") or "").lower()
+    type_display = (type_info.get("display") or "").lower()
+
+    subtype_info = account.get("subtype") or {}
+    subtype_name = (subtype_info.get("name") or "").lower()
+    subtype_display = (subtype_info.get("display") or "").lower()
+
+    return (
+        type_name == "credit"
+        or "credit card" in type_display
+        or subtype_name == "credit_card"
+        or "credit card" in subtype_display
+    )
+
+
+def compute_cc_fees_vs_benefits(
+    all_txs: list[Dict[str, Any]],
+    accounts_map: Dict[str, Dict[str, Any]],
+) -> Dict[str, Any]:
+    """
+    Aggregate annual credit card fees vs. tagged credit card benefits
+    across all credit card accounts and per card.
+    """
+    card_buckets: Dict[str, Dict[str, Any]] = {}
+
+    for tx in all_txs:
+        tx_acc = tx.get("account") or {}
+        acc_id = tx_acc.get("id")
+        full_acc = accounts_map.get(acc_id) or tx_acc
+
+        if not is_credit_card_account(full_acc):
+            continue
+
+        amount = float(tx.get("amount") or 0.0)
+        cat_id_str = str((tx.get("category") or {}).get("id") or "")
+        tx_tag_ids = {
+            str(t.get("id") or "")
+            for t in (tx.get("tags") or [])
+            if isinstance(t, dict)
+        }
+
+        is_fee = cat_id_str in CC_ANNUAL_FEE_CATEGORY_IDS
+        is_benefit = bool(tx_tag_ids & CC_BENEFIT_TAG_IDS)
+
+        if not is_fee and not is_benefit:
+            continue
+
+        acc_name = (
+            full_acc.get("displayName")
+            or tx_acc.get("displayName")
+            or "Unknown Credit Card"
+        )
+        acc_id_str = str(acc_id or "")
+        bucket_key = acc_id_str or acc_name
+
+        bucket = card_buckets.get(bucket_key)
+        if bucket is None:
+            institution_info = full_acc.get("institution") or {}
+            bucket = {
+                "account_id": acc_id_str,
+                "account_name": acc_name,
+                "mask": str(full_acc.get("mask") or ""),
+                "institution": str(institution_info.get("name") or ""),
+                "annual_fees": 0.0,
+                "benefits": 0.0,
+                "fee_count": 0,
+                "benefit_count": 0,
+            }
+            card_buckets[bucket_key] = bucket
+
+        if is_fee:
+            bucket["annual_fees"] += -amount
+            bucket["fee_count"] += 1
+        if is_benefit:
+            bucket["benefits"] += amount
+            bucket["benefit_count"] += 1
+
+    raw_total_fees = 0.0
+    raw_total_benefits = 0.0
+    total_fee_count = 0
+    total_benefit_count = 0
+    cards = []
+
+    for bucket in card_buckets.values():
+        raw_fees = bucket["annual_fees"]
+        raw_benefits = bucket["benefits"]
+        raw_total_fees += raw_fees
+        raw_total_benefits += raw_benefits
+        total_fee_count += bucket["fee_count"]
+        total_benefit_count += bucket["benefit_count"]
+
+        cards.append(
+            {
+                "account_id": bucket["account_id"],
+                "account_name": bucket["account_name"],
+                "mask": bucket["mask"],
+                "institution": bucket["institution"],
+                "annual_fees": _round_currency(raw_fees),
+                "benefits": _round_currency(raw_benefits),
+                "net_value": _round_currency(raw_benefits - raw_fees),
+                "fee_count": bucket["fee_count"],
+                "benefit_count": bucket["benefit_count"],
+            }
+        )
+
+    cards.sort(
+        key=lambda c: (-c["annual_fees"], -c["benefits"], c["account_name"].lower())
+    )
+
+    totals = {
+        "annual_fees": _round_currency(raw_total_fees),
+        "benefits": _round_currency(raw_total_benefits),
+        "net_value": _round_currency(raw_total_benefits - raw_total_fees),
+        "fee_count": total_fee_count,
+        "benefit_count": total_benefit_count,
+        "card_count": len(cards),
+    }
+
+    return {
+        "annual_fee_category_id": CC_ANNUAL_FEE_CATEGORY_ID,
+        "benefit_tag_id": CC_BENEFIT_TAG_ID,
+        "totals": totals,
+        "cards": cards,
+    }
+
 
 def is_expense_offset_match(
     cat_id: Optional[str] = None,
@@ -430,6 +572,7 @@ async def calculate_and_save_spending_report(
             sum_income = server_sum.get("sumIncome") or 0.0
             sum_savings = server_sum.get("savings") or 0.0
             sum_savings_rate = server_sum.get("savingsRate") or 0.0
+            cc_fees_vs_benefits = compute_cc_fees_vs_benefits(all_txs, accounts_map)
 
             # 7. Update and Commit Report Record
             report.summary = {
@@ -446,6 +589,7 @@ async def calculate_and_save_spending_report(
                 "category_ids": category_ids_map,
                 "expense_offset_categories": sorted(expense_offset_categories),
                 "expense_offset_groups": sorted(expense_offset_groups),
+                "cc_fees_vs_benefits": cc_fees_vs_benefits,
             }
 
             report.category_groups = category_group_breakdown

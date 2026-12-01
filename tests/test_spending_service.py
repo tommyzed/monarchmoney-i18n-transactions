@@ -1,13 +1,18 @@
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
 
 from bridge_app.services.spending_service import (
+    CC_ANNUAL_FEE_CATEGORY_ID,
+    CC_BENEFIT_TAG_ID,
     DE_TAXABLE_INCOME_ACCOUNT_IDS,
     DE_TAXABLE_INCOME_CATEGORY_IDS,
     EXPENSE_OFFSET_CATEGORY_IDS,
     calculate_and_save_spending_report,
+    compute_cc_fees_vs_benefits,
+    is_credit_card_account,
     is_taxable_earnings_account,
 )
 from scripts import spending_report as spending_report_script
@@ -365,3 +370,324 @@ async def test_calculate_and_save_spending_report_expense_offset_category_id():
     assert "Custom Offset" in result["summary"]["expense_offset_categories"]
     assert result["summary"]["category_ids"]["Custom Offset"] == "261971193764397207"
     assert "Other" not in result["summary"]["expense_offset_groups"]
+
+
+def test_cc_fees_vs_benefits_constants():
+    assert CC_ANNUAL_FEE_CATEGORY_ID == "261986342131876249"
+    assert CC_BENEFIT_TAG_ID == "237332030317543485"
+    assert spending_report_script.CC_ANNUAL_FEE_CATEGORY_ID == CC_ANNUAL_FEE_CATEGORY_ID
+    assert spending_report_script.CC_BENEFIT_TAG_ID == CC_BENEFIT_TAG_ID
+
+
+@pytest.mark.parametrize(
+    ("account", "expected"),
+    [
+        (
+            {
+                "id": "cc_1",
+                "displayName": "Amex Platinum",
+                "type": {"name": "credit", "display": "Credit Cards"},
+                "subtype": {"name": "credit_card", "display": "Credit Card"},
+            },
+            True,
+        ),
+        (
+            {
+                "id": "cc_2",
+                "displayName": "Sapphire Reserve",
+                "type": {"name": "liability", "display": "Credit Card"},
+                "subtype": {"name": "credit_card", "display": "Credit Card"},
+            },
+            True,
+        ),
+        (
+            {
+                "id": "chk_1",
+                "displayName": "Checking",
+                "type": {"name": "depository", "display": "Cash"},
+                "subtype": {"name": "checking", "display": "Checking"},
+            },
+            False,
+        ),
+        (
+            {
+                "id": "brk_1",
+                "displayName": "Brokerage",
+                "type": {"name": "brokerage", "display": "Investments"},
+                "subtype": {"name": "brokerage", "display": "Brokerage"},
+            },
+            False,
+        ),
+        ({}, False),
+        (None, False),
+    ],
+)
+def test_is_credit_card_account(account, expected):
+    assert is_credit_card_account(account) is expected
+
+
+def test_compute_cc_fees_vs_benefits_aggregation():
+    accounts_map = {
+        "cc_plat": {
+            "id": "cc_plat",
+            "displayName": "Amex Platinum",
+            "mask": "1001",
+            "institution": {"name": "American Express"},
+            "type": {"name": "credit", "display": "Credit Cards"},
+            "subtype": {"name": "credit_card", "display": "Credit Card"},
+        },
+        "cc_csr": {
+            "id": "cc_csr",
+            "displayName": "Chase Sapphire Reserve",
+            "mask": "2002",
+            "institution": {"name": "Chase"},
+            "type": {"name": "credit", "display": "Credit Cards"},
+            "subtype": {"name": "credit_card", "display": "Credit Card"},
+        },
+        "cc_nofee": {
+            "id": "cc_nofee",
+            "displayName": "Chase Freedom",
+            "mask": "3003",
+            "institution": {"name": "Chase"},
+            "type": {"name": "credit", "display": "Credit Cards"},
+            "subtype": {"name": "credit_card", "display": "Credit Card"},
+        },
+        "cc_idle": {
+            "id": "cc_idle",
+            "displayName": "Idle Card",
+            "mask": "4004",
+            "institution": {"name": "Citi"},
+            "type": {"name": "credit", "display": "Credit Cards"},
+            "subtype": {"name": "credit_card", "display": "Credit Card"},
+        },
+        "chk_main": {
+            "id": "chk_main",
+            "displayName": "Main Checking",
+            "type": {"name": "depository", "display": "Cash"},
+            "subtype": {"name": "checking", "display": "Checking"},
+        },
+    }
+
+    all_txs = [
+        # Amex Platinum: $695 annual fee, $200 + $150 benefits, -$25 clawback => fees 695, benefits 325, net -370
+        {
+            "amount": -695.0,
+            "category": {"id": CC_ANNUAL_FEE_CATEGORY_ID, "name": "Annual Fee"},
+            "account": {"id": "cc_plat", "displayName": "Amex Platinum"},
+            "tags": None,
+        },
+        {
+            "amount": 200.0,
+            "category": {"id": "cat_travel", "name": "Travel"},
+            "account": {"id": "cc_plat", "displayName": "Amex Platinum"},
+            "tags": [{"id": CC_BENEFIT_TAG_ID, "name": "CC Benefit"}],
+        },
+        {
+            "amount": 150.0,
+            "category": {"id": "cat_dining", "name": "Dining"},
+            "account": {"id": "cc_plat", "displayName": "Amex Platinum"},
+            "tags": [{"id": CC_BENEFIT_TAG_ID, "name": "CC Benefit"}],
+        },
+        {
+            "amount": -25.0,
+            "category": {"id": "cat_dining", "name": "Dining"},
+            "account": {"id": "cc_plat", "displayName": "Amex Platinum"},
+            "tags": [{"id": CC_BENEFIT_TAG_ID, "name": "CC Benefit"}],
+        },
+        # Chase Sapphire Reserve: $550 fee, $95 fee refund => net fees 455; $50 benefit => net -405
+        {
+            "amount": -550.0,
+            "category": {"id": CC_ANNUAL_FEE_CATEGORY_ID, "name": "Annual Fee"},
+            "account": {"id": "cc_csr", "displayName": "Chase Sapphire Reserve"},
+            "tags": [],
+        },
+        {
+            "amount": 95.0,
+            "category": {"id": CC_ANNUAL_FEE_CATEGORY_ID, "name": "Annual Fee"},
+            "account": {"id": "cc_csr", "displayName": "Chase Sapphire Reserve"},
+            "tags": [],
+        },
+        {
+            "amount": 50.0,
+            "category": {"id": "cat_travel", "name": "Travel"},
+            "account": {"id": "cc_csr", "displayName": "Chase Sapphire Reserve"},
+            "tags": [{"id": CC_BENEFIT_TAG_ID, "name": "CC Benefit"}],
+        },
+        # Chase Freedom: $0 fee, $40 benefit => net +40
+        {
+            "amount": 40.0,
+            "category": {"id": "cat_shopping", "name": "Shopping"},
+            "account": {"id": "cc_nofee", "displayName": "Chase Freedom"},
+            "tags": [{"id": CC_BENEFIT_TAG_ID, "name": "CC Benefit"}],
+        },
+        # Idle Card: unrelated transaction should not include card
+        {
+            "amount": -12.0,
+            "category": {"id": "cat_dining", "name": "Dining"},
+            "account": {"id": "cc_idle", "displayName": "Idle Card"},
+            "tags": [{"id": "other_tag", "name": "Other"}],
+        },
+        # Checking account: matching category & tag should be excluded
+        {
+            "amount": -100.0,
+            "category": {"id": CC_ANNUAL_FEE_CATEGORY_ID, "name": "Annual Fee"},
+            "account": {"id": "chk_main", "displayName": "Main Checking"},
+            "tags": [{"id": CC_BENEFIT_TAG_ID, "name": "CC Benefit"}],
+        },
+    ]
+
+    res = compute_cc_fees_vs_benefits(all_txs, accounts_map)
+
+    assert res["annual_fee_category_id"] == CC_ANNUAL_FEE_CATEGORY_ID
+    assert res["benefit_tag_id"] == CC_BENEFIT_TAG_ID
+    assert res["totals"] == {
+        "annual_fees": 1150.0,
+        "benefits": 415.0,
+        "net_value": -735.0,
+        "fee_count": 3,
+        "benefit_count": 5,
+        "card_count": 3,
+    }
+    assert [c["account_id"] for c in res["cards"]] == ["cc_plat", "cc_csr", "cc_nofee"]
+    assert res["cards"][0] == {
+        "account_id": "cc_plat",
+        "account_name": "Amex Platinum",
+        "mask": "1001",
+        "institution": "American Express",
+        "annual_fees": 695.0,
+        "benefits": 325.0,
+        "net_value": -370.0,
+        "fee_count": 1,
+        "benefit_count": 3,
+    }
+    assert res["cards"][1]["annual_fees"] == 455.0
+    assert res["cards"][1]["benefits"] == 50.0
+    assert res["cards"][1]["net_value"] == -405.0
+    assert res["cards"][1]["fee_count"] == 2
+    assert res["cards"][1]["benefit_count"] == 1
+    assert res["cards"][2]["annual_fees"] == 0.0
+    assert res["cards"][2]["benefits"] == 40.0
+    assert res["cards"][2]["net_value"] == 40.0
+
+
+async def test_calculate_and_save_spending_report_includes_cc_fees_vs_benefits():
+    mock_categories = {
+        "categories": [
+            {
+                "id": CC_ANNUAL_FEE_CATEGORY_ID,
+                "name": "CC Annual Fee",
+                "group": {"id": "grp_fees", "name": "Financial", "type": "expense"},
+            },
+            {
+                "id": "cat_travel",
+                "name": "Travel",
+                "group": {"id": "grp_travel", "name": "Travel", "type": "expense"},
+            },
+        ]
+    }
+    mock_accounts = {
+        "accounts": [
+            {
+                "id": "cc_1",
+                "displayName": "Sapphire Reserve",
+                "mask": "4242",
+                "institution": {"name": "Chase"},
+                "type": {"name": "credit", "display": "Credit Cards"},
+                "subtype": {"name": "credit_card", "display": "Credit Card"},
+            },
+            {
+                "id": "chk_1",
+                "displayName": "Checking",
+                "type": {"name": "depository", "display": "Depository"},
+                "subtype": {"name": "checking", "display": "Checking"},
+            },
+        ]
+    }
+    mock_cashflow = {
+        "summary": [
+            {
+                "summary": {
+                    "sumExpense": 250.0,
+                    "sumIncome": 0.0,
+                    "savings": -250.0,
+                    "savingsRate": 0.0,
+                }
+            }
+        ],
+        "byCategoryGroup": [],
+    }
+    mock_transactions = {
+        "allTransactions": {
+            "totalCount": 3,
+            "results": [
+                {
+                    "date": "2026-02-01",
+                    "amount": -550.0,
+                    "category": {"id": CC_ANNUAL_FEE_CATEGORY_ID, "name": "CC Annual Fee"},
+                    "account": {"id": "cc_1", "displayName": "Sapphire Reserve"},
+                    "tags": [],
+                },
+                {
+                    "date": "2026-03-01",
+                    "amount": 300.0,
+                    "category": {"id": "cat_travel", "name": "Travel"},
+                    "account": {"id": "cc_1", "displayName": "Sapphire Reserve"},
+                    "tags": [{"id": CC_BENEFIT_TAG_ID, "name": "CC Benefit"}],
+                },
+                {
+                    "date": "2026-04-01",
+                    "amount": -99.0,
+                    "category": {"id": CC_ANNUAL_FEE_CATEGORY_ID, "name": "CC Annual Fee"},
+                    "account": {"id": "chk_1", "displayName": "Checking"},
+                    "tags": [],
+                },
+            ],
+        }
+    }
+
+    mock_mm = SimpleNamespace(
+        get_transaction_categories=AsyncMock(return_value=mock_categories),
+        get_accounts=AsyncMock(return_value=mock_accounts),
+        get_cashflow=AsyncMock(return_value=mock_cashflow),
+        get_transactions=AsyncMock(return_value=mock_transactions),
+    )
+
+    with (
+        patch(
+            "bridge_app.services.spending_service.get_latest_credentials",
+            new=AsyncMock(return_value=SimpleNamespace(id=1)),
+        ),
+        patch(
+            "bridge_app.services.spending_service.get_monarch_client",
+            new=AsyncMock(return_value=mock_mm),
+        ),
+    ):
+        result = await calculate_and_save_spending_report(year=2026)
+
+    assert result["status"] == "success"
+    cc_data = result["summary"]["cc_fees_vs_benefits"]
+    assert cc_data["totals"] == {
+        "annual_fees": 550.0,
+        "benefits": 300.0,
+        "net_value": -250.0,
+        "fee_count": 1,
+        "benefit_count": 1,
+        "card_count": 1,
+    }
+    assert len(cc_data["cards"]) == 1
+    assert cc_data["cards"][0]["account_name"] == "Sapphire Reserve"
+    assert cc_data["cards"][0]["net_value"] == -250.0
+
+
+def test_spending_html_contains_cc_fees_vs_benefits_table():
+    html = Path("bridge_app/static/spending.html").read_text(encoding="utf-8")
+    assert "ccFeesBenefitsCard" in html
+    assert "renderCcFeesVsBenefitsTable" in html
+    assert "cc_fees_vs_benefits" in html
+
+
+def test_spending_html_sticky_controls_bar():
+    html = Path("bridge_app/static/spending.html").read_text(encoding="utf-8")
+    assert "overflow-x: clip;" in html
+    assert "top: var(--header-actual-height" in html
+    assert "setupStickyControlsBar" in html
