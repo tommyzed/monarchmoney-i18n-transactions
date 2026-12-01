@@ -34,6 +34,7 @@ from .services.monarch import (
     _get_accounts_cached,
     get_cashflow_summary_cached,
 )
+from .services.net_worth_service import format_utc_iso
 from .models import MerchantMapping, Category, FireSettings, Transaction, Log, FailedTransaction, Merchant, SpendingReport, NetWorthReport
 from sqlalchemy.future import select
 from sqlalchemy import delete, func, or_
@@ -5072,7 +5073,7 @@ async def get_spending_report_endpoint(
         "monthly_categories": report.monthly_categories,
         "sync_status": report.sync_status,
         "error_message": report.error_message,
-        "updated_at": report.updated_at.isoformat() if report.updated_at else None,
+        "updated_at": format_utc_iso(report.updated_at),
     }
 
 
@@ -5139,7 +5140,7 @@ async def get_spending_status_endpoint(
         "year": report.year,
         "sync_status": report.sync_status,
         "error_message": report.error_message,
-        "updated_at": report.updated_at.isoformat() if report.updated_at else None,
+        "updated_at": format_utc_iso(report.updated_at),
     }
 
 
@@ -5231,7 +5232,7 @@ async def get_net_worth_report_endpoint(
         "daily_history": (report.summary or {}).get("daily_history") or [],
         "sync_status": report.sync_status,
         "error_message": report.error_message,
-        "updated_at": report.updated_at.isoformat() if report.updated_at else None,
+        "updated_at": format_utc_iso(report.updated_at),
     }
 
 
@@ -5295,7 +5296,7 @@ async def get_net_worth_status_endpoint(
         "start_date": report.start_date,
         "sync_status": report.sync_status,
         "error_message": report.error_message,
-        "updated_at": report.updated_at.isoformat() if report.updated_at else None,
+        "updated_at": format_utc_iso(report.updated_at),
     }
 
 

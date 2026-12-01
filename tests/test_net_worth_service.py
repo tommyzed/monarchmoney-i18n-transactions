@@ -1,9 +1,15 @@
+import asyncio
+from datetime import datetime, timedelta, timezone
 import unittest
+from unittest.mock import AsyncMock, patch
+
 from bridge_app.services.net_worth_service import (
     classify_account,
     compute_net_worth_analytics,
+    format_utc_iso,
     generate_net_worth_png,
 )
+from scripts import net_worth_report as net_worth_report_script
 
 
 class TestNetWorthService(unittest.TestCase):
@@ -672,6 +678,44 @@ class TestNetWorthService(unittest.TestCase):
         self.assertEqual(res_daily["daily_history"][0]["taxable_balance"], 650000.0)
         self.assertEqual(res_daily["weekly_history"][0]["retirement_balance"], 950000.0)
         self.assertEqual(res_daily["weekly_history"][0]["taxable_balance"], 650000.0)
+
+    def test_format_utc_iso(self):
+        self.assertIsNone(format_utc_iso(None))
+        naive_dt = datetime(2026, 12, 1, 3, 0, 5)
+        self.assertEqual(format_utc_iso(naive_dt), "2026-12-01T03:00:05Z")
+        cet_tz = timezone(timedelta(hours=1))
+        aware_dt = datetime(2026, 12, 1, 4, 0, 5, tzinfo=cet_tz)
+        self.assertEqual(format_utc_iso(aware_dt), "2026-12-01T03:00:05Z")
+
+    def test_fetch_net_worth_report_save_db_delegates_to_full_service(self):
+        expected_payload = {
+            "status": "ok",
+            "summary": {
+                "has_taxable_retirement_breakdown": True,
+                "retirement_analytics": {"retirement_balance": 1000.0},
+                "weekly_history": [{"date": "2026-12-01", "retirement_balance": 1000.0}],
+            },
+            "history": [],
+            "updated_at": "2026-12-01T03:00:05Z",
+        }
+        mock_calc = AsyncMock(return_value=expected_payload)
+        with patch(
+            "scripts.net_worth_report.calculate_and_save_net_worth_report",
+            new=mock_calc,
+        ):
+            res = asyncio.run(
+                net_worth_report_script.fetch_net_worth_report(
+                    start_date="2024-01-01",
+                    email="user@example.com",
+                    save_db=True,
+                    quiet=True,
+                )
+            )
+        mock_calc.assert_awaited_once_with(
+            start_date="2024-01-01",
+            email="user@example.com",
+        )
+        self.assertEqual(res, expected_payload)
 
 
 if __name__ == "__main__":

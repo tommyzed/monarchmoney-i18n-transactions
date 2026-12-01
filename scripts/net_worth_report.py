@@ -23,14 +23,13 @@ repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if repo_root not in sys.path:
     sys.path.insert(0, repo_root)
 
-from bridge_app.database import AsyncSessionLocal, Base, engine
-from bridge_app.models import NetWorthReport
+from bridge_app.database import AsyncSessionLocal
 from bridge_app.services.monarch import get_latest_credentials, get_monarch_client
 from bridge_app.services.net_worth_service import (
     _retry_monarch_call,
+    calculate_and_save_net_worth_report,
     compute_net_worth_analytics,
     generate_net_worth_png,
-    get_latest_net_worth_report,
 )
 
 
@@ -80,6 +79,15 @@ async def fetch_net_worth_report(
     if email:
         os.environ["MM_EMAIL"] = email
 
+    if save_db:
+        payload = await calculate_and_save_net_worth_report(
+            start_date=start_date,
+            email=email,
+        )
+        if not quiet:
+            print(f"💾 Successfully saved Net Worth report (since {start_date}) to database.")
+        return payload
+
     async with AsyncSessionLocal() as session:
         creds = await get_latest_credentials(session)
         if not creds:
@@ -97,33 +105,6 @@ async def fetch_net_worth_report(
         )
         snapshots = res.get("aggregateSnapshots", []) if isinstance(res, dict) else []
         payload = compute_net_worth_analytics(snapshots, start_date_filter=start_date)
-
-        if save_db:
-            try:
-                async with engine.begin() as conn:
-                    await conn.run_sync(Base.metadata.create_all)
-
-                db_report = await get_latest_net_worth_report(
-                    session, start_date=start_date, user_id=creds.id
-                )
-                if not db_report:
-                    db_report = NetWorthReport(
-                        user_id=creds.id,
-                        start_date=start_date,
-                        sync_status="ready",
-                    )
-                    session.add(db_report)
-
-                db_report.latest_date = payload["summary"].get("latest_date")
-                db_report.summary = payload["summary"]
-                db_report.history = payload["history"]
-                db_report.sync_status = "ready"
-                db_report.error_message = None
-                await session.commit()
-                if not quiet:
-                    print(f"💾 Successfully saved Net Worth report (since {start_date}) to database.")
-            except Exception as save_err:
-                print(f"⚠️ Warning: Could not save to DB: {save_err}", file=sys.stderr)
 
         return payload
 

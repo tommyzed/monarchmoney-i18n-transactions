@@ -3196,8 +3196,12 @@
                 };
             }
 
-            const date = new Date(isoStr);
-            const diffMs = now - date;
+            const rawIso = String(isoStr).trim();
+            const normalizedIso = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(\.\d+)?$/.test(rawIso)
+                ? rawIso.replace(' ', 'T') + 'Z'
+                : rawIso;
+            const date = new Date(normalizedIso);
+            const diffMs = Math.max(0, now - date);
             const diffMins = Math.floor(diffMs / (1000 * 60));
             const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
             const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));

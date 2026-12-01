@@ -10,6 +10,17 @@ logger = logging.getLogger("net_worth_service")
 _SCHEMA_INITIALIZED = False
 _NET_WORTH_PNG_CACHE = TTLCache(maxsize=8, ttl=600)
 
+
+def format_utc_iso(dt: Optional[datetime]) -> Optional[str]:
+    """Serialize a datetime (treating naive values as UTC) as an ISO-8601 UTC string with 'Z'."""
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    else:
+        dt = dt.astimezone(timezone.utc)
+    return dt.isoformat().replace("+00:00", "Z")
+
 _RETIREMENT_SUBTYPES = {
     # US Defined Contribution & Retirement
     "st_401k",
@@ -1332,6 +1343,7 @@ async def calculate_and_save_net_worth_report(
             report.history = analytics["history"]
             report.sync_status = "ready"
             report.error_message = None
+            report.updated_at = datetime.now(timezone.utc)
 
             await db.commit()
             await db.refresh(report)
@@ -1345,9 +1357,7 @@ async def calculate_and_save_net_worth_report(
                 "daily_history": (report.summary or {}).get("daily_history") or [],
                 "sync_status": report.sync_status,
                 "error_message": report.error_message,
-                "updated_at": (
-                    report.updated_at.isoformat() if report.updated_at else None
-                ),
+                "updated_at": format_utc_iso(report.updated_at),
             }
 
         except Exception as e:
