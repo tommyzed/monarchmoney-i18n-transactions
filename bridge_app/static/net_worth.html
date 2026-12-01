@@ -1377,6 +1377,53 @@
             height: 340px;
         }
 
+        .chart-tooltip-dismiss-btn {
+            position: absolute;
+            top: 6px;
+            right: 6px;
+            z-index: 10;
+            display: none;
+            align-items: center;
+            gap: 4px;
+            min-height: 30px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            border: 1px solid var(--border-color-light);
+            background: var(--bg-card);
+            color: var(--text-main);
+            font-family: var(--font-sans);
+            font-size: 0.72rem;
+            font-weight: 600;
+            line-height: 1.2;
+            box-shadow: var(--shadow-dropdown);
+            cursor: pointer;
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+            transform: translateY(-4px);
+            transition: opacity 0.15s ease, transform 0.15s ease, visibility 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+        }
+
+        @media (hover: none), (pointer: coarse) {
+            .chart-tooltip-dismiss-btn {
+                display: inline-flex;
+            }
+        }
+
+        .chart-tooltip-dismiss-btn.visible {
+            opacity: 1;
+            visibility: visible;
+            pointer-events: auto;
+            transform: translateY(0);
+        }
+
+        .chart-tooltip-dismiss-btn:hover,
+        .chart-tooltip-dismiss-btn:focus-visible {
+            background: var(--bg-card-hover);
+            border-color: var(--accent-blue);
+            outline: none;
+        }
+
         /* Itemized Monthly Breakdown Table (Accessible & Container-Responsive) */
         .table-section-deferred {
             content-visibility: auto;
@@ -6079,6 +6126,178 @@
             });
         }
 
+        let chartTooltipDismissSetup = false;
+        let chartTooltipPluginRegistered = false;
+
+        function isTouchTooltipMode() {
+            return window.matchMedia('(hover: none), (pointer: coarse)').matches;
+        }
+
+        function getAllChartInstances() {
+            return [
+                netWorthDollarChartInstance,
+                monthlyBarChartInstance,
+                investmentIncomeChartInstance,
+                cumulativeAreaChartInstance,
+                drawdownChartInstance,
+                compositionChartInstance
+            ].filter(Boolean);
+        }
+
+        function syncChartDismissButton(chart) {
+            const btn = chart?.canvas?.closest('.chart-wrapper')?.querySelector('.chart-tooltip-dismiss-btn');
+            if (!btn) return;
+            if (!isTouchTooltipMode()) {
+                btn.classList.remove('visible');
+                return;
+            }
+            const activeCount = (chart.tooltip?.getActiveElements?.().length || 0) || (chart.getActiveElements?.().length || 0);
+            const isVisible = activeCount > 0 && (chart.tooltip?.opacity ?? 0) > 0;
+            btn.classList.toggle('visible', isVisible);
+        }
+
+        function dismissChartTooltip(chart) {
+            if (!chart) return;
+            const wrapper = chart.canvas?.closest('.chart-wrapper');
+            const btn = wrapper?.querySelector('.chart-tooltip-dismiss-btn');
+            const hasActive =
+                (chart.getActiveElements?.().length || 0) > 0 ||
+                (chart.tooltip?.getActiveElements?.().length || 0) > 0 ||
+                (chart.tooltip?.opacity ?? 0) > 0 ||
+                btn?.classList.contains('visible');
+            if (!hasActive) return;
+
+            try {
+                chart.setActiveElements([]);
+                if (chart.tooltip?.setActiveElements) {
+                    chart.tooltip.setActiveElements([], { x: 0, y: 0 });
+                }
+                chart.update('none');
+            } catch (err) {
+                console.warn('Failed to dismiss chart tooltip:', err);
+            }
+            if (btn) {
+                btn.classList.remove('visible');
+            }
+        }
+
+        function dismissAllChartTooltips(exceptChart = null) {
+            getAllChartInstances().forEach((chart) => {
+                if (chart !== exceptChart) {
+                    dismissChartTooltip(chart);
+                }
+            });
+        }
+
+        function ensureChartDismissButton(chart) {
+            const wrapper = chart?.canvas?.closest('.chart-wrapper');
+            if (!wrapper) return null;
+            let btn = wrapper.querySelector('.chart-tooltip-dismiss-btn');
+            if (!btn) {
+                btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'chart-tooltip-dismiss-btn';
+                btn.setAttribute('aria-label', 'Dismiss chart tooltip');
+                btn.title = 'Dismiss tooltip';
+                btn.textContent = '✕ Dismiss';
+                wrapper.appendChild(btn);
+            }
+            btn._chartRef = chart;
+            if (!btn._dismissBound) {
+                btn._dismissBound = true;
+                const handleDismiss = (e) => {
+                    e.stopPropagation();
+                    if (e.type === 'pointerdown') {
+                        e.preventDefault();
+                    }
+                    if (btn._chartRef) {
+                        btn._chartRef._suppressUntil = Date.now() + 500;
+                        dismissChartTooltip(btn._chartRef);
+                    }
+                };
+                btn.addEventListener('pointerdown', handleDismiss);
+                btn.addEventListener('click', handleDismiss);
+            }
+            return btn;
+        }
+
+        const chartTooltipDismissPlugin = {
+            id: 'chartTooltipDismiss',
+            afterInit(chart) {
+                ensureChartDismissButton(chart);
+            },
+            beforeDestroy(chart) {
+                const btn = chart?.canvas?.closest('.chart-wrapper')?.querySelector('.chart-tooltip-dismiss-btn');
+                if (btn) {
+                    btn.classList.remove('visible');
+                }
+            },
+            beforeEvent(chart) {
+                if (!isTouchTooltipMode()) return;
+                if (Date.now() < (chart._suppressUntil || 0)) {
+                    return false;
+                }
+            },
+            afterEvent(chart) {
+                syncChartDismissButton(chart);
+            },
+            afterDraw(chart) {
+                syncChartDismissButton(chart);
+            }
+        };
+
+        function setupChartTooltipDismiss() {
+            if (!chartTooltipPluginRegistered && typeof Chart !== 'undefined') {
+                Chart.register(chartTooltipDismissPlugin);
+                chartTooltipPluginRegistered = true;
+            }
+            if (chartTooltipDismissSetup) return;
+            chartTooltipDismissSetup = true;
+
+            document.addEventListener('pointerdown', (e) => {
+                if (!isTouchTooltipMode()) return;
+                if (e.target && e.target.closest?.('.chart-tooltip-dismiss-btn')) {
+                    return;
+                }
+                const hitChart = getAllChartInstances().find(c => c.canvas === e.target);
+                dismissAllChartTooltips(hitChart || null);
+
+                if (hitChart) {
+                    const tt = hitChart.tooltip;
+                    if (tt && tt.opacity > 0 && tt.width > 0 && tt.height > 0) {
+                        const rect = hitChart.canvas.getBoundingClientRect();
+                        const x = e.clientX - rect.left;
+                        const y = e.clientY - rect.top;
+                        const inTooltipBox =
+                            x >= tt.x && x <= tt.x + tt.width &&
+                            y >= tt.y && y <= tt.y + tt.height;
+                        if (inTooltipBox) {
+                            hitChart._suppressUntil = Date.now() + 500;
+                            e.stopPropagation();
+                            dismissChartTooltip(hitChart);
+                        }
+                    }
+                }
+            }, { capture: true, passive: false });
+
+            document.addEventListener('keydown', (e) => {
+                if (!isTouchTooltipMode()) return;
+                if (e.key === 'Escape') {
+                    dismissAllChartTooltips();
+                }
+            });
+
+            let lastTooltipScrollY = window.scrollY;
+            window.addEventListener('scroll', () => {
+                if (!isTouchTooltipMode()) return;
+                const currY = window.scrollY;
+                if (Math.abs(currY - lastTooltipScrollY) > 28) {
+                    lastTooltipScrollY = currY;
+                    dismissAllChartTooltips();
+                }
+            }, { passive: true });
+        }
+
         function setupStickyControlsBar() {
             const headerEl = document.querySelector('.header');
             const controlsBarEl = document.querySelector('.controls-bar');
@@ -6122,6 +6341,7 @@
         function initApp() {
             setupStickyControlsBar();
             setupColorSchemeListeners();
+            setupChartTooltipDismiss();
 
             try {
                 const storedScope = localStorage.getItem(STORAGE_KEY_SCOPE);
