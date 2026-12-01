@@ -1940,7 +1940,7 @@
         </section>
 
         <div class="status-banner" id="statusBanner">
-            <span id="statusBannerText">Syncing Net Worth snapshots from Monarch Money...</span>
+            <span id="statusBannerText"></span>
         </div>
 
         <!-- Section 3.2: Portfolio Overview KPI Summary Cards -->
@@ -5887,20 +5887,19 @@
             }
         }
 
-        function setSyncingUiState(syncing, message) {
+        function setSyncingUiState(syncing) {
             const menuBtn = document.getElementById('menuRefreshBtn');
             const menuIcon = document.getElementById('menuRefreshIcon');
             const menuText = document.getElementById('menuRefreshText');
             const banner = document.getElementById('statusBanner');
-            const bannerText = document.getElementById('statusBannerText');
             const fContainer = document.getElementById('freshnessContainer');
+
+            if (banner) banner.classList.remove('show');
 
             if (syncing) {
                 if (menuBtn) menuBtn.disabled = true;
                 if (menuIcon) menuIcon.innerHTML = '<div class="spinner" style="width:12px; height:12px; border-width:2px;"></div>';
                 if (menuText) menuText.textContent = 'Refreshing data...';
-                if (bannerText) bannerText.textContent = message || 'Syncing Net Worth snapshots from Monarch Money...';
-                if (banner) banner.classList.add('show');
                 if (fContainer) {
                     fContainer.innerHTML = `
                         <div class="freshness-pill syncing" title="Querying Monarch Money for Net Worth snapshots">
@@ -5913,7 +5912,6 @@
                 if (menuBtn) menuBtn.disabled = false;
                 if (menuIcon) menuIcon.textContent = '🔄';
                 if (menuText) menuText.textContent = 'Refresh Data';
-                if (banner) banner.classList.remove('show');
                 if (lastUpdatedAt && fContainer) {
                     const freshness = getFreshnessDetails(lastUpdatedAt);
                     fContainer.innerHTML = freshness.pillHtml;
@@ -5932,7 +5930,7 @@
                 const fContainer = document.getElementById('freshnessContainer');
 
                 if (payload.sync_status === 'syncing' || payload.status === 'syncing') {
-                    setSyncingUiState(true, 'Calculating Net Worth history from Monarch Money...');
+                    setSyncingUiState(true);
                     startStatusPolling();
                 } else {
                     setSyncingUiState(false);
@@ -6014,7 +6012,7 @@
         }
 
         async function triggerRefresh() {
-            setSyncingUiState(true, 'Refreshing Net Worth history from Monarch Money...');
+            setSyncingUiState(true);
             try {
                 const res = await fetch('/api/net-worth/recalculate', { method: 'POST' });
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
