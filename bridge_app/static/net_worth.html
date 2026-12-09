@@ -718,6 +718,7 @@
 
         /* Hamburger Menu */
         .hamburger-btn {
+            anchor-name: --nav-menu-trigger;
             display: flex;
             flex-direction: column;
             justify-content: center;
@@ -733,9 +734,15 @@
             transition: all 0.2s ease;
         }
 
-        .hamburger-btn:hover {
+        .hamburger-btn:hover,
+        .hamburger-btn[aria-expanded="true"] {
             background: var(--bg-card-hover);
             border-color: var(--accent-blue);
+        }
+
+        .hamburger-btn:focus-visible {
+            outline: 2px solid var(--accent-blue);
+            outline-offset: 2px;
         }
 
         .hamburger-bar {
@@ -745,22 +752,73 @@
             border-radius: 2px;
         }
 
-        .menu-dropdown {
-            display: none;
-            position: absolute;
-            top: calc(100% + 8px);
-            right: 0;
+        .menu-dropdown[popover] {
             min-width: 210px;
             background: var(--bg-dropdown);
             border: 1px solid var(--border-color-light);
             border-radius: 12px;
             box-shadow: var(--shadow-dropdown);
             padding: 0.45rem;
-            z-index: 501;
+            color: var(--text-main);
+            opacity: 0;
+            transition-property: opacity, transform, display, overlay;
+            transition-duration: 0.15s;
+            transition-timing-function: ease;
+            transition-behavior: allow-discrete;
         }
 
+        @media (prefers-reduced-motion: no-preference) {
+            .menu-dropdown[popover] {
+                transform: translateY(-4px);
+            }
+        }
+
+        .menu-dropdown[popover]:is(:popover-open, .\:popover-open, .show),
         .menu-dropdown.show {
             display: block;
+            opacity: 1;
+
+            @starting-style {
+                opacity: 0;
+            }
+
+            @media (prefers-reduced-motion: no-preference) {
+                transform: translateY(0);
+
+                @starting-style {
+                    transform: translateY(-4px);
+                }
+            }
+        }
+
+        @supports (position-area: block-end) {
+            .menu-dropdown[popover] {
+                position-anchor: --nav-menu-trigger;
+                position-area: block-end span-inline-start;
+                position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+                inset: auto;
+                margin: 8px 0 0 0;
+            }
+        }
+
+        @supports not (position-area: block-end) {
+            .menu-dropdown[popover] {
+                position: fixed;
+                inset: auto;
+                margin: 0;
+            }
+        }
+
+        @supports not selector(:popover-open) {
+            .menu-dropdown[popover]:not(.\:popover-open):not(.show) {
+                display: none;
+            }
+
+            .menu-dropdown[popover].show {
+                display: block;
+                position: fixed;
+                z-index: 501;
+            }
         }
 
         .menu-item {
@@ -784,6 +842,11 @@
 
         .menu-item:hover {
             background: var(--bg-surface);
+        }
+
+        .menu-item:focus-visible {
+            outline: 2px solid var(--accent-blue);
+            outline-offset: -2px;
         }
 
         button.menu-item {
@@ -817,6 +880,7 @@
         }
 
         .menu-divider {
+            border: none;
             height: 1px;
             background: var(--border-color-light);
             margin: 0.35rem 0;
@@ -929,47 +993,85 @@
             outline: none;
         }
 
-        /* KPI Info Modal */
-        .kpi-modal-backdrop {
-            position: fixed;
-            inset: 0;
-            z-index: 2000;
-            background: var(--bg-modal-backdrop);
-            backdrop-filter: blur(8px);
-            -webkit-backdrop-filter: blur(8px);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 1.25rem;
-            opacity: 0;
-            visibility: hidden;
-            pointer-events: none;
-            transition: opacity 0.18s ease, visibility 0.18s ease;
-        }
-
-        .kpi-modal-backdrop.open {
-            opacity: 1;
-            visibility: visible;
-            pointer-events: auto;
-        }
-
-        .kpi-modal-card {
+        /* KPI Info Modal (Native <dialog>) */
+        dialog.kpi-modal-dialog {
+            margin: auto;
+            padding: 0;
             background: var(--bg-card);
             border: 1px solid var(--border-modal);
             border-radius: 14px;
-            width: 100%;
+            color: inherit;
+            width: min(560px, calc(100vw - 2.5rem));
             max-width: 560px;
-            max-height: 88vh;
-            display: flex;
-            flex-direction: column;
-            box-shadow: var(--shadow-modal);
-            transform: translateY(10px) scale(0.98);
-            transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+            max-height: 88dvh;
             overflow: hidden;
+            box-shadow: var(--shadow-modal);
+            opacity: 0;
+            transition-property: opacity, transform, display, overlay;
+            transition-duration: 0.2s;
+            transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+            transition-behavior: allow-discrete;
         }
 
-        .kpi-modal-backdrop.open .kpi-modal-card {
-            transform: translateY(0) scale(1);
+        @media (prefers-reduced-motion: no-preference) {
+            dialog.kpi-modal-dialog {
+                transform: translateY(10px) scale(0.98);
+            }
+        }
+
+        dialog.kpi-modal-dialog[open] {
+            display: flex;
+            flex-direction: column;
+            opacity: 1;
+
+            @starting-style {
+                opacity: 0;
+            }
+
+            @media (prefers-reduced-motion: no-preference) {
+                transform: translateY(0) scale(1);
+
+                @starting-style {
+                    transform: translateY(10px) scale(0.98);
+                }
+            }
+        }
+
+        dialog.kpi-modal-dialog:modal {
+            overscroll-behavior: contain;
+        }
+
+        dialog.kpi-modal-dialog::backdrop {
+            background-color: transparent;
+            backdrop-filter: blur(0px);
+            -webkit-backdrop-filter: blur(0px);
+            overflow: hidden;
+            overscroll-behavior: contain;
+            transition-property: background-color, backdrop-filter, display, overlay;
+            transition-duration: 0.2s;
+            transition-timing-function: ease;
+            transition-behavior: allow-discrete;
+        }
+
+        dialog.kpi-modal-dialog[open]::backdrop {
+            background-color: var(--bg-modal-backdrop);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+
+            @starting-style {
+                background-color: transparent;
+                backdrop-filter: blur(0px);
+                -webkit-backdrop-filter: blur(0px);
+            }
+        }
+
+        .kpi-modal-card {
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+            width: 100%;
+            max-height: 88dvh;
+            overflow: hidden;
         }
 
         .kpi-modal-header {
@@ -1022,9 +1124,18 @@
             border-color: var(--border-color);
         }
 
+        .kpi-modal-close:focus-visible,
+        .kpi-modal-gotit-btn:focus-visible {
+            outline: 2px solid var(--accent-blue);
+            outline-offset: 2px;
+        }
+
         .kpi-modal-body {
+            flex: 1;
+            min-height: 0;
             padding: 1.25rem 1.35rem;
             overflow-y: auto;
+            overscroll-behavior: contain;
             display: flex;
             flex-direction: column;
             gap: 1.1rem;
@@ -1107,6 +1218,58 @@
 
         .kpi-modal-gotit-btn:hover {
             background: #1D4ED8;
+        }
+
+        /* Cold-load KPI Skeleton State */
+        @keyframes kpiPulse {
+            0%, 100% {
+                opacity: 0.45;
+            }
+            50% {
+                opacity: 0.9;
+            }
+        }
+
+        .dashboard-container.is-loading .kpi-value {
+            position: relative;
+            color: transparent !important;
+            user-select: none;
+        }
+
+        .dashboard-container.is-loading .kpi-value::after {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 58%;
+            height: 0.92em;
+            border-radius: 6px;
+            background: var(--border-color);
+            animation: kpiPulse 1.35s ease-in-out infinite;
+        }
+
+        .dashboard-container.is-loading .kpi-subtext {
+            position: relative;
+            color: transparent !important;
+            user-select: none;
+        }
+
+        .dashboard-container.is-loading .kpi-subtext .trend-pill {
+            opacity: 0;
+        }
+
+        .dashboard-container.is-loading .kpi-subtext::after {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 72%;
+            height: 0.85em;
+            border-radius: 4px;
+            background: var(--border-subtle);
+            animation: kpiPulse 1.35s ease-in-out infinite;
         }
 
         .kpi-value {
@@ -1453,11 +1616,12 @@
             --label-3: "End Balance";
             --label-4: "Yield (Div/Int)";
             --label-5: "Market Change";
-            --label-6: "Spending";
-            --label-7: "Yield Cov.";
-            --label-8: "True ROI (TWR %)";
-            --label-9: "Net ΔNW ($)";
-            --label-10: "Cum. TWR (%)";
+            --label-6: "Other Income";
+            --label-7: "Spending";
+            --label-8: "Yield Cov.";
+            --label-9: "True ROI (TWR %)";
+            --label-10: "Net ΔNW ($)";
+            --label-11: "Cum. TWR (%)";
         }
 
         table.breakdown-table thead {
@@ -1690,6 +1854,14 @@
                 color: var(--text-muted);
                 font-weight: 500;
             }
+
+            table.breakdown-table td:nth-child(11)::before {
+                content: var(--label-11);
+                font-family: var(--font-sans);
+                font-size: 0.78rem;
+                color: var(--text-muted);
+                font-weight: 500;
+            }
         }
 
         /* Empty / Loading Banner */
@@ -1708,6 +1880,18 @@
 
         .status-banner.show {
             display: flex;
+            flex-wrap: wrap;
+        }
+
+        .status-banner-link {
+            color: var(--accent-blue-text);
+            font-weight: 600;
+            text-decoration: underline;
+            text-underline-offset: 2px;
+        }
+
+        .status-banner-link:hover {
+            color: var(--accent-blue-strong);
         }
 
         /* Toast */
@@ -1818,6 +2002,33 @@
                 justify-content: center;
             }
         }
+
+        @media (prefers-reduced-motion: reduce) {
+            *,
+            *::before,
+            *::after {
+                scroll-behavior: auto !important;
+            }
+
+            .kpi-card:hover {
+                transform: none;
+            }
+
+            .dashboard-container.is-loading .kpi-value::after,
+            .dashboard-container.is-loading .kpi-subtext::after {
+                animation: none;
+                opacity: 0.65;
+            }
+
+            dialog.kpi-modal-dialog,
+            dialog.kpi-modal-dialog::backdrop,
+            .menu-dropdown[popover],
+            .toast,
+            .chart-tooltip-dismiss-btn {
+                transition-duration: 0.1s;
+                transform: none;
+            }
+        }
     </style>
 </head>
 
@@ -1859,46 +2070,47 @@
                     </span>
                 </button>
                 <div style="position: relative;">
-                    <button class="hamburger-btn" id="menuToggle" aria-label="Open Menu">
+                    <button type="button" class="hamburger-btn" id="menuToggle" popovertarget="menuDropdown"
+                        aria-controls="menuDropdown" aria-expanded="false" aria-label="Open Menu">
                         <span class="hamburger-bar"></span>
                         <span class="hamburger-bar"></span>
                         <span class="hamburger-bar"></span>
                     </button>
-                    <div class="menu-dropdown" id="menuDropdown">
-                        <button class="menu-item action-item" id="menuRefreshBtn"
+                    <nav class="menu-dropdown" id="menuDropdown" popover="auto" aria-label="Navigation Menu">
+                        <button type="button" class="menu-item action-item" id="menuRefreshBtn"
                             onclick="triggerRefreshFromMenu(event)">
-                            <span id="menuRefreshIcon">🔄</span>
+                            <span id="menuRefreshIcon" aria-hidden="true">🔄</span>
                             <span id="menuRefreshText">Refresh Data</span>
                         </button>
-                        <div class="menu-divider"></div>
+                        <hr class="menu-divider" aria-hidden="true">
                         <a href="/" class="menu-item">
-                            <span>🏡</span>
+                            <span aria-hidden="true">🏡</span>
                             <span>Receipt Sync</span>
                         </a>
                         <a href="/spending" class="menu-item">
-                            <span>📊</span>
+                            <span aria-hidden="true">📊</span>
                             <span>Spending Report</span>
                         </a>
-                        <a href="/net-worth" class="menu-item active-route">
-                            <span>📈</span>
+                        <a href="/net-worth" class="menu-item active-route" aria-current="page">
+                            <span aria-hidden="true">📈</span>
                             <span>Net Worth</span>
                         </a>
                         <a href="/fire" class="menu-item">
-                            <span>🔥</span>
+                            <span aria-hidden="true">🔥</span>
                             <span>FIRE Dashboard</span>
                         </a>
-                        <div class="menu-divider"></div>
+                        <hr class="menu-divider" aria-hidden="true">
                         <a href="#" id="updateAppLink" class="menu-item">
-                            <span>🔄</span>
+                            <span aria-hidden="true">🔄</span>
                             <span>Update App</span>
                         </a>
-                    </div>
+                    </nav>
                 </div>
             </div>
         </div>
     </header>
 
-    <div class="dashboard-container">
+    <div class="dashboard-container is-loading" id="dashboardContainer" aria-busy="true">
         <!-- Controls Bar -->
         <section class="controls-bar" aria-label="Dashboard Controls">
             <div class="controls-left" id="controlsLeft">
@@ -1933,13 +2145,13 @@
                 </div>
             </div>
             <div class="action-group">
-                <div id="freshnessContainer">
+                <div id="freshnessContainer" aria-live="polite">
                     <span class="freshness-pill">Checking freshness...</span>
                 </div>
             </div>
         </section>
 
-        <div class="status-banner" id="statusBanner">
+        <div class="status-banner" id="statusBanner" role="status" aria-live="polite">
             <span id="statusBannerText"></span>
         </div>
 
@@ -1966,8 +2178,8 @@
                                 </svg>
                             </button>
                         </div>
-                        <div class="kpi-value" id="kpiCurrentNetWorth">$0</div>
-                        <div class="kpi-subtext" id="kpiStartingSubtext">Starting: $0</div>
+                        <div class="kpi-value" id="kpiCurrentNetWorth">—</div>
+                        <div class="kpi-subtext" id="kpiStartingSubtext">Loading...</div>
                     </div>
 
                     <!-- Card 2: Total Dollar Gain -->
@@ -1985,16 +2197,16 @@
                                 </svg>
                             </button>
                         </div>
-                        <div class="kpi-value" id="kpiTotalDollarGain">+$0</div>
+                        <div class="kpi-value" id="kpiTotalDollarGain">—</div>
                         <div class="kpi-subtext">
-                            <span id="kpiTotalSinceLabel">since Jan 1, 2024</span>
+                            <span id="kpiTotalSinceLabel">Loading...</span>
                         </div>
                     </div>
 
                     <!-- Card 3: Annualized Net Growth -->
                     <div class="kpi-card accent-amber">
                         <div class="kpi-header">
-                            <div class="kpi-label">Annualized Net Growth</div>
+                            <div class="kpi-label" id="kpiAnnualizedGainLabel">Annualized Net Growth</div>
                             <button type="button" class="kpi-info-btn" aria-label="Info about Annualized Net Growth"
                                 onclick="openKpiModal('annualized_gain', event)"
                                 title="How Annualized Net Growth is calculated &amp; how to use it">
@@ -2006,10 +2218,10 @@
                                 </svg>
                             </button>
                         </div>
-                        <div class="kpi-value" id="kpiAnnualizedGain">+0.00%</div>
+                        <div class="kpi-value" id="kpiAnnualizedGain">—</div>
                         <div class="kpi-subtext">
-                            <span class="trend-pill trend-positive" id="kpiTotalPctPill">+0.00% cum.</span>
-                            <span>Ann. · Includes flows</span>
+                            <span class="trend-pill" id="kpiTotalPctPill">—</span>
+                            <span id="kpiAnnualizedGainSubLabel">Ann. · Includes flows</span>
                         </div>
                     </div>
                 </div>
@@ -2031,8 +2243,8 @@
                                 </svg>
                             </button>
                         </div>
-                        <div class="kpi-value" id="kpiPeakNetWorth">$0</div>
-                        <div class="kpi-subtext" id="kpiPeakMonthSubtext">Reached in —</div>
+                        <div class="kpi-value" id="kpiPeakNetWorth">—</div>
+                        <div class="kpi-subtext" id="kpiPeakMonthSubtext">Loading...</div>
                     </div>
 
                     <!-- Card 5: Best Month -->
@@ -2050,8 +2262,8 @@
                                 </svg>
                             </button>
                         </div>
-                        <div class="kpi-value" id="kpiBestMonthGain" style="color: var(--accent-green);">+0.00%</div>
-                        <div class="kpi-subtext" id="kpiBestMonthSubtext">Recorded in —</div>
+                        <div class="kpi-value" id="kpiBestMonthGain">—</div>
+                        <div class="kpi-subtext" id="kpiBestMonthSubtext">Loading...</div>
                     </div>
 
                     <!-- Card 6: Worst Month -->
@@ -2069,8 +2281,8 @@
                                 </svg>
                             </button>
                         </div>
-                        <div class="kpi-value" id="kpiWorstMonthGain" style="color: var(--accent-red);">-0.00%</div>
-                        <div class="kpi-subtext" id="kpiWorstMonthSubtext">Recorded in —</div>
+                        <div class="kpi-value" id="kpiWorstMonthGain">—</div>
+                        <div class="kpi-subtext" id="kpiWorstMonthSubtext">Loading...</div>
                     </div>
 
                     <!-- Card 7: Max Drawdown -->
@@ -2089,8 +2301,8 @@
                                 </svg>
                             </button>
                         </div>
-                        <div class="kpi-value" id="kpiMaxDrawdown" style="color: var(--accent-green);">0.00%</div>
-                        <div class="kpi-subtext" id="kpiMaxDrawdownSubtext">No drawdown</div>
+                        <div class="kpi-value" id="kpiMaxDrawdown">—</div>
+                        <div class="kpi-subtext" id="kpiMaxDrawdownSubtext">Loading...</div>
                     </div>
                 </div>
             </div>
@@ -2119,8 +2331,8 @@
                                 </svg>
                             </button>
                         </div>
-                        <div class="kpi-value" id="kpiTotalInvestments">$0</div>
-                        <div class="kpi-subtext" id="kpiInvestmentsStartingSubtext">Starting: $0</div>
+                        <div class="kpi-value" id="kpiTotalInvestments">—</div>
+                        <div class="kpi-subtext" id="kpiInvestmentsStartingSubtext">Loading...</div>
                     </div>
 
                     <!-- Inv Card 2: Pure Investment Return ($) -->
@@ -2138,14 +2350,14 @@
                                 </svg>
                             </button>
                         </div>
-                        <div class="kpi-value" id="kpiPureInvReturn">+$0</div>
-                        <div class="kpi-subtext" id="kpiPureInvReturnSubtext">+$0 price Δ · +$0 yield</div>
+                        <div class="kpi-value" id="kpiPureInvReturn">—</div>
+                        <div class="kpi-subtext" id="kpiPureInvReturnSubtext">Loading...</div>
                     </div>
 
                     <!-- Inv Card 3: Annualized Investment ROI (TWR) -->
                     <div class="kpi-card accent-emerald">
                         <div class="kpi-header">
-                            <div class="kpi-label">Annualized Investment ROI (TWR)</div>
+                            <div class="kpi-label" id="kpiTwrAnnualizedLabel">Annualized Investment ROI (TWR)</div>
                             <button type="button" class="kpi-info-btn" aria-label="Info about Investment ROI (TWR)"
                                 onclick="openKpiModal('twr_roi', event)"
                                 title="How True Investment ROI (TWR) is calculated &amp; how to use it">
@@ -2157,10 +2369,10 @@
                                 </svg>
                             </button>
                         </div>
-                        <div class="kpi-value" id="kpiTwrAnnualized">+0.00%</div>
+                        <div class="kpi-value" id="kpiTwrAnnualized">—</div>
                         <div class="kpi-subtext">
-                            <span class="trend-pill trend-positive" id="kpiTwrTotalPill">+0.00% cum.</span>
-                            <span>Ann. · Excludes flows</span>
+                            <span class="trend-pill" id="kpiTwrTotalPill">—</span>
+                            <span id="kpiTwrAnnualizedSubLabel">Ann. · Excludes flows</span>
                         </div>
                     </div>
 
@@ -2179,10 +2391,10 @@
                                 </svg>
                             </button>
                         </div>
-                        <div class="kpi-value" id="kpiRealTwrAnnualized">+0.00%</div>
+                        <div class="kpi-value" id="kpiRealTwrAnnualized">—</div>
                         <div class="kpi-subtext">
-                            <span class="trend-pill trend-positive" id="kpiRealTwrTotalPill">+0.00% real cum.</span>
-                            <span id="kpiRealTwrCpiSubtext">CPI +0.0%/yr</span>
+                            <span class="trend-pill" id="kpiRealTwrTotalPill">—</span>
+                            <span id="kpiRealTwrCpiSubtext">Loading...</span>
                         </div>
                     </div>
                 </div>
@@ -2204,8 +2416,8 @@
                                 </svg>
                             </button>
                         </div>
-                        <div class="kpi-value" id="kpiPeriodPassiveYield">$0</div>
-                        <div class="kpi-subtext" id="kpiPeriodPassiveYieldSubtext">$0 Div · $0 Int</div>
+                        <div class="kpi-value" id="kpiPeriodPassiveYield">—</div>
+                        <div class="kpi-subtext" id="kpiPeriodPassiveYieldSubtext">Loading...</div>
                     </div>
 
                     <!-- Inv Card 7: Taxable vs. Retirement Mix -->
@@ -2224,8 +2436,8 @@
                                 </svg>
                             </button>
                         </div>
-                        <div class="kpi-value" id="kpiInvestmentsMix">0% / 0%</div>
-                        <div class="kpi-subtext" id="kpiInvestmentsMixSubtext">$0 Tax. · $0 Ret.</div>
+                        <div class="kpi-value" id="kpiInvestmentsMix">—</div>
+                        <div class="kpi-subtext" id="kpiInvestmentsMixSubtext">Loading...</div>
                     </div>
                 </div>
             </div>
@@ -2252,10 +2464,10 @@
                             </svg>
                         </button>
                     </div>
-                    <div class="kpi-value" id="kpiWithdrawalRate">0.00%</div>
+                    <div class="kpi-value" id="kpiWithdrawalRate">—</div>
                     <div class="kpi-subtext">
-                        <span class="trend-pill trend-positive" id="kpiWithdrawalBadge">🟢 Safe ≤3.5%</span>
-                        <span id="kpiWithdrawalSubtext">$0/yr net withdrawal</span>
+                        <span class="trend-pill" id="kpiWithdrawalBadge">—</span>
+                        <span id="kpiWithdrawalSubtext">Loading...</span>
                     </div>
                 </div>
 
@@ -2275,10 +2487,10 @@
                             </svg>
                         </button>
                     </div>
-                    <div class="kpi-value" id="kpiSafeSpendTarget" style="color: var(--accent-green);">$0/mo</div>
+                    <div class="kpi-value" id="kpiSafeSpendTarget">—</div>
                     <div class="kpi-subtext">
-                        <span class="trend-pill trend-positive" id="kpiSafeSpendBadge">🟢 +$0/mo buffer</span>
-                        <span id="kpiSafeSpendSubtext">Current: $0/mo · $0/yr safe</span>
+                        <span class="trend-pill" id="kpiSafeSpendBadge">—</span>
+                        <span id="kpiSafeSpendSubtext">Loading...</span>
                     </div>
                 </div>
 
@@ -2297,9 +2509,8 @@
                             </svg>
                         </button>
                     </div>
-                    <div class="kpi-value" id="kpiPassiveYieldRunRate" style="color: var(--accent-green);">$0/mo</div>
-                    <div class="kpi-subtext" id="kpiPassiveYieldSubtext">$0/yr · 0.00% portfolio yield · Covers 0% of
-                        spend</div>
+                    <div class="kpi-value" id="kpiPassiveYieldRunRate">—</div>
+                    <div class="kpi-subtext" id="kpiPassiveYieldSubtext">Loading...</div>
                 </div>
 
                 <!-- Card 10: Income Coverage -->
@@ -2317,8 +2528,8 @@
                             </svg>
                         </button>
                     </div>
-                    <div class="kpi-value" id="kpiIncomeCoverage">0.0%</div>
-                    <div class="kpi-subtext" id="kpiIncomeCoverageSubtext">$0 yield / $0 spent (Yield: 0.00%)</div>
+                    <div class="kpi-value" id="kpiIncomeCoverage">—</div>
+                    <div class="kpi-subtext" id="kpiIncomeCoverageSubtext">Loading...</div>
                 </div>
 
                 <!-- Card 11: Cash Buffer -->
@@ -2336,8 +2547,8 @@
                             </svg>
                         </button>
                     </div>
-                    <div class="kpi-value" id="kpiCashBuffer">0.0 mos</div>
-                    <div class="kpi-subtext" id="kpiRunwaySubtext">$0/mo · $0 cash</div>
+                    <div class="kpi-value" id="kpiCashBuffer">—</div>
+                    <div class="kpi-subtext" id="kpiRunwaySubtext">Loading...</div>
                 </div>
             </div>
         </section>
@@ -2463,8 +2674,8 @@
             <div class="section-header">
                 <div class="section-title-group">
                     <h2 class="section-title">📋 Itemized Performance &amp; Cash-Flow Breakdown</h2>
-                    <p class="section-subtitle">Historical balances, realized yield, market price change, living
-                        withdrawals, yield coverage, and Time-Weighted Return (TWR %)</p>
+                    <p class="section-subtitle">Historical balances, realized yield, market price change, other income,
+                        living withdrawals, yield coverage, and Time-Weighted Return (TWR %)</p>
                 </div>
                 <span class="section-badge" id="monthsTrackedBadge">0 Months Tracked</span>
             </div>
@@ -2480,6 +2691,7 @@
                             <th scope="col">End Balance</th>
                             <th scope="col">Yield (Div/Int)</th>
                             <th scope="col">Market Change</th>
+                            <th scope="col">Other Income</th>
                             <th scope="col">Spending</th>
                             <th scope="col">Yield Cov.</th>
                             <th scope="col">True ROI (TWR %)</th>
@@ -2501,19 +2713,19 @@
         <!-- APP_FOOTER -->
     </div>
 
-    <div id="toast" class="toast"></div>
+    <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 
-    <!-- KPI Educational Info Modal -->
-    <div id="kpiInfoModal" class="kpi-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="kpiModalTitle"
-        onclick="if (event.target === event.currentTarget) closeKpiModal()">
+    <!-- KPI Educational Info Modal (Native <dialog>) -->
+    <dialog id="kpiInfoModal" class="kpi-modal-dialog" closedby="any" aria-labelledby="kpiModalTitle">
         <div class="kpi-modal-card">
             <div class="kpi-modal-header">
                 <div class="kpi-modal-title-wrap">
-                    <span class="kpi-modal-icon" id="kpiModalIcon">📊</span>
-                    <h3 class="kpi-modal-title" id="kpiModalTitle">Metric Info</h3>
+                    <span class="kpi-modal-icon" id="kpiModalIcon" aria-hidden="true">📊</span>
+                    <h2 class="kpi-modal-title" id="kpiModalTitle">Metric Info</h2>
                 </div>
-                <button type="button" class="kpi-modal-close" aria-label="Close modal"
-                    onclick="closeKpiModal()">&times;</button>
+                <form method="dialog">
+                    <button type="submit" class="kpi-modal-close" aria-label="Close modal">&times;</button>
+                </form>
             </div>
             <div class="kpi-modal-body">
                 <div class="kpi-modal-section">
@@ -2526,10 +2738,12 @@
                 </div>
             </div>
             <div class="kpi-modal-footer">
-                <button type="button" class="kpi-modal-gotit-btn" onclick="closeKpiModal()">Got it</button>
+                <form method="dialog">
+                    <button type="submit" class="kpi-modal-gotit-btn" autofocus>Got it</button>
+                </form>
             </div>
         </div>
-    </div>
+    </dialog>
 
     <script>
         let netWorthData = null;
@@ -2559,7 +2773,7 @@
                 attrBtn.setAttribute('aria-pressed', String(isAttr));
             }
             if (currentFilteredView) {
-                renderInteractiveCharts(currentFilteredView.history, currentFilteredView.filteredMonths);
+                renderMonthlyBarChart(currentFilteredView.history);
             }
         }
 
@@ -2575,7 +2789,7 @@
                 rollingBtn.setAttribute('aria-pressed', String(isRolling));
             }
             if (currentFilteredView) {
-                renderInteractiveCharts(currentFilteredView.history, currentFilteredView.filteredMonths);
+                renderInvestmentIncomeChart(currentFilteredView.history);
             }
         }
 
@@ -2591,7 +2805,7 @@
                 pctBtn.setAttribute('aria-pressed', String(isPct));
             }
             if (currentFilteredView) {
-                renderInteractiveCharts(currentFilteredView.history, currentFilteredView.filteredMonths);
+                renderCompositionChart(currentFilteredView.history);
             }
         }
 
@@ -2612,39 +2826,50 @@
             '2026-09': 336.940, '2026-10': 337.800, '2026-11': 338.200, '2026-12': 338.600
         };
 
-        function getUsCpiForMonth(key) {
-            if (!key) return 308.417;
+        const US_CPI_SORTED_KEYS = Object.keys(US_CPI_INDEX).sort();
+        const US_CPI_FIRST_CONFIRMED_KEY = US_CPI_SORTED_KEYS[0];
+        const US_CPI_LAST_CONFIRMED_KEY = US_CPI_SORTED_KEYS[US_CPI_SORTED_KEYS.length - 1];
+
+        function normalizeCpiKey(key) {
+            if (!key) return '';
             let normKey = String(key).trim();
             if (/^\d{4}-Q[1-4]$/i.test(normKey)) {
                 const yr = normKey.slice(0, 4);
                 const q = parseInt(normKey.slice(-1), 10);
-                const qMonth = String(q * 3).padStart(2, '0');
-                normKey = `${yr}-${qMonth}`;
+                normKey = `${yr}-${String(q * 3).padStart(2, '0')}`;
             } else if (/^\d{4}$/.test(normKey)) {
                 normKey = `${normKey}-12`;
             } else if (normKey.length > 7) {
                 normKey = normKey.slice(0, 7);
             }
+            return normKey;
+        }
+
+        function isUsCpiEstimated(key) {
+            const normKey = normalizeCpiKey(key);
+            return Boolean(normKey && normKey > US_CPI_LAST_CONFIRMED_KEY);
+        }
+
+        function getUsCpiForMonth(key) {
+            if (!key) return 308.417;
+            const normKey = normalizeCpiKey(key);
 
             if (US_CPI_INDEX[normKey] !== undefined) {
                 return US_CPI_INDEX[normKey];
             }
 
-            const sortedKeys = Object.keys(US_CPI_INDEX).sort();
-            const firstKey = sortedKeys[0];
-            const lastKey = sortedKeys[sortedKeys.length - 1];
-            if (normKey < firstKey) {
-                return US_CPI_INDEX[firstKey];
+            if (normKey < US_CPI_FIRST_CONFIRMED_KEY) {
+                return US_CPI_INDEX[US_CPI_FIRST_CONFIRMED_KEY];
             }
-            const [lastYr, lastMo] = lastKey.split('-').map(Number);
+            const [lastYr, lastMo] = US_CPI_LAST_CONFIRMED_KEY.split('-').map(Number);
             const [targetYr, targetMo] = normKey.split('-').map(Number);
             if (!isNaN(targetYr) && !isNaN(targetMo)) {
                 const monthsAfter = (targetYr - lastYr) * 12 + (targetMo - lastMo);
                 if (monthsAfter > 0) {
-                    return US_CPI_INDEX[lastKey] * Math.pow(1.0022, monthsAfter);
+                    return US_CPI_INDEX[US_CPI_LAST_CONFIRMED_KEY] * Math.pow(1.0022, monthsAfter);
                 }
             }
-            return US_CPI_INDEX[lastKey];
+            return US_CPI_INDEX[US_CPI_LAST_CONFIRMED_KEY];
         }
 
         function getPeriodInflationRate(key, granularity) {
@@ -3122,21 +3347,28 @@
                 `;
                 calcHtml = liveAssumptionsHtml + calcHtml;
             } else if (metricKey === 'real_twr_roi' && inv) {
+                const cpiUnit = inv.isAnnualizedWindow ? '/yr' : ' period';
+                const cpiEstNote = inv.isCpiEstimated ? ` (Est. post-${US_CPI_LAST_CONFIRMED_KEY})` : '';
+                const roiUnit = inv.isAnnualizedWindow ? '/yr' : ' period';
                 const liveAssumptionsHtml = `
                     <div class="kpi-formula-box" style="margin-bottom: 0.65rem; border-color: rgba(96, 165, 250, 0.45); color: var(--text-main);">
                         <div style="color: var(--accent-blue-text); font-weight: 700; margin-bottom: 0.25rem;">Inflation-Adjusted TWR Breakdown:</div>
-                        <div>• Nominal TWR: <strong>${formatSignedPct(ret?.twrAnnualizedPercent || 0, 2)}/yr</strong> (${formatSignedPct(ret?.twrTotalPercent || 0, 2)} cum.)</div>
-                        <div>• US CPI Inflation: <strong>${formatSignedPct(inv.cpiAnnualizedPercent || 0, 2)}/yr</strong> (${formatSignedPct(inv.cpiCumPercent || 0, 2)} cum.)</div>
-                        <div>• Real TWR (After CPI): <strong>${formatSignedPct(inv.realTwrAnnualizedPercent || 0, 2)}/yr</strong> (${formatSignedPct(inv.realTwrTotalPercent || 0, 2)} cum.)</div>
+                        <div>• Nominal TWR: <strong>${formatSignedPct(ret?.twrAnnualizedPercent || 0, 2)}${roiUnit}</strong> (${formatSignedPct(ret?.twrTotalPercent || 0, 2)} cum.)</div>
+                        <div>• US CPI Inflation: <strong>${formatSignedPct(inv.cpiAnnualizedPercent || 0, 2)}${cpiUnit}</strong> (${formatSignedPct(inv.cpiCumPercent || 0, 2)} cum.)${cpiEstNote}</div>
+                        <div>• Real TWR (After CPI): <strong>${formatSignedPct(inv.realTwrAnnualizedPercent || 0, 2)}${roiUnit}</strong> (${formatSignedPct(inv.realTwrTotalPercent || 0, 2)} cum.)</div>
                     </div>
                 `;
                 calcHtml = liveAssumptionsHtml + calcHtml;
             } else if (metricKey === 'pure_inv_return' && inv) {
+                const retScopeNote = inv.scope === 'retirement'
+                    ? `<div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.2rem;">Retirement scope excludes depository bank interest from price-change decomposition.</div>`
+                    : '';
                 const liveAssumptionsHtml = `
                     <div class="kpi-formula-box" style="margin-bottom: 0.65rem; border-color: rgba(96, 165, 250, 0.45); color: var(--text-main);">
                         <div style="color: var(--accent-blue-text); font-weight: 700; margin-bottom: 0.25rem;">Selected Period Return Decomposition:</div>
                         <div>• Pure Investment Return: <strong>${formatSignedCurrency0(inv.totalReturnDollars || 0)}</strong></div>
                         <div>• Market Price Appreciation: <strong>${formatSignedCurrency0(inv.totalPriceChangeDollars || 0)}</strong> · Passive Yield: <strong>${formatSignedCurrency0(inv.totalInvIncome || 0)}</strong></div>
+                        ${retScopeNote}
                     </div>
                 `;
                 calcHtml = liveAssumptionsHtml + calcHtml;
@@ -3166,21 +3398,45 @@
             if (calcEl) calcEl.innerHTML = calcHtml;
             if (usageEl) usageEl.innerHTML = info.usage || '';
 
-            modal.classList.add('open');
+            if (typeof modal.showModal === 'function') {
+                if (!modal.open) {
+                    modal.showModal();
+                }
+            } else {
+                modal.setAttribute('open', '');
+            }
         }
 
         function closeKpiModal() {
             const modal = document.getElementById('kpiInfoModal');
-            if (modal) {
-                modal.classList.remove('open');
+            if (!modal) return;
+            if (typeof modal.close === 'function') {
+                if (modal.open) {
+                    modal.close();
+                }
+            } else {
+                modal.removeAttribute('open');
             }
         }
 
-        document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') {
-                closeKpiModal();
-            }
-        });
+        function setupKpiDialogFallback() {
+            const modal = document.getElementById('kpiInfoModal');
+            if (!modal || ('closedBy' in HTMLDialogElement.prototype)) return;
+            const outside = (e) => {
+                const r = modal.getBoundingClientRect();
+                return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+            };
+            let pressedOutside = false;
+            modal.addEventListener('pointerdown', (e) => {
+                pressedOutside = outside(e);
+            });
+            modal.addEventListener('pointerup', (e) => {
+                if (pressedOutside && outside(e) && modal.open) {
+                    modal.close();
+                }
+                pressedOutside = false;
+            });
+        }
 
         let pollTimer = null;
         let toastTimeout = null;
@@ -3402,6 +3658,16 @@
             } catch (e) {
                 // ignore storage errors
             }
+            const sortedMonths = rawHistory
+                .map(h => String(h.month || '').slice(0, 7))
+                .filter(m => /^\d{4}-\d{2}$/.test(m))
+                .sort();
+            const allOpt = selectEl.querySelector('option[value="all"]');
+            if (allOpt && sortedMonths.length > 0) {
+                const earliestHuman = formatMonthHuman(sortedMonths[0]) || sortedMonths[0];
+                allOpt.textContent = `All-Time (since ${earliestHuman})`;
+            }
+
             const years = Array.from(new Set(
                 rawHistory
                     .map(h => String(h.month || '').slice(0, 4))
@@ -3489,7 +3755,9 @@
                 let endNw = Number(item.end_balance ?? item.end_nw ?? item.investable_end_balance ?? 0);
                 let gainDollars = Number(item.gain_amount ?? item.gain_dollars ?? item.investable_gain_amount ?? (endNw - startNw));
                 let totalReturnDollars = Number(item.total_return_dollars ?? item.investable_total_return_dollars ?? (gainDollars - netExternalFlow));
-                let priceChangeDollars = Number(item.price_change_dollars ?? item.investable_price_change_dollars ?? (totalReturnDollars - invIncome));
+                let scopedInterest = interest;
+                let scopedInvIncome = invIncome;
+                let priceChangeDollars = Number(item.price_change_dollars ?? item.investable_price_change_dollars ?? (totalReturnDollars - scopedInvIncome));
                 let twrPercent = Number(item.twr_percent ?? item.investable_twr_percent ?? (startNw !== 0 ? (gainDollars / startNw) * 100 : 0));
 
                 if (normScope === 'taxable') {
@@ -3498,7 +3766,7 @@
                     endNw = Number(item.taxable_end_balance ?? fallbackTaxable);
                     gainDollars = endNw - startNw;
                     totalReturnDollars = gainDollars - netExternalFlow;
-                    priceChangeDollars = totalReturnDollars - invIncome;
+                    priceChangeDollars = totalReturnDollars - scopedInvIncome;
                     const denom = startNw + 0.5 * netExternalFlow;
                     if (denom > 0) {
                         twrPercent = (totalReturnDollars / denom) * 100;
@@ -3513,7 +3781,9 @@
                     endNw = Number(item.retirement_end_balance ?? fallbackRet);
                     gainDollars = endNw - startNw;
                     totalReturnDollars = gainDollars;
-                    priceChangeDollars = totalReturnDollars - invIncome;
+                    scopedInterest = 0;
+                    scopedInvIncome = dividends + capitalGains;
+                    priceChangeDollars = totalReturnDollars - scopedInvIncome;
                     twrPercent = startNw !== 0 ? (gainDollars / startNw) * 100 : 0;
                 }
 
@@ -3558,6 +3828,8 @@
                     dividends,
                     capital_gains: capitalGains,
                     inv_income: invIncome,
+                    scoped_interest: scopedInterest,
+                    scoped_inv_income: scopedInvIncome,
                     other_income: otherIncome,
                     spending,
                     net_external_flow: netExternalFlow,
@@ -3711,6 +3983,8 @@
                     let dividends = 0;
                     let capitalGains = 0;
                     let invIncome = 0;
+                    let scopedInterest = 0;
+                    let scopedInvIncome = 0;
                     let otherIncome = 0;
                     let spending = 0;
                     let netExternalFlow = 0;
@@ -3724,6 +3998,8 @@
                         dividends += item.dividends;
                         capitalGains += item.capital_gains;
                         invIncome += item.inv_income;
+                        scopedInterest += (item.scoped_interest ?? item.interest);
+                        scopedInvIncome += (item.scoped_inv_income ?? item.inv_income);
                         otherIncome += item.other_income;
                         spending += item.spending;
                         netExternalFlow += item.net_external_flow;
@@ -3749,6 +4025,8 @@
                         dividends,
                         capital_gains: capitalGains,
                         inv_income: invIncome,
+                        scoped_interest: scopedInterest,
+                        scoped_inv_income: scopedInvIncome,
                         other_income: otherIncome,
                         spending,
                         net_external_flow: netExternalFlow,
@@ -3771,10 +4049,10 @@
             // Step 5: Compute KPIs & Retirement Metrics for the filtered view
             const firstItem = filteredMonths[0] || null;
             const lastItem = filteredMonths[filteredMonths.length - 1] || null;
-            const startingNw = firstItem ? firstItem.start_nw : 0;
-            const currentNw = lastItem ? lastItem.end_nw : 0;
-            const totalDollarGain = currentNw - startingNw;
-            const totalPctGain = startingNw !== 0 ? (totalDollarGain / startingNw) * 100 : 0;
+            let startingNw = firstItem ? firstItem.start_nw : 0;
+            let currentNw = lastItem ? lastItem.end_nw : 0;
+            let totalDollarGain = currentNw - startingNw;
+            let totalPctGain = startingNw !== 0 ? (totalDollarGain / startingNw) * 100 : 0;
 
             let peakNw = firstItem ? firstItem.end_nw : currentNw;
             let peakMonth = firstItem ? (firstItem.period || firstItem.month) : '—';
@@ -3794,6 +4072,35 @@
                 }
             }
 
+            let isTrailing30dAligned = false;
+            let sinceMonth = firstItem ? firstItem.month : '2024-01';
+            if (startPeriod === 'last_30d' && granularity === 'monthly' && scopedSnapshots.length >= 2) {
+                const latestSnapStr = scopedSnapshots[scopedSnapshots.length - 1].date;
+                const cutoffDate = new Date(latestSnapStr + 'T12:00:00');
+                cutoffDate.setDate(cutoffDate.getDate() - 30);
+                const cutoffStr = cutoffDate.toISOString().slice(0, 10);
+                let snaps30d = scopedSnapshots.filter(p => p.date >= cutoffStr);
+                if (snaps30d.length < 2) {
+                    snaps30d = scopedSnapshots.slice(-30);
+                }
+                if (snaps30d.length >= 2) {
+                    isTrailing30dAligned = true;
+                    startingNw = snaps30d[0].balance;
+                    currentNw = snaps30d[snaps30d.length - 1].balance;
+                    totalDollarGain = currentNw - startingNw;
+                    totalPctGain = startingNw !== 0 ? (totalDollarGain / startingNw) * 100 : 0;
+                    sinceMonth = snaps30d[0].date;
+                    peakNw = snaps30d[0].balance;
+                    peakMonth = snaps30d[0].date;
+                    for (const pt of snaps30d) {
+                        if (pt.balance >= peakNw) {
+                            peakNw = pt.balance;
+                            peakMonth = pt.date;
+                        }
+                    }
+                }
+            }
+
             // Use aggregatedSeries (Monthly, Quarterly, or Yearly buckets) for Best/Worst Period KPIs
             const periodBuckets = aggregatedSeries.length > 0 ? aggregatedSeries : filteredMonths;
             let bestM = periodBuckets[0] || null;
@@ -3804,11 +4111,18 @@
             }
 
             const monthsCount = filteredMonths.length;
+            const windowCoveredMonths = computeCoveredMonths(filteredMonths);
+            const isAnnualizedWindow = windowCoveredMonths >= 11.95;
+
             let annualizedGain = 0;
-            if (monthsCount > 0 && startingNw > 0 && currentNw > 0) {
-                annualizedGain = (Math.pow(currentNw / startingNw, 12 / monthsCount) - 1) * 100;
-            } else if (monthsCount > 0 && startingNw !== 0) {
-                annualizedGain = totalPctGain * (12 / monthsCount);
+            if (isAnnualizedWindow) {
+                if (startingNw > 0 && currentNw > 0) {
+                    annualizedGain = (Math.pow(currentNw / startingNw, 12 / windowCoveredMonths) - 1) * 100;
+                } else if (startingNw !== 0) {
+                    annualizedGain = totalPctGain * (12 / windowCoveredMonths);
+                }
+            } else {
+                annualizedGain = totalPctGain;
             }
 
             const avgMonthlyGain = monthsCount > 0
@@ -3816,9 +4130,9 @@
                 : 0;
 
             const twrTotalPercent = lastItem ? lastItem.cumulative_twr_percent : 0;
-            let twrAnnualizedPercent = 0;
-            if (monthsCount > 0 && (1 + twrTotalPercent / 100) > 0) {
-                twrAnnualizedPercent = (Math.pow(1 + twrTotalPercent / 100, 12 / monthsCount) - 1) * 100;
+            let twrAnnualizedPercent = twrTotalPercent;
+            if (isAnnualizedWindow && (1 + twrTotalPercent / 100) > 0) {
+                twrAnnualizedPercent = (Math.pow(1 + twrTotalPercent / 100, 12 / windowCoveredMonths) - 1) * 100;
             }
 
             // Scope-based spending & retirement metrics (annualized to 12M pace)
@@ -3953,28 +4267,33 @@
 
             const periodTotalReturnDollars = filteredMonths.reduce((s, m) => s + Number(m.total_return_dollars || 0), 0);
             const periodPriceChangeDollars = filteredMonths.reduce((s, m) => s + Number(m.price_change_dollars || 0), 0);
-            const periodInvIncome = filteredMonths.reduce((s, m) => s + Number(m.inv_income || 0), 0);
-            const periodInterest = filteredMonths.reduce((s, m) => s + Number(m.interest || 0), 0);
+            const periodInvIncome = filteredMonths.reduce((s, m) => s + Number(m.scoped_inv_income ?? m.inv_income ?? 0), 0);
+            const periodInterest = filteredMonths.reduce((s, m) => s + Number(m.scoped_interest ?? m.interest ?? 0), 0);
             const periodDividends = filteredMonths.reduce((s, m) => s + Number(m.dividends || 0), 0);
             const periodCapGains = filteredMonths.reduce((s, m) => s + Number(m.capital_gains || 0), 0);
             const periodYieldPercent = currentInvestments > 0 ? (periodInvIncome / currentInvestments) * 100 : 0;
 
             // Real Investment ROI (After US CPI) over exact filteredMonths span
             const startCpiKey = firstItem ? getPrevMonthKey(firstItem.month) : '';
-            const endCpiKey = lastItem ? String(lastItem.month || '').slice(0, 7) : '';
+            const endCpiKey = lastItem
+                ? (lastItem.end_date && lastItem.end_date.length >= 7
+                    ? lastItem.end_date.slice(0, 7)
+                    : String(lastItem.month || '').slice(0, 7))
+                : '';
             const startCpi = startCpiKey ? getUsCpiForMonth(startCpiKey) : 308.417;
             const endCpi = endCpiKey ? getUsCpiForMonth(endCpiKey) : startCpi;
+            const isCpiEstimated = isUsCpiEstimated(endCpiKey);
             const cpiFactor = startCpi > 0 ? (endCpi / startCpi) : 1;
             const cpiCumPercent = (cpiFactor - 1) * 100;
-            const cpiAnnualizedPercent = (monthsCount > 0 && cpiFactor > 0)
-                ? (Math.pow(cpiFactor, 12 / monthsCount) - 1) * 100
-                : 0;
+            const cpiAnnualizedPercent = (isAnnualizedWindow && cpiFactor > 0)
+                ? (Math.pow(cpiFactor, 12 / windowCoveredMonths) - 1) * 100
+                : cpiCumPercent;
             const realTwrTotalPercent = cpiFactor > 0
                 ? (((1 + twrTotalPercent / 100) / cpiFactor) - 1) * 100
                 : twrTotalPercent;
-            const realTwrAnnualizedPercent = (monthsCount > 0 && (1 + realTwrTotalPercent / 100) > 0)
-                ? (Math.pow(1 + realTwrTotalPercent / 100, 12 / monthsCount) - 1) * 100
-                : 0;
+            const realTwrAnnualizedPercent = (isAnnualizedWindow && (1 + realTwrTotalPercent / 100) > 0)
+                ? (Math.pow(1 + realTwrTotalPercent / 100, 12 / windowCoveredMonths) - 1) * 100
+                : realTwrTotalPercent;
 
             const totalInvMix = taxableBrokerageBal + retirementOnlyBase;
             const taxableMixPercent = totalInvMix > 0 ? (taxableBrokerageBal / totalInvMix) * 100 : 0;
@@ -4004,15 +4323,22 @@
                     worstMonthName: worstM ? (worstM.period || worstM.month) : '—',
                     annualizedGain,
                     avgMonthlyGain,
-                    sinceMonth: firstItem ? firstItem.month : '2024-01'
+                    isAnnualizedWindow,
+                    windowCoveredMonths,
+                    isTrailing30dAligned,
+                    sinceMonth
                 },
                 investments: {
+                    scope: normScope,
                     currentInvestments,
                     startingInvestments,
                     dollarGain: investmentsDollarGain,
                     pctGain: investmentsPctGain,
                     sharePercent: invSharePercent,
                     sinceMonth: firstItem ? firstItem.month : '2024-01',
+                    isAnnualizedWindow,
+                    isCpiEstimated,
+                    endCpiKey,
                     realTwrTotalPercent,
                     realTwrAnnualizedPercent,
                     cpiCumPercent,
@@ -4033,6 +4359,7 @@
                 retirement: {
                     hasTypeBreakdown,
                     startPeriod,
+                    isAnnualizedWindow,
                     twrTotalPercent,
                     twrAnnualizedPercent,
                     withdrawalRatePercent,
@@ -4274,6 +4601,14 @@
                 annualizedEl.textContent = formatSignedPct(kpis.annualizedGain, 2);
                 annualizedEl.style.color = kpis.annualizedGain >= 0 ? 'var(--accent-green)' : 'var(--accent-red)';
             }
+            const annLabelEl = document.getElementById('kpiAnnualizedGainLabel');
+            if (annLabelEl) {
+                annLabelEl.textContent = kpis.isAnnualizedWindow ? 'Annualized Net Growth' : 'Period Net Growth';
+            }
+            const annSubLabelEl = document.getElementById('kpiAnnualizedGainSubLabel');
+            if (annSubLabelEl) {
+                annSubLabelEl.textContent = kpis.isAnnualizedWindow ? 'Ann. · Includes flows' : 'Period (un-ann.) · Includes flows';
+            }
 
             // Render Dedicated Investments Section
             const inv = investments || currentFilteredView?.investments;
@@ -4307,7 +4642,10 @@
                 }
                 const realTwrCpiEl = document.getElementById('kpiRealTwrCpiSubtext');
                 if (realTwrCpiEl) {
-                    realTwrCpiEl.textContent = `CPI ${formatSignedPct(inv.cpiAnnualizedPercent, 1)}/yr`;
+                    const cpiEstTag = inv.isCpiEstimated ? ' (Est.)' : '';
+                    realTwrCpiEl.textContent = inv.isAnnualizedWindow
+                        ? `CPI ${formatSignedPct(inv.cpiAnnualizedPercent, 1)}/yr${cpiEstTag}`
+                        : `CPI ${formatSignedPct(inv.cpiCumPercent, 1)} period${cpiEstTag}`;
                 }
 
                 const pureRetEl = document.getElementById('kpiPureInvReturn');
@@ -4327,10 +4665,11 @@
                 const periodYieldSubEl = document.getElementById('kpiPeriodPassiveYieldSubtext');
                 if (periodYieldSubEl) {
                     const baseParts = `${formatCurrency0(inv.totalDividends)} Div · ${formatCurrency0(inv.totalInterest)} Int`;
+                    const retNote = scope === 'retirement' ? ' · Excl. bank int.' : '';
                     if (inv.totalCapGains > 0) {
-                        periodYieldSubEl.textContent = `${baseParts} · ${formatCurrency0(inv.totalCapGains)} CG`;
+                        periodYieldSubEl.textContent = `${baseParts} · ${formatCurrency0(inv.totalCapGains)} CG${retNote}`;
                     } else {
-                        periodYieldSubEl.textContent = `${baseParts} · ${inv.periodYieldPercent.toFixed(2)}% yield`;
+                        periodYieldSubEl.textContent = `${baseParts} · ${inv.periodYieldPercent.toFixed(2)}% yield${retNote}`;
                     }
                 }
 
@@ -4354,6 +4693,18 @@
                 if (twrAnnEl) {
                     twrAnnEl.textContent = formatSignedPct(ret.twrAnnualizedPercent, 2);
                     twrAnnEl.style.color = ret.twrAnnualizedPercent >= 0 ? 'var(--accent-green)' : 'var(--accent-red)';
+                }
+                const twrAnnLabelEl = document.getElementById('kpiTwrAnnualizedLabel');
+                if (twrAnnLabelEl) {
+                    twrAnnLabelEl.textContent = ret.isAnnualizedWindow
+                        ? 'Annualized Investment ROI (TWR)'
+                        : 'Period Investment ROI (TWR)';
+                }
+                const twrAnnSubLabelEl = document.getElementById('kpiTwrAnnualizedSubLabel');
+                if (twrAnnSubLabelEl) {
+                    twrAnnSubLabelEl.textContent = ret.isAnnualizedWindow
+                        ? 'Ann. · Excludes flows'
+                        : 'Period (un-ann.) · Excludes flows';
                 }
                 const twrPillEl = document.getElementById('kpiTwrTotalPill');
                 if (twrPillEl) {
@@ -4762,6 +5113,7 @@
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
+                    animation: getChartAnimationOption(),
                     interaction: {
                         mode: 'index',
                         intersect: false
@@ -4834,25 +5186,23 @@
             });
         }
 
-        function renderInteractiveCharts(history, filteredMonths) {
-            if (typeof Chart === 'undefined') return;
-
-            const ct = getChartThemeColors();
-
-            // Chart 1: Net Worth Dollar Trajectory
-            renderNetWorthDollarChart();
-
-            const labels = history.map(h => h.period || h.month);
-
-            // Chart 2: Period % Change vs. TWR OR Dollar Return Attribution
+        function getChartContextMeta() {
             const scope = document.getElementById('scopeFilterSelect')?.value || 'total';
             const granularity = document.getElementById('granularitySelect')?.value || 'monthly';
-            const barTitleEl = document.getElementById('monthlyBarChartTitle');
-            const barSubEl = document.getElementById('monthlyBarChartSubtitle');
             const periodUnit = granularity === 'quarterly' ? 'Quarter' : (granularity === 'yearly' ? 'Year' : 'Month');
             const scopeDesc = scope === 'taxable'
                 ? 'Taxable / Accessible Capital'
                 : (scope === 'retirement' ? 'Retirement Accounts' : 'Total Portfolio');
+            return { scope, granularity, periodUnit, scopeDesc };
+        }
+
+        function renderMonthlyBarChart(history) {
+            if (typeof Chart === 'undefined' || !Array.isArray(history)) return;
+            const ct = getChartThemeColors();
+            const labels = history.map(h => h.period || h.month);
+            const { scope, granularity, periodUnit, scopeDesc } = getChartContextMeta();
+            const barTitleEl = document.getElementById('monthlyBarChartTitle');
+            const barSubEl = document.getElementById('monthlyBarChartSubtitle');
 
             const isAttrMode = monthlyChartMode === 'attribution';
             const rollingWindowDesc = granularity === 'quarterly' ? '4Q' : (granularity === 'yearly' ? 'multi-year' : '3M');
@@ -4868,451 +5218,69 @@
             }
 
             const barCanvas = document.getElementById('monthlyBarChart');
-            if (barCanvas) {
-                const barCtx = barCanvas.getContext('2d');
-                if (monthlyBarChartInstance) {
-                    monthlyBarChartInstance.destroy();
-                }
-
-                if (isAttrMode) {
-                    monthlyBarChartInstance = new Chart(barCtx, {
-                        type: 'bar',
-                        data: {
-                            labels,
-                            datasets: [
-                                {
-                                    type: 'line',
-                                    label: 'Net Δ Net Worth ($)',
-                                    data: history.map(h => Number((h.gain_dollars || 0).toFixed(2))),
-                                    borderColor: ct.netDeltaLine,
-                                    backgroundColor: ct.netDeltaFill,
-                                    borderWidth: 2.2,
-                                    pointBackgroundColor: ct.netDeltaLine,
-                                    pointBorderColor: ct.pointBorder,
-                                    pointRadius: 3.5,
-                                    tension: 0.2,
-                                    order: 0
-                                },
-                                {
-                                    label: 'Passive Yield (Div + Int + CapGains)',
-                                    data: history.map(h => Number((h.inv_income || 0).toFixed(2))),
-                                    backgroundColor: ct.green,
-                                    stack: 'attr',
-                                    borderRadius: 3,
-                                    order: 1
-                                },
-                                {
-                                    label: 'Market Price Appreciation ($)',
-                                    data: history.map(h => Number((h.price_change_dollars || 0).toFixed(2))),
-                                    backgroundColor: ct.blue,
-                                    stack: 'attr',
-                                    borderRadius: 3,
-                                    order: 1
-                                },
-                                {
-                                    label: 'Other Income ($)',
-                                    data: history.map(h => Number((h.other_income || 0).toFixed(2))),
-                                    backgroundColor: ct.amberLine,
-                                    stack: 'attr',
-                                    borderRadius: 3,
-                                    order: 1
-                                },
-                                {
-                                    label: 'Living Spending ($)',
-                                    data: history.map(h => Number((-Math.abs(h.spending || 0)).toFixed(2))),
-                                    backgroundColor: ct.red,
-                                    stack: 'attr',
-                                    borderRadius: 3,
-                                    order: 1
-                                }
-                            ]
-                        },
-                        options: {
-                            responsive: true,
-                            maintainAspectRatio: false,
-                            interaction: { mode: 'index', intersect: false },
-                            plugins: {
-                                legend: {
-                                    display: true,
-                                    labels: { color: ct.legendColor, font: { size: 11 } }
-                                },
-                                tooltip: {
-                                    backgroundColor: ct.tooltipBg,
-                                    titleColor: ct.tooltipTitle,
-                                    bodyColor: ct.tooltipBody,
-                                    borderColor: ct.tooltipBorder,
-                                    borderWidth: 1,
-                                    padding: 12,
-                                    callbacks: {
-                                        title: function (tooltipItems) {
-                                            const raw = tooltipItems[0]?.label || '';
-                                            return formatMonthHuman(raw) || raw;
-                                        },
-                                        label: function (context) {
-                                            const val = Number(context.parsed.y || 0);
-                                            return `${context.dataset.label}: ${formatSignedCurrency2(val)}`;
-                                        },
-                                        afterBody: function (tooltipItems) {
-                                            const item = history[tooltipItems[0]?.dataIndex];
-                                            if (!item) return [];
-                                            const netCashFlow = Number(item.net_external_flow ?? ((item.other_income || 0) - (item.spending || 0)));
-                                            return [
-                                                `────────────────────────`,
-                                                `Net Cash Flow (Other Inc − Spend): ${formatSignedCurrency2(netCashFlow)}`,
-                                                `ΔNW %: ${formatSignedPct(item.gain_percent, 2)}`
-                                            ];
-                                        }
-                                    }
-                                }
-                            },
-                            scales: {
-                                x: {
-                                    stacked: true,
-                                    ticks: {
-                                        color: ct.tickColor,
-                                        maxRotation: 45,
-                                        minRotation: 45,
-                                        font: { family: "'JetBrains Mono', monospace", size: 11 }
-                                    },
-                                    grid: { color: ct.gridXColor }
-                                },
-                                y: {
-                                    stacked: true,
-                                    ticks: {
-                                        color: ct.tickColor,
-                                        font: { family: "'JetBrains Mono', monospace", size: 11 },
-                                        callback: function (value) {
-                                            return formatCompactAxisDollar(value);
-                                        }
-                                    },
-                                    grid: { color: ct.gridYColor }
-                                }
-                            }
-                        }
-                    });
-                } else {
-                    const scopeLabel = scope === 'taxable'
-                        ? 'Taxable / Accessible ΔNW (%)'
-                        : (scope === 'retirement' ? 'Retirement ΔNW (%)' : `${periodUnit} Net Worth Δ (%)`);
-
-                    const momWindowLen = granularity === 'quarterly' ? 4 : (granularity === 'yearly' ? 2 : 3);
-                    const fullMonthlySource = (granularity === 'monthly' && Array.isArray(currentFilteredView?.scopedMonths) && currentFilteredView.scopedMonths.length > 0)
-                        ? currentFilteredView.scopedMonths
-                        : null;
-                    const fullMonthIndexMap = new Map();
-                    if (fullMonthlySource) {
-                        fullMonthlySource.forEach((m, i) => fullMonthIndexMap.set(m.month, i));
-                    }
-
-                    const rollingAvgPctSeries = history.map((item, idx) => {
-                        if (fullMonthlySource && fullMonthIndexMap.has(item.month)) {
-                            const fullIdx = fullMonthIndexMap.get(item.month);
-                            const startIdx = Math.max(0, fullIdx - momWindowLen + 1);
-                            const slice = fullMonthlySource.slice(startIdx, fullIdx + 1);
-                            const sumPct = slice.reduce((acc, m) => acc + Number(m.gain_percent || 0), 0);
-                            return Number((sumPct / slice.length).toFixed(2));
-                        }
-                        const startIdx = Math.max(0, idx - momWindowLen + 1);
-                        const slice = history.slice(startIdx, idx + 1);
-                        const sumPct = slice.reduce((acc, m) => acc + Number(m.gain_percent || 0), 0);
-                        return Number((sumPct / slice.length).toFixed(2));
-                    });
-
-                    const rollingPctLabel = granularity === 'quarterly'
-                        ? '4Q Rolling Avg ΔNW (%)'
-                        : (granularity === 'yearly' ? 'Multi-Yr Rolling Avg ΔNW (%)' : '3M Rolling Avg ΔNW (%)');
-
-                    monthlyBarChartInstance = new Chart(barCtx, {
-                        type: 'bar',
-                        data: {
-                            labels,
-                            datasets: [
-                                {
-                                    type: 'line',
-                                    label: rollingPctLabel,
-                                    data: rollingAvgPctSeries,
-                                    borderColor: ct.skyLine,
-                                    backgroundColor: 'transparent',
-                                    borderWidth: 2.5,
-                                    borderDash: [6, 4],
-                                    pointBackgroundColor: ct.skyLine,
-                                    pointBorderColor: ct.pointBorder,
-                                    pointRadius: 0,
-                                    pointHoverRadius: 5,
-                                    tension: 0.4,
-                                    cubicInterpolationMode: 'monotone',
-                                    order: 0
-                                },
-                                {
-                                    label: scopeLabel,
-                                    data: history.map(h => Number((h.gain_percent || 0).toFixed(2))),
-                                    backgroundColor: history.map(h => (h.gain_percent || 0) >= 0 ? ct.green : ct.red),
-                                    borderRadius: 4,
-                                    borderSkipped: false,
-                                    order: 1
-                                }
-                            ]
-                        },
-                        options: {
-                            responsive: true,
-                            maintainAspectRatio: false,
-                            interaction: { mode: 'index', intersect: false },
-                            plugins: {
-                                legend: {
-                                    display: true,
-                                    labels: { color: ct.legendColor, font: { size: 11 } }
-                                },
-                                tooltip: {
-                                    backgroundColor: ct.tooltipBg,
-                                    titleColor: ct.tooltipTitle,
-                                    bodyColor: ct.tooltipBody,
-                                    borderColor: ct.tooltipBorder,
-                                    borderWidth: 1,
-                                    padding: 12,
-                                    displayColors: true,
-                                    callbacks: {
-                                        title: function (tooltipItems) {
-                                            const raw = tooltipItems[0]?.label || '';
-                                            return formatMonthHuman(raw) || raw;
-                                        },
-                                        label: function (context) {
-                                            const val = Number(context.parsed.y || 0);
-                                            return `${context.dataset.label}: ${formatSignedPct(val, 2)}`;
-                                        },
-                                        afterBody: function (tooltipItems) {
-                                            const item = history[tooltipItems[0]?.dataIndex];
-                                            if (!item) return [];
-                                            const scopeName = scope === 'taxable'
-                                                ? 'Taxable / Accessible'
-                                                : (scope === 'retirement' ? 'Retirement' : 'Total Portfolio');
-                                            return [
-                                                `────────────────────────`,
-                                                `Dollar Change: ${formatSignedCurrency2(item.gain_dollars)}`,
-                                            ];
-                                        }
-                                    }
-                                }
-                            },
-                            scales: {
-                                x: {
-                                    ticks: {
-                                        color: ct.tickColor,
-                                        maxRotation: 45,
-                                        minRotation: 45,
-                                        font: { family: "'JetBrains Mono', monospace", size: 11 }
-                                    },
-                                    grid: {
-                                        color: ct.gridXColor
-                                    }
-                                },
-                                y: {
-                                    ticks: {
-                                        color: ct.tickColor,
-                                        font: { family: "'JetBrains Mono', monospace", size: 11 },
-                                        callback: function (value) {
-                                            return `${value}%`;
-                                        }
-                                    },
-                                    grid: {
-                                        color: ct.gridYColor
-                                    }
-                                }
-                            }
-                        }
-                    });
-                }
+            if (!barCanvas) return;
+            const barCtx = barCanvas.getContext('2d');
+            if (monthlyBarChartInstance) {
+                monthlyBarChartInstance.destroy();
             }
 
-            // Chart B: Investment Income Stream (#investmentIncomeChart)
-            const incCanvas = document.getElementById('investmentIncomeChart');
-            if (incCanvas) {
-                const incCtx = incCanvas.getContext('2d');
-                if (investmentIncomeChartInstance) {
-                    investmentIncomeChartInstance.destroy();
-                }
-
-                const isRollingIncomeMode = investmentIncomeChartMode === 'rolling';
-                const shortWinLen = granularity === 'quarterly' ? 2 : (granularity === 'yearly' ? 2 : 3);
-                const longWinLen = granularity === 'quarterly' ? 4 : (granularity === 'yearly' ? 3 : 12);
-                const shortRollingDesc = granularity === 'quarterly' ? '2Q' : (granularity === 'yearly' ? '2Y' : '3M');
-                const longRollingDesc = granularity === 'quarterly' ? '4Q' : (granularity === 'yearly' ? '3Y' : '12M');
-                const incTitleEl = document.getElementById('investmentIncomeTitle');
-                const incSubEl = document.getElementById('investmentIncomeSubtitle');
-                if (incTitleEl) {
-                    incTitleEl.textContent = isRollingIncomeMode
-                        ? `💵 Net Passive Income − Spending (${shortRollingDesc} & ${longRollingDesc} Rolling)`
-                        : '💵 Passive Investment Income vs. Spending';
-                }
-                if (incSubEl) {
-                    incSubEl.textContent = isRollingIncomeMode
-                        ? `Net gap (Passive Income − Living Spending) with ${shortRollingDesc} and ${longRollingDesc} rolling averages`
-                        : 'Realized dividends, interest, and capital gains compared against living expenses';
-                }
-
-                // Compute rolling net gap averages per period to smooth seasonal spikes.
-                // When in monthly view, look back across full scopedMonths so the start of a filtered window (e.g. YTD/12M)
-                // still reflects a true trailing rolling average.
-                const fullMonthlySource = (granularity === 'monthly' && Array.isArray(currentFilteredView?.scopedMonths) && currentFilteredView.scopedMonths.length > 0)
-                    ? currentFilteredView.scopedMonths
-                    : null;
-                const fullMonthIndexMap = new Map();
-                if (fullMonthlySource) {
-                    fullMonthlySource.forEach((m, i) => fullMonthIndexMap.set(m.month, i));
-                }
-
-                const computeRollingAvg = (getVal, winLen) => history.map((item, idx) => {
-                    const useFull = fullMonthlySource && fullMonthIndexMap.has(item.month);
-                    const source = useFull ? fullMonthlySource : history;
-                    const endIdx = useFull ? fullMonthIndexMap.get(item.month) : idx;
-                    const startIdx = Math.max(0, endIdx - winLen + 1);
-                    const slice = source.slice(startIdx, endIdx + 1);
-                    const sum = slice.reduce((acc, m) => acc + getVal(m), 0);
-                    return Number((sum / slice.length).toFixed(2));
-                });
-
-                const getNetGap = m => Number(m.inv_income || 0) - Number(m.spending || 0);
-                const rollingAvgNetShortSeries = computeRollingAvg(getNetGap, shortWinLen);
-                const rollingAvgNetLongSeries = computeRollingAvg(getNetGap, longWinLen);
-                const netGapSeries = history.map(h => Number(getNetGap(h).toFixed(2)));
-
-                const rollingNetShortLabel = `${shortRollingDesc} Rolling Net`;
-                const rollingNetLongLabel = `${longRollingDesc} Rolling Net`;
-
-                const incDatasets = isRollingIncomeMode
-                    ? [
-                        {
-                            type: 'line',
-                            label: rollingNetShortLabel,
-                            data: rollingAvgNetShortSeries,
-                            borderColor: ct.skyLine,
-                            backgroundColor: 'transparent',
-                            borderWidth: 2.5,
-                            borderDash: [6, 4],
-                            pointBackgroundColor: ct.skyLine,
-                            pointBorderColor: ct.pointBorder,
-                            pointRadius: 0,
-                            pointHoverRadius: 5,
-                            tension: 0.35,
-                            order: 0
-                        },
-                        {
-                            type: 'line',
-                            label: rollingNetLongLabel,
-                            data: rollingAvgNetLongSeries,
-                            borderColor: ct.purpleBright,
-                            backgroundColor: 'transparent',
-                            borderWidth: 2.5,
-                            borderDash: [6, 4],
-                            pointBackgroundColor: ct.purpleBright,
-                            pointBorderColor: ct.pointBorder,
-                            pointRadius: 0,
-                            pointHoverRadius: 5,
-                            tension: 0.35,
-                            order: 0
-                        },
-                        {
-                            label: 'Net (Passive Income − Spending)',
-                            data: netGapSeries,
-                            backgroundColor: netGapSeries.map(v => v >= 0 ? ct.greenBar : ct.redBar),
-                            borderColor: netGapSeries.map(v => v >= 0 ? ct.green : ct.red),
-                            borderWidth: 1,
-                            borderRadius: 4,
-                            borderSkipped: false,
-                            order: 1
-                        }
-                    ]
-                    : [
-                        {
-                            type: 'line',
-                            label: 'Living Spending',
-                            data: history.map(h => Number((h.spending || 0).toFixed(2))),
-                            borderColor: ct.rose,
-                            backgroundColor: ct.roseFill,
-                            borderWidth: 2,
-                            borderDash: [5, 4],
-                            pointBackgroundColor: ct.rose,
-                            pointBorderColor: ct.pointBorder,
-                            pointRadius: 2.5,
-                            pointHoverRadius: 5,
-                            tension: 0.25,
-                            stack: 'spending_line',
-                            order: 0
-                        },
-                        {
-                            label: 'Dividends',
-                            data: history.map(h => Number((h.dividends || 0).toFixed(2))),
-                            backgroundColor: ct.green,
-                            stack: 'yield',
-                            order: 1
-                        },
-                        {
-                            label: 'Interest',
-                            data: history.map(h => Number((h.interest || 0).toFixed(2))),
-                            backgroundColor: ct.skyLine,
-                            stack: 'yield',
-                            order: 1
-                        },
-                        {
-                            label: 'Capital Gains',
-                            data: history.map(h => Number((h.capital_gains || 0).toFixed(2))),
-                            backgroundColor: ct.purpleBright,
-                            stack: 'yield',
-                            order: 1
-                        }
-                    ];
-
-                const incTooltipCallbacks = isRollingIncomeMode
-                    ? {
-                        title: function (tooltipItems) {
-                            const raw = tooltipItems[0]?.label || '';
-                            return formatMonthHuman(raw) || raw;
-                        },
-                        label: function (context) {
-                            const val = Number(context.parsed.y || 0);
-                            return `${context.dataset.label}: ${formatSignedCurrency2(val)}`;
-                        },
-                        afterBody: function (tooltipItems) {
-                            const idx = tooltipItems[0]?.dataIndex;
-                            const item = history[idx];
-                            if (!item) return [];
-                            const cov = item.spending > 0 ? ((item.inv_income / item.spending) * 100).toFixed(1) + '%' : 'N/A';
-                            return [
-                                `────────────────────────`,
-                                `Period Passive Income: ${formatCurrency2(item.inv_income)}`,
-                                `Period Living Spending: ${formatCurrency2(item.spending)}`,
-                                `Period Coverage: ${cov}`
-                            ];
-                        }
-                    }
-                    : {
-                        title: function (tooltipItems) {
-                            const raw = tooltipItems[0]?.label || '';
-                            return formatMonthHuman(raw) || raw;
-                        },
-                        afterBody: function (tooltipItems) {
-                            const idx = tooltipItems[0]?.dataIndex;
-                            const item = history[idx];
-                            if (!item) return [];
-                            const cov = item.spending > 0 ? ((item.inv_income / item.spending) * 100).toFixed(1) + '%' : 'N/A';
-                            const netGap = (item.inv_income || 0) - (item.spending || 0);
-                            return [
-                                `────────────────────────`,
-                                `Total Period Yield: ${formatCurrency2(item.inv_income)}`,
-                                `Period Coverage: ${cov}`,
-                                `Net Yield vs. Spend: ${formatSignedCurrency2(netGap)}`
-                            ];
-                        }
-                    };
-
-                investmentIncomeChartInstance = new Chart(incCtx, {
+            if (isAttrMode) {
+                monthlyBarChartInstance = new Chart(barCtx, {
                     type: 'bar',
                     data: {
                         labels,
-                        datasets: incDatasets
+                        datasets: [
+                            {
+                                type: 'line',
+                                label: 'Net Δ Net Worth ($)',
+                                data: history.map(h => Number((h.gain_dollars || 0).toFixed(2))),
+                                borderColor: ct.netDeltaLine,
+                                backgroundColor: ct.netDeltaFill,
+                                borderWidth: 2.2,
+                                pointBackgroundColor: ct.netDeltaLine,
+                                pointBorderColor: ct.pointBorder,
+                                pointRadius: 3.5,
+                                tension: 0.2,
+                                order: 0
+                            },
+                            {
+                                label: 'Passive Yield (Div + Int + CapGains)',
+                                data: history.map(h => Number((h.inv_income || 0).toFixed(2))),
+                                backgroundColor: ct.green,
+                                stack: 'attr',
+                                borderRadius: 3,
+                                order: 1
+                            },
+                            {
+                                label: 'Market Price Appreciation ($)',
+                                data: history.map(h => Number((h.price_change_dollars || 0).toFixed(2))),
+                                backgroundColor: ct.blue,
+                                stack: 'attr',
+                                borderRadius: 3,
+                                order: 1
+                            },
+                            {
+                                label: 'Other Income ($)',
+                                data: history.map(h => Number((h.other_income || 0).toFixed(2))),
+                                backgroundColor: ct.amberLine,
+                                stack: 'attr',
+                                borderRadius: 3,
+                                order: 1
+                            },
+                            {
+                                label: 'Living Spending ($)',
+                                data: history.map(h => Number((-Math.abs(h.spending || 0)).toFixed(2))),
+                                backgroundColor: ct.red,
+                                stack: 'attr',
+                                borderRadius: 3,
+                                order: 1
+                            }
+                        ]
                     },
                     options: {
                         responsive: true,
                         maintainAspectRatio: false,
+                        animation: getChartAnimationOption(),
                         interaction: { mode: 'index', intersect: false },
                         plugins: {
                             legend: {
@@ -5326,22 +5294,41 @@
                                 borderColor: ct.tooltipBorder,
                                 borderWidth: 1,
                                 padding: 12,
-                                callbacks: incTooltipCallbacks
+                                callbacks: {
+                                    title: function (tooltipItems) {
+                                        const raw = tooltipItems[0]?.label || '';
+                                        return formatMonthHuman(raw) || raw;
+                                    },
+                                    label: function (context) {
+                                        const val = Number(context.parsed.y || 0);
+                                        return `${context.dataset.label}: ${formatSignedCurrency2(val)}`;
+                                    },
+                                    afterBody: function (tooltipItems) {
+                                        const item = history[tooltipItems[0]?.dataIndex];
+                                        if (!item) return [];
+                                        const netCashFlow = Number(item.net_external_flow ?? ((item.other_income || 0) - (item.spending || 0)));
+                                        return [
+                                            `────────────────────────`,
+                                            `Net Cash Flow (Other Inc − Spend): ${formatSignedCurrency2(netCashFlow)}`,
+                                            `ΔNW %: ${formatSignedPct(item.gain_percent, 2)}`
+                                        ];
+                                    }
+                                }
                             }
                         },
                         scales: {
                             x: {
-                                stacked: !isRollingIncomeMode,
+                                stacked: true,
                                 ticks: {
                                     color: ct.tickColor,
                                     maxRotation: 45,
-                                    minRotation: 0,
-                                    font: { family: "'JetBrains Mono', monospace", size: 10 }
+                                    minRotation: 45,
+                                    font: { family: "'JetBrains Mono', monospace", size: 11 }
                                 },
                                 grid: { color: ct.gridXColor }
                             },
                             y: {
-                                stacked: !isRollingIncomeMode,
+                                stacked: true,
                                 ticks: {
                                     color: ct.tickColor,
                                     font: { family: "'JetBrains Mono', monospace", size: 11 },
@@ -5354,10 +5341,383 @@
                         }
                     }
                 });
+            } else {
+                const scopeLabel = scope === 'taxable'
+                    ? 'Taxable / Accessible ΔNW (%)'
+                    : (scope === 'retirement' ? 'Retirement ΔNW (%)' : `${periodUnit} Net Worth Δ (%)`);
+
+                const momWindowLen = granularity === 'quarterly' ? 4 : (granularity === 'yearly' ? 2 : 3);
+                const fullMonthlySource = (granularity === 'monthly' && Array.isArray(currentFilteredView?.scopedMonths) && currentFilteredView.scopedMonths.length > 0)
+                    ? currentFilteredView.scopedMonths
+                    : null;
+                const fullMonthIndexMap = new Map();
+                if (fullMonthlySource) {
+                    fullMonthlySource.forEach((m, i) => fullMonthIndexMap.set(m.month, i));
+                }
+
+                const rollingAvgPctSeries = history.map((item, idx) => {
+                    if (fullMonthlySource && fullMonthIndexMap.has(item.month)) {
+                        const fullIdx = fullMonthIndexMap.get(item.month);
+                        const startIdx = Math.max(0, fullIdx - momWindowLen + 1);
+                        const slice = fullMonthlySource.slice(startIdx, fullIdx + 1);
+                        const sumPct = slice.reduce((acc, m) => acc + Number(m.gain_percent || 0), 0);
+                        return Number((sumPct / slice.length).toFixed(2));
+                    }
+                    const startIdx = Math.max(0, idx - momWindowLen + 1);
+                    const slice = history.slice(startIdx, idx + 1);
+                    const sumPct = slice.reduce((acc, m) => acc + Number(m.gain_percent || 0), 0);
+                    return Number((sumPct / slice.length).toFixed(2));
+                });
+
+                const rollingPctLabel = granularity === 'quarterly'
+                    ? '4Q Rolling Avg ΔNW (%)'
+                    : (granularity === 'yearly' ? 'Multi-Yr Rolling Avg ΔNW (%)' : '3M Rolling Avg ΔNW (%)');
+
+                monthlyBarChartInstance = new Chart(barCtx, {
+                    type: 'bar',
+                    data: {
+                        labels,
+                        datasets: [
+                            {
+                                type: 'line',
+                                label: rollingPctLabel,
+                                data: rollingAvgPctSeries,
+                                borderColor: ct.skyLine,
+                                backgroundColor: 'transparent',
+                                borderWidth: 2.5,
+                                borderDash: [6, 4],
+                                pointBackgroundColor: ct.skyLine,
+                                pointBorderColor: ct.pointBorder,
+                                pointRadius: 0,
+                                pointHoverRadius: 5,
+                                tension: 0.4,
+                                cubicInterpolationMode: 'monotone',
+                                order: 0
+                            },
+                            {
+                                label: scopeLabel,
+                                data: history.map(h => Number((h.gain_percent || 0).toFixed(2))),
+                                backgroundColor: history.map(h => (h.gain_percent || 0) >= 0 ? ct.green : ct.red),
+                                borderRadius: 4,
+                                borderSkipped: false,
+                                order: 1
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        animation: getChartAnimationOption(),
+                        interaction: { mode: 'index', intersect: false },
+                        plugins: {
+                            legend: {
+                                display: true,
+                                labels: { color: ct.legendColor, font: { size: 11 } }
+                            },
+                            tooltip: {
+                                backgroundColor: ct.tooltipBg,
+                                titleColor: ct.tooltipTitle,
+                                bodyColor: ct.tooltipBody,
+                                borderColor: ct.tooltipBorder,
+                                borderWidth: 1,
+                                padding: 12,
+                                displayColors: true,
+                                callbacks: {
+                                    title: function (tooltipItems) {
+                                        const raw = tooltipItems[0]?.label || '';
+                                        return formatMonthHuman(raw) || raw;
+                                    },
+                                    label: function (context) {
+                                        const val = Number(context.parsed.y || 0);
+                                        return `${context.dataset.label}: ${formatSignedPct(val, 2)}`;
+                                    },
+                                    afterBody: function (tooltipItems) {
+                                        const item = history[tooltipItems[0]?.dataIndex];
+                                        if (!item) return [];
+                                        return [
+                                            `────────────────────────`,
+                                            `Dollar Change: ${formatSignedCurrency2(item.gain_dollars)}`,
+                                        ];
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            x: {
+                                ticks: {
+                                    color: ct.tickColor,
+                                    maxRotation: 45,
+                                    minRotation: 45,
+                                    font: { family: "'JetBrains Mono', monospace", size: 11 }
+                                },
+                                grid: {
+                                    color: ct.gridXColor
+                                }
+                            },
+                            y: {
+                                ticks: {
+                                    color: ct.tickColor,
+                                    font: { family: "'JetBrains Mono', monospace", size: 11 },
+                                    callback: function (value) {
+                                        return `${value}%`;
+                                    }
+                                },
+                                grid: {
+                                    color: ct.gridYColor
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+        }
+
+        function renderInvestmentIncomeChart(history) {
+            if (typeof Chart === 'undefined' || !Array.isArray(history)) return;
+            const ct = getChartThemeColors();
+            const labels = history.map(h => h.period || h.month);
+            const { granularity } = getChartContextMeta();
+            const incCanvas = document.getElementById('investmentIncomeChart');
+            if (!incCanvas) return;
+            const incCtx = incCanvas.getContext('2d');
+            if (investmentIncomeChartInstance) {
+                investmentIncomeChartInstance.destroy();
             }
 
-            // Chart 3: Cumulative Growth & Inflation Benchmark (%) — Unified Left Y-Axis
-            const areaCtx = document.getElementById('cumulativeAreaChart').getContext('2d');
+            const isRollingIncomeMode = investmentIncomeChartMode === 'rolling';
+            const shortWinLen = granularity === 'quarterly' ? 2 : (granularity === 'yearly' ? 2 : 3);
+            const longWinLen = granularity === 'quarterly' ? 4 : (granularity === 'yearly' ? 3 : 12);
+            const shortRollingDesc = granularity === 'quarterly' ? '2Q' : (granularity === 'yearly' ? '2Y' : '3M');
+            const longRollingDesc = granularity === 'quarterly' ? '4Q' : (granularity === 'yearly' ? '3Y' : '12M');
+            const incTitleEl = document.getElementById('investmentIncomeTitle');
+            const incSubEl = document.getElementById('investmentIncomeSubtitle');
+            if (incTitleEl) {
+                incTitleEl.textContent = isRollingIncomeMode
+                    ? `💵 Net Passive Income − Spending (${shortRollingDesc} & ${longRollingDesc} Rolling)`
+                    : '💵 Passive Investment Income vs. Spending';
+            }
+            if (incSubEl) {
+                incSubEl.textContent = isRollingIncomeMode
+                    ? `Net gap (Passive Income − Living Spending) with ${shortRollingDesc} and ${longRollingDesc} rolling averages`
+                    : 'Realized dividends, interest, and capital gains compared against living expenses';
+            }
+
+            // Compute rolling net gap averages per period to smooth seasonal spikes.
+            // When in monthly view, look back across full scopedMonths so the start of a filtered window (e.g. YTD/12M)
+            // still reflects a true trailing rolling average.
+            const fullMonthlySource = (granularity === 'monthly' && Array.isArray(currentFilteredView?.scopedMonths) && currentFilteredView.scopedMonths.length > 0)
+                ? currentFilteredView.scopedMonths
+                : null;
+            const fullMonthIndexMap = new Map();
+            if (fullMonthlySource) {
+                fullMonthlySource.forEach((m, i) => fullMonthIndexMap.set(m.month, i));
+            }
+
+            const computeRollingAvg = (getVal, winLen) => history.map((item, idx) => {
+                const useFull = fullMonthlySource && fullMonthIndexMap.has(item.month);
+                const source = useFull ? fullMonthlySource : history;
+                const endIdx = useFull ? fullMonthIndexMap.get(item.month) : idx;
+                const startIdx = Math.max(0, endIdx - winLen + 1);
+                const slice = source.slice(startIdx, endIdx + 1);
+                const sum = slice.reduce((acc, m) => acc + getVal(m), 0);
+                return Number((sum / slice.length).toFixed(2));
+            });
+
+            const getNetGap = m => Number(m.inv_income || 0) - Number(m.spending || 0);
+            const rollingAvgNetShortSeries = computeRollingAvg(getNetGap, shortWinLen);
+            const rollingAvgNetLongSeries = computeRollingAvg(getNetGap, longWinLen);
+            const netGapSeries = history.map(h => Number(getNetGap(h).toFixed(2)));
+
+            const rollingNetShortLabel = `${shortRollingDesc} Rolling Net`;
+            const rollingNetLongLabel = `${longRollingDesc} Rolling Net`;
+
+            const incDatasets = isRollingIncomeMode
+                ? [
+                    {
+                        type: 'line',
+                        label: rollingNetShortLabel,
+                        data: rollingAvgNetShortSeries,
+                        borderColor: ct.skyLine,
+                        backgroundColor: 'transparent',
+                        borderWidth: 2.5,
+                        borderDash: [6, 4],
+                        pointBackgroundColor: ct.skyLine,
+                        pointBorderColor: ct.pointBorder,
+                        pointRadius: 0,
+                        pointHoverRadius: 5,
+                        tension: 0.35,
+                        order: 0
+                    },
+                    {
+                        type: 'line',
+                        label: rollingNetLongLabel,
+                        data: rollingAvgNetLongSeries,
+                        borderColor: ct.purpleBright,
+                        backgroundColor: 'transparent',
+                        borderWidth: 2.5,
+                        borderDash: [6, 4],
+                        pointBackgroundColor: ct.purpleBright,
+                        pointBorderColor: ct.pointBorder,
+                        pointRadius: 0,
+                        pointHoverRadius: 5,
+                        tension: 0.35,
+                        order: 0
+                    },
+                    {
+                        label: 'Net (Passive Income − Spending)',
+                        data: netGapSeries,
+                        backgroundColor: netGapSeries.map(v => v >= 0 ? ct.greenBar : ct.redBar),
+                        borderColor: netGapSeries.map(v => v >= 0 ? ct.green : ct.red),
+                        borderWidth: 1,
+                        borderRadius: 4,
+                        borderSkipped: false,
+                        order: 1
+                    }
+                ]
+                : [
+                    {
+                        type: 'line',
+                        label: 'Living Spending',
+                        data: history.map(h => Number((h.spending || 0).toFixed(2))),
+                        borderColor: ct.rose,
+                        backgroundColor: ct.roseFill,
+                        borderWidth: 2,
+                        borderDash: [5, 4],
+                        pointBackgroundColor: ct.rose,
+                        pointBorderColor: ct.pointBorder,
+                        pointRadius: 2.5,
+                        pointHoverRadius: 5,
+                        tension: 0.25,
+                        stack: 'spending_line',
+                        order: 0
+                    },
+                    {
+                        label: 'Dividends',
+                        data: history.map(h => Number((h.dividends || 0).toFixed(2))),
+                        backgroundColor: ct.green,
+                        stack: 'yield',
+                        order: 1
+                    },
+                    {
+                        label: 'Interest',
+                        data: history.map(h => Number((h.interest || 0).toFixed(2))),
+                        backgroundColor: ct.skyLine,
+                        stack: 'yield',
+                        order: 1
+                    },
+                    {
+                        label: 'Capital Gains',
+                        data: history.map(h => Number((h.capital_gains || 0).toFixed(2))),
+                        backgroundColor: ct.purpleBright,
+                        stack: 'yield',
+                        order: 1
+                    }
+                ];
+
+            const incTooltipCallbacks = isRollingIncomeMode
+                ? {
+                    title: function (tooltipItems) {
+                        const raw = tooltipItems[0]?.label || '';
+                        return formatMonthHuman(raw) || raw;
+                    },
+                    label: function (context) {
+                        const val = Number(context.parsed.y || 0);
+                        return `${context.dataset.label}: ${formatSignedCurrency2(val)}`;
+                    },
+                    afterBody: function (tooltipItems) {
+                        const idx = tooltipItems[0]?.dataIndex;
+                        const item = history[idx];
+                        if (!item) return [];
+                        const cov = item.spending > 0 ? ((item.inv_income / item.spending) * 100).toFixed(1) + '%' : 'N/A';
+                        return [
+                            `────────────────────────`,
+                            `Period Passive Income: ${formatCurrency2(item.inv_income)}`,
+                            `Period Living Spending: ${formatCurrency2(item.spending)}`,
+                            `Period Coverage: ${cov}`
+                        ];
+                    }
+                }
+                : {
+                    title: function (tooltipItems) {
+                        const raw = tooltipItems[0]?.label || '';
+                        return formatMonthHuman(raw) || raw;
+                    },
+                    afterBody: function (tooltipItems) {
+                        const idx = tooltipItems[0]?.dataIndex;
+                        const item = history[idx];
+                        if (!item) return [];
+                        const cov = item.spending > 0 ? ((item.inv_income / item.spending) * 100).toFixed(1) + '%' : 'N/A';
+                        const netGap = (item.inv_income || 0) - (item.spending || 0);
+                        return [
+                            `────────────────────────`,
+                            `Total Period Yield: ${formatCurrency2(item.inv_income)}`,
+                            `Period Coverage: ${cov}`,
+                            `Net Yield vs. Spend: ${formatSignedCurrency2(netGap)}`
+                        ];
+                    }
+                };
+
+            investmentIncomeChartInstance = new Chart(incCtx, {
+                type: 'bar',
+                data: {
+                    labels,
+                    datasets: incDatasets
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: getChartAnimationOption(),
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: {
+                            display: true,
+                            labels: { color: ct.legendColor, font: { size: 11 } }
+                        },
+                        tooltip: {
+                            backgroundColor: ct.tooltipBg,
+                            titleColor: ct.tooltipTitle,
+                            bodyColor: ct.tooltipBody,
+                            borderColor: ct.tooltipBorder,
+                            borderWidth: 1,
+                            padding: 12,
+                            callbacks: incTooltipCallbacks
+                        }
+                    },
+                    scales: {
+                        x: {
+                            stacked: !isRollingIncomeMode,
+                            ticks: {
+                                color: ct.tickColor,
+                                maxRotation: 45,
+                                minRotation: 0,
+                                font: { family: "'JetBrains Mono', monospace", size: 10 }
+                            },
+                            grid: { color: ct.gridXColor }
+                        },
+                        y: {
+                            stacked: !isRollingIncomeMode,
+                            ticks: {
+                                color: ct.tickColor,
+                                font: { family: "'JetBrains Mono', monospace", size: 11 },
+                                callback: function (value) {
+                                    return formatCompactAxisDollar(value);
+                                }
+                            },
+                            grid: { color: ct.gridYColor }
+                        }
+                    }
+                }
+            });
+        }
+
+        function renderCumulativeAreaChart(history) {
+            if (typeof Chart === 'undefined' || !Array.isArray(history)) return;
+            const ct = getChartThemeColors();
+            const labels = history.map(h => h.period || h.month);
+            const { granularity } = getChartContextMeta();
+            const areaCanvas = document.getElementById('cumulativeAreaChart');
+            if (!areaCanvas) return;
+            const areaCtx = areaCanvas.getContext('2d');
             if (cumulativeAreaChartInstance) {
                 cumulativeAreaChartInstance.destroy();
             }
@@ -5371,14 +5731,34 @@
                 cumSubEl.textContent = `Unified scale: Real True ROI (TWR %), Nominal True ROI (TWR %), Nominal Net Worth Growth (%), and Cumulative US CPI Inflation (%)`;
             }
 
-            const baseCpi = history.length > 0 ? getUsCpiForMonth(history[0].month || history[0].period) : 308.417;
+            const filteredMonths = currentFilteredView?.filteredMonths;
+            const firstMonthKey = (Array.isArray(filteredMonths) && filteredMonths.length > 0)
+                ? filteredMonths[0].month
+                : (history[0]?.month || history[0]?.period || '');
+            let openingCpiKey = '';
+            if (/^\d{4}-\d{2}/.test(String(firstMonthKey))) {
+                openingCpiKey = getPrevMonthKey(firstMonthKey);
+            } else if (/^\d{4}-Q[1-4]$/i.test(String(firstMonthKey))) {
+                const yr = firstMonthKey.slice(0, 4);
+                const q = parseInt(firstMonthKey.slice(-1), 10);
+                const firstMoOfQ = String((q - 1) * 3 + 1).padStart(2, '0');
+                openingCpiKey = getPrevMonthKey(`${yr}-${firstMoOfQ}`);
+            } else if (/^\d{4}$/.test(String(firstMonthKey))) {
+                openingCpiKey = `${parseInt(firstMonthKey, 10) - 1}-12`;
+            } else {
+                openingCpiKey = firstMonthKey;
+            }
+            const baseCpi = openingCpiKey ? getUsCpiForMonth(openingCpiKey) : 308.417;
             const baseStartNw = history.length > 0 ? Number(history[0].start_nw ?? 0) : 0;
+            let prevCpiVal = baseCpi;
             const realSeries = history.map(h => {
-                const periodKey = h.period || h.month;
-                const cpiVal = getUsCpiForMonth(h.month || h.period);
+                const cpiMonthKey = (h.end_date && h.end_date.length >= 7) ? h.end_date.slice(0, 7) : (h.month || h.period);
+                const cpiVal = getUsCpiForMonth(cpiMonthKey);
+                const isCpiEst = isUsCpiEstimated(cpiMonthKey);
                 const cpiFactor = baseCpi > 0 ? (cpiVal / baseCpi) : 1;
                 const cumCpiPct = (cpiFactor - 1) * 100;
-                const periodInfPct = getPeriodInflationRate(periodKey, granularity);
+                const periodInfPct = prevCpiVal > 0 ? ((cpiVal / prevCpiVal) - 1) * 100 : 0;
+                prevCpiVal = cpiVal;
                 const nomTwr = Number(h.cumulative_twr_percent ?? h.cumulative_gain_percent ?? 0);
                 const realTwr = ((1 + nomTwr / 100) / cpiFactor - 1) * 100;
                 const nomNw = Number(h.cumulative_gain_percent || 0);
@@ -5387,6 +5767,7 @@
                 const realGainDollars = realEndNw - baseStartNw;
                 return {
                     cpiVal,
+                    isCpiEst,
                     cpiFactor,
                     cumCpiPct,
                     periodInfPct,
@@ -5471,6 +5852,7 @@
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
+                    animation: getChartAnimationOption(),
                     interaction: { mode: 'index', intersect: false },
                     plugins: {
                         legend: {
@@ -5493,10 +5875,11 @@
                                     const idx = tooltipItems[0]?.dataIndex;
                                     const r = realSeries[idx];
                                     if (!r) return [];
+                                    const estSuffix = r.isCpiEst ? ' (Est.)' : '';
                                     return [
                                         `────────────────────────`,
                                         `Real NW Growth (After Spend & CPI): ${formatSignedPct(r.realNw, 2)}`,
-                                        `Period US Inflation Rate: ${formatSignedPct(r.periodInfPct, 2)}`
+                                        `Period US Inflation Rate: ${formatSignedPct(r.periodInfPct, 2)}${estSuffix}`
                                     ];
                                 }
                             }
@@ -5536,282 +5919,310 @@
                     }
                 }
             });
+        }
 
-            // Chart: % Change from All-Time High (#drawdownChart)
+        function renderDrawdownChart(history) {
+            if (typeof Chart === 'undefined' || !Array.isArray(history)) return;
+            const ct = getChartThemeColors();
+            const labels = history.map(h => h.period || h.month);
+            const { scope, periodUnit, scopeDesc } = getChartContextMeta();
             const ddCanvas = document.getElementById('drawdownChart');
-            if (ddCanvas) {
-                const ddCtx = ddCanvas.getContext('2d');
-                if (drawdownChartInstance) {
-                    drawdownChartInstance.destroy();
-                }
-
-                const athSubEl = document.getElementById('athChartSubtitle') || document.getElementById('drawdownChartSubtitle');
-                if (athSubEl) {
-                    athSubEl.textContent = `${scopeDesc} % decline relative to historical All-Time High (${periodUnit.toLowerCase()} closes — always ≤ 0%)`;
-                }
-
-                drawdownChartInstance = new Chart(ddCtx, {
-                    type: 'line',
-                    data: {
-                        labels,
-                        datasets: [{
-                            label: '% Change from ATH',
-                            data: history.map(h => Number((h.ath_change_percent ?? h.drawdown_percent ?? 0).toFixed(2))),
-                            borderColor: ct.red,
-                            backgroundColor: ct.redFill,
-                            borderWidth: 2.5,
-                            fill: true,
-                            tension: 0.25,
-                            pointBackgroundColor: history.map(h => {
-                                const val = Number((h.ath_change_percent ?? h.drawdown_percent ?? 0).toFixed(2));
-                                return val === 0 ? ct.green : ct.red;
-                            }),
-                            pointBorderColor: history.map(h => {
-                                const val = Number((h.ath_change_percent ?? h.drawdown_percent ?? 0).toFixed(2));
-                                return val === 0 ? ct.athZeroBorder : ct.pointBorderCard;
-                            }),
-                            pointBorderWidth: 1.5,
-                            pointRadius: 4,
-                            pointHoverRadius: 7
-                        }]
-                    },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        interaction: { mode: 'index', intersect: false },
-                        plugins: {
-                            legend: { display: false },
-                            tooltip: {
-                                backgroundColor: ct.tooltipBg,
-                                titleColor: ct.tooltipTitle,
-                                bodyColor: ct.tooltipBody,
-                                borderColor: ct.tooltipBorder,
-                                borderWidth: 1,
-                                padding: 12,
-                                displayColors: false,
-                                callbacks: {
-                                    title: function (tooltipItems) {
-                                        const raw = tooltipItems[0]?.label || '';
-                                        return formatMonthHuman(raw) || raw;
-                                    },
-                                    label: function (context) {
-                                        const item = history[context.dataIndex];
-                                        if (!item) return '';
-                                        const pct = Number((item.ath_change_percent ?? item.drawdown_percent ?? 0).toFixed(2));
-                                        const peakVal = item.ath_peak || item.peak_nw || 0;
-                                        const dollarDiff = item.end_nw - peakVal;
-                                        const scopeName = scope === 'taxable'
-                                            ? 'Taxable / Accessible'
-                                            : (scope === 'retirement' ? 'Retirement' : 'Total Portfolio');
-                                        const lines = [
-                                            `% from ATH: ${pct.toFixed(2)}%`,
-                                            `Current ${scopeName}: ${formatCurrency2(item.end_nw)}`
-                                        ];
-                                        if (peakVal > 0) {
-                                            const peakHuman = formatMonthHuman(item.ath_peak_month) || item.ath_peak_month;
-                                            lines.push(`All-Time High: ${formatCurrency2(peakVal)} (${peakHuman})`);
-                                            lines.push(`Distance to ATH: ${formatSignedCurrency2(dollarDiff)}`);
-                                        }
-                                        return lines;
-                                    }
-                                }
-                            }
-                        },
-                        scales: {
-                            x: {
-                                ticks: {
-                                    color: ct.tickColor,
-                                    maxRotation: 45,
-                                    minRotation: 0,
-                                    font: { family: "'JetBrains Mono', monospace", size: 10 }
-                                },
-                                grid: { color: ct.gridXColor }
-                            },
-                            y: {
-                                max: 0,
-                                ticks: {
-                                    color: ct.tickColor,
-                                    font: { family: "'JetBrains Mono', monospace", size: 11 },
-                                    callback: function (value) {
-                                        return `${value}%`;
-                                    }
-                                },
-                                grid: { color: ct.gridYColor }
-                            }
-                        }
-                    }
-                });
+            if (!ddCanvas) return;
+            const ddCtx = ddCanvas.getContext('2d');
+            if (drawdownChartInstance) {
+                drawdownChartInstance.destroy();
             }
 
-            // Chart D: Portfolio Composition by Account Type (#compositionChart)
-            const compCanvas = document.getElementById('compositionChart');
-            if (compCanvas) {
-                const compCtx = compCanvas.getContext('2d');
-                if (compositionChartInstance) {
-                    compositionChartInstance.destroy();
-                }
+            const athSubEl = document.getElementById('athChartSubtitle') || document.getElementById('drawdownChartSubtitle');
+            if (athSubEl) {
+                athSubEl.textContent = `${scopeDesc} % decline relative to historical All-Time High (${periodUnit.toLowerCase()} closes — always ≤ 0%)`;
+            }
 
-                const isPctMode = compositionChartMode === 'percent';
-                const compSubEl = document.getElementById('compositionChartSubtitle');
-                if (compSubEl) {
-                    compSubEl.textContent = isPctMode
-                        ? `${periodUnit} 100% asset allocation share across Taxable Investments, Retirement (Tax-Advantaged), and Cash`
-                        : `${periodUnit} asset valuation ($) across Taxable Investments, Retirement (Tax-Advantaged), and Cash`;
-                }
-
-                const hasTaxableRetirementBreakdown = history.some(
-                    h => h.balances_by_type && (
-                        h.balances_by_type.taxable_brokerage !== undefined ||
-                        h.balances_by_type.retirement !== undefined
-                    )
-                );
-
-                const computeShareOrDollar = (h, rawVal) => {
-                    const v = Math.max(0, Number(rawVal || 0));
-                    if (!isPctMode) return Number(v.toFixed(2));
-                    const bt = h.balances_by_type || {};
-                    const tot = hasTaxableRetirementBreakdown
-                        ? (Math.max(0, Number(bt.taxable_brokerage || 0)) + Math.max(0, Number(bt.retirement || 0)) + Math.max(0, Number(bt.depository || 0)))
-                        : (Math.max(0, Number(bt.brokerage || 0)) + Math.max(0, Number(bt.depository || 0)));
-                    return tot > 0 ? Number(((v / tot) * 100).toFixed(2)) : 0;
-                };
-
-                const compDatasets = hasTaxableRetirementBreakdown
-                    ? [
-                        {
-                            label: isPctMode ? 'Taxable Investments (%)' : 'Taxable Investments',
-                            data: history.map(h => computeShareOrDollar(h, h.balances_by_type?.taxable_brokerage)),
-                            backgroundColor: ct.blue,
-                            stack: 'comp'
-                        },
-                        {
-                            label: isPctMode ? 'Retirement Accounts (%)' : 'Retirement Accounts',
-                            data: history.map(h => computeShareOrDollar(h, h.balances_by_type?.retirement)),
-                            backgroundColor: ct.purple,
-                            stack: 'comp'
-                        },
-                        {
-                            label: isPctMode ? 'Cash / Depository (%)' : 'Cash (Depository)',
-                            data: history.map(h => computeShareOrDollar(h, h.balances_by_type?.depository)),
-                            backgroundColor: ct.green,
-                            stack: 'comp'
+            drawdownChartInstance = new Chart(ddCtx, {
+                type: 'line',
+                data: {
+                    labels,
+                    datasets: [{
+                        label: '% Change from ATH',
+                        data: history.map(h => Number((h.ath_change_percent ?? h.drawdown_percent ?? 0).toFixed(2))),
+                        borderColor: ct.red,
+                        backgroundColor: ct.redFill,
+                        borderWidth: 2.5,
+                        fill: true,
+                        tension: 0.25,
+                        pointBackgroundColor: history.map(h => {
+                            const val = Number((h.ath_change_percent ?? h.drawdown_percent ?? 0).toFixed(2));
+                            return val === 0 ? ct.green : ct.red;
+                        }),
+                        pointBorderColor: history.map(h => {
+                            const val = Number((h.ath_change_percent ?? h.drawdown_percent ?? 0).toFixed(2));
+                            return val === 0 ? ct.athZeroBorder : ct.pointBorderCard;
+                        }),
+                        pointBorderWidth: 1.5,
+                        pointRadius: 4,
+                        pointHoverRadius: 7
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: getChartAnimationOption(),
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: ct.tooltipBg,
+                            titleColor: ct.tooltipTitle,
+                            bodyColor: ct.tooltipBody,
+                            borderColor: ct.tooltipBorder,
+                            borderWidth: 1,
+                            padding: 12,
+                            displayColors: false,
+                            callbacks: {
+                                title: function (tooltipItems) {
+                                    const raw = tooltipItems[0]?.label || '';
+                                    return formatMonthHuman(raw) || raw;
+                                },
+                                label: function (context) {
+                                    const item = history[context.dataIndex];
+                                    if (!item) return '';
+                                    const pct = Number((item.ath_change_percent ?? item.drawdown_percent ?? 0).toFixed(2));
+                                    const peakVal = item.ath_peak || item.peak_nw || 0;
+                                    const dollarDiff = item.end_nw - peakVal;
+                                    const scopeName = scope === 'taxable'
+                                        ? 'Taxable / Accessible'
+                                        : (scope === 'retirement' ? 'Retirement' : 'Total Portfolio');
+                                    const lines = [
+                                        `% from ATH: ${pct.toFixed(2)}%`,
+                                        `Current ${scopeName}: ${formatCurrency2(item.end_nw)}`
+                                    ];
+                                    if (peakVal > 0) {
+                                        const peakHuman = formatMonthHuman(item.ath_peak_month) || item.ath_peak_month;
+                                        lines.push(`All-Time High: ${formatCurrency2(peakVal)} (${peakHuman})`);
+                                        lines.push(`Distance to ATH: ${formatSignedCurrency2(dollarDiff)}`);
+                                    }
+                                    return lines;
+                                }
+                            }
                         }
-                    ]
-                    : [
-                        {
-                            label: isPctMode ? 'Investments / Brokerage (%)' : 'Investments (Brokerage)',
-                            data: history.map(h => computeShareOrDollar(h, h.balances_by_type?.brokerage)),
-                            backgroundColor: ct.blue,
-                            stack: 'comp'
-                        },
-                        {
-                            label: isPctMode ? 'Cash / Depository (%)' : 'Cash (Depository)',
-                            data: history.map(h => computeShareOrDollar(h, h.balances_by_type?.depository)),
-                            backgroundColor: ct.green,
-                            stack: 'comp'
-                        }
-                    ];
-
-                compositionChartInstance = new Chart(compCtx, {
-                    type: 'bar',
-                    data: {
-                        labels,
-                        datasets: compDatasets
                     },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        interaction: { mode: 'index', intersect: false },
-                        plugins: {
-                            legend: {
-                                display: true,
-                                labels: { color: ct.legendColor, font: { size: 11 } }
+                    scales: {
+                        x: {
+                            ticks: {
+                                color: ct.tickColor,
+                                maxRotation: 45,
+                                minRotation: 0,
+                                font: { family: "'JetBrains Mono', monospace", size: 10 }
                             },
-                            tooltip: {
-                                backgroundColor: ct.tooltipBg,
-                                titleColor: ct.tooltipTitle,
-                                bodyColor: ct.tooltipBody,
-                                borderColor: ct.tooltipBorder,
-                                borderWidth: 1,
-                                padding: 12,
-                                callbacks: {
-                                    title: function (tooltipItems) {
-                                        const raw = tooltipItems[0]?.label || '';
-                                        return formatMonthHuman(raw) || raw;
-                                    },
-                                    afterBody: function (tooltipItems) {
-                                        const item = history[tooltipItems[0]?.dataIndex];
-                                        if (!item) return [];
-                                        const bt = item.balances_by_type || {};
-                                        if (hasTaxableRetirementBreakdown) {
-                                            const taxableVal = Number(bt.taxable_brokerage || 0);
-                                            const retVal = Number(bt.retirement || 0);
-                                            const cashVal = Number(bt.depository || 0);
-                                            const totalVal = item.end_nw > 0 ? item.end_nw : (taxableVal + retVal + cashVal);
-                                            const fmtPct = (v) => totalVal > 0 ? ((v / totalVal) * 100).toFixed(1) + '%' : '0.0%';
-                                            const accessibleVal = taxableVal + cashVal;
-                                            return [
-                                                `────────────────────────`,
-                                                `Taxable Investments: ${formatCurrency2(taxableVal)} (${fmtPct(taxableVal)})`,
-                                                `Cash (Depository): ${formatCurrency2(cashVal)} (${fmtPct(cashVal)})`,
-                                                `Accessible (Taxable + Cash): ${formatCurrency2(accessibleVal)} (${fmtPct(accessibleVal)})`,
-                                                `Retirement (Locked <59½): ${formatCurrency2(retVal)} (${fmtPct(retVal)})`,
-                                                `Total Balance: ${formatCurrency2(item.end_nw)}`
-                                            ];
-                                        }
-                                        const invShare = item.end_nw > 0
-                                            ? (((Number(bt.brokerage || 0) + Number(bt.depository || 0)) / item.end_nw) * 100).toFixed(1) + '%'
-                                            : '—';
+                            grid: { color: ct.gridXColor }
+                        },
+                        y: {
+                            max: 0,
+                            ticks: {
+                                color: ct.tickColor,
+                                font: { family: "'JetBrains Mono', monospace", size: 11 },
+                                callback: function (value) {
+                                    return `${value}%`;
+                                }
+                            },
+                            grid: { color: ct.gridYColor }
+                        }
+                    }
+                }
+            });
+        }
+
+        function renderCompositionChart(history) {
+            if (typeof Chart === 'undefined' || !Array.isArray(history)) return;
+            const ct = getChartThemeColors();
+            const labels = history.map(h => h.period || h.month);
+            const { periodUnit } = getChartContextMeta();
+            const compCanvas = document.getElementById('compositionChart');
+            if (!compCanvas) return;
+            const compCtx = compCanvas.getContext('2d');
+            if (compositionChartInstance) {
+                compositionChartInstance.destroy();
+            }
+
+            const isPctMode = compositionChartMode === 'percent';
+            const compSubEl = document.getElementById('compositionChartSubtitle');
+            if (compSubEl) {
+                compSubEl.textContent = isPctMode
+                    ? `${periodUnit} 100% asset allocation share across Taxable Investments, Retirement (Tax-Advantaged), and Cash`
+                    : `${periodUnit} asset valuation ($) across Taxable Investments, Retirement (Tax-Advantaged), and Cash`;
+            }
+
+            const hasTaxableRetirementBreakdown = history.some(
+                h => h.balances_by_type && (
+                    h.balances_by_type.taxable_brokerage !== undefined ||
+                    h.balances_by_type.retirement !== undefined
+                )
+            );
+
+            const computeShareOrDollar = (h, rawVal) => {
+                const v = Math.max(0, Number(rawVal || 0));
+                if (!isPctMode) return Number(v.toFixed(2));
+                const bt = h.balances_by_type || {};
+                const tot = hasTaxableRetirementBreakdown
+                    ? (Math.max(0, Number(bt.taxable_brokerage || 0)) + Math.max(0, Number(bt.retirement || 0)) + Math.max(0, Number(bt.depository || 0)))
+                    : (Math.max(0, Number(bt.brokerage || 0)) + Math.max(0, Number(bt.depository || 0)));
+                return tot > 0 ? Number(((v / tot) * 100).toFixed(2)) : 0;
+            };
+
+            const compDatasets = hasTaxableRetirementBreakdown
+                ? [
+                    {
+                        label: isPctMode ? 'Taxable Investments (%)' : 'Taxable Investments',
+                        data: history.map(h => computeShareOrDollar(h, h.balances_by_type?.taxable_brokerage)),
+                        backgroundColor: ct.blue,
+                        stack: 'comp'
+                    },
+                    {
+                        label: isPctMode ? 'Retirement Accounts (%)' : 'Retirement Accounts',
+                        data: history.map(h => computeShareOrDollar(h, h.balances_by_type?.retirement)),
+                        backgroundColor: ct.purple,
+                        stack: 'comp'
+                    },
+                    {
+                        label: isPctMode ? 'Cash / Depository (%)' : 'Cash (Depository)',
+                        data: history.map(h => computeShareOrDollar(h, h.balances_by_type?.depository)),
+                        backgroundColor: ct.green,
+                        stack: 'comp'
+                    }
+                ]
+                : [
+                    {
+                        label: isPctMode ? 'Investments / Brokerage (%)' : 'Investments (Brokerage)',
+                        data: history.map(h => computeShareOrDollar(h, h.balances_by_type?.brokerage)),
+                        backgroundColor: ct.blue,
+                        stack: 'comp'
+                    },
+                    {
+                        label: isPctMode ? 'Cash / Depository (%)' : 'Cash (Depository)',
+                        data: history.map(h => computeShareOrDollar(h, h.balances_by_type?.depository)),
+                        backgroundColor: ct.green,
+                        stack: 'comp'
+                    }
+                ];
+
+            compositionChartInstance = new Chart(compCtx, {
+                type: 'bar',
+                data: {
+                    labels,
+                    datasets: compDatasets
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: getChartAnimationOption(),
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: {
+                            display: true,
+                            labels: { color: ct.legendColor, font: { size: 11 } }
+                        },
+                        tooltip: {
+                            backgroundColor: ct.tooltipBg,
+                            titleColor: ct.tooltipTitle,
+                            bodyColor: ct.tooltipBody,
+                            borderColor: ct.tooltipBorder,
+                            borderWidth: 1,
+                            padding: 12,
+                            callbacks: {
+                                title: function (tooltipItems) {
+                                    const raw = tooltipItems[0]?.label || '';
+                                    return formatMonthHuman(raw) || raw;
+                                },
+                                afterBody: function (tooltipItems) {
+                                    const item = history[tooltipItems[0]?.dataIndex];
+                                    if (!item) return [];
+                                    const bt = item.balances_by_type || {};
+                                    if (hasTaxableRetirementBreakdown) {
+                                        const taxableVal = Number(bt.taxable_brokerage || 0);
+                                        const retVal = Number(bt.retirement || 0);
+                                        const cashVal = Number(bt.depository || 0);
+                                        const totalVal = item.end_nw > 0 ? item.end_nw : (taxableVal + retVal + cashVal);
+                                        const fmtPct = (v) => totalVal > 0 ? ((v / totalVal) * 100).toFixed(1) + '%' : '0.0%';
+                                        const accessibleVal = taxableVal + cashVal;
                                         return [
                                             `────────────────────────`,
-                                            `Total Balance: ${formatCurrency2(item.end_nw)}`,
-                                            `Investable Share: ${invShare}`
+                                            `Taxable Investments: ${formatCurrency2(taxableVal)} (${fmtPct(taxableVal)})`,
+                                            `Cash (Depository): ${formatCurrency2(cashVal)} (${fmtPct(cashVal)})`,
+                                            `Accessible (Taxable + Cash): ${formatCurrency2(accessibleVal)} (${fmtPct(accessibleVal)})`,
+                                            `Retirement (Locked <59½): ${formatCurrency2(retVal)} (${fmtPct(retVal)})`,
+                                            `Total Balance: ${formatCurrency2(item.end_nw)}`
                                         ];
                                     }
+                                    const invShare = item.end_nw > 0
+                                        ? (((Number(bt.brokerage || 0) + Number(bt.depository || 0)) / item.end_nw) * 100).toFixed(1) + '%'
+                                        : '—';
+                                    return [
+                                        `────────────────────────`,
+                                        `Total Balance: ${formatCurrency2(item.end_nw)}`,
+                                        `Investable Share: ${invShare}`
+                                    ];
                                 }
                             }
-                        },
-                        scales: {
-                            x: {
-                                stacked: true,
-                                ticks: {
-                                    color: ct.tickColor,
-                                    maxRotation: 45,
-                                    minRotation: 0,
-                                    font: { family: "'JetBrains Mono', monospace", size: 10 }
-                                },
-                                grid: { color: ct.gridXColor }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            stacked: true,
+                            ticks: {
+                                color: ct.tickColor,
+                                maxRotation: 45,
+                                minRotation: 0,
+                                font: { family: "'JetBrains Mono', monospace", size: 10 }
                             },
-                            y: {
-                                stacked: true,
-                                max: isPctMode ? 100 : undefined,
-                                ticks: {
-                                    color: ct.tickColor,
-                                    font: { family: "'JetBrains Mono', monospace", size: 11 },
-                                    callback: function (value) {
-                                        return isPctMode ? `${value}%` : formatCompactAxisDollar(value);
-                                    }
-                                },
-                                grid: { color: ct.gridYColor }
-                            }
+                            grid: { color: ct.gridXColor }
+                        },
+                        y: {
+                            stacked: true,
+                            max: isPctMode ? 100 : undefined,
+                            ticks: {
+                                color: ct.tickColor,
+                                font: { family: "'JetBrains Mono', monospace", size: 11 },
+                                callback: function (value) {
+                                    return isPctMode ? `${value}%` : formatCompactAxisDollar(value);
+                                }
+                            },
+                            grid: { color: ct.gridYColor }
                         }
                     }
-                });
-            }
+                }
+            });
+        }
+
+        function renderInteractiveCharts(history, filteredMonths) {
+            if (typeof Chart === 'undefined') return;
+            renderNetWorthDollarChart();
+            renderMonthlyBarChart(history);
+            renderInvestmentIncomeChart(history);
+            renderCumulativeAreaChart(history);
+            renderDrawdownChart(history);
+            renderCompositionChart(history);
         }
 
         function renderBreakdownTable(history, granularity = 'monthly') {
             const tbody = document.getElementById('breakdownTableBody');
             const tfoot = document.getElementById('breakdownTableFoot');
             const badge = document.getElementById('monthsTrackedBadge');
+            const scope = document.getElementById('scopeFilterSelect')?.value || 'total';
+            const startPeriod = document.getElementById('startPeriodSelect')?.value || 'all';
             const unitLabel = granularity === 'quarterly' ? 'Quarters' : (granularity === 'yearly' ? 'Years' : 'Months');
-            badge.textContent = `${history.length} ${unitLabel} Tracked`;
+            badge.textContent = (startPeriod === 'last_30d' && granularity === 'monthly')
+                ? `${history.length} Month (MTD)`
+                : `${history.length} ${unitLabel} Tracked`;
 
+            const isRetirementScope = scope === 'retirement';
             const reversed = [...history].reverse();
             tbody.innerHTML = reversed.map(row => {
-                const yieldVal = Number(row.inv_income || 0);
+                const rawPeriod = row.period || row.month;
+                const displayPeriod = formatMonthHuman(rawPeriod) || rawPeriod;
+                const yieldVal = Number(row.scoped_inv_income ?? row.inv_income ?? 0);
                 const mktVal = Number(row.price_change_dollars || 0);
-                const spendVal = Number(row.spending || 0);
+                const otherIncVal = isRetirementScope ? 0 : Number(row.other_income || 0);
+                const spendVal = isRetirementScope ? 0 : Number(row.spending || 0);
                 const covVal = spendVal > 0 ? (yieldVal / spendVal) * 100 : (yieldVal > 0 ? 100 : 0);
                 const twrVal = Number(row.twr_percent ?? row.gain_percent ?? 0);
                 const netDeltaVal = Number(row.gain_dollars || 0);
@@ -5819,23 +6230,33 @@
 
                 const yieldClass = yieldVal > 0 ? 'val-positive' : (yieldVal < 0 ? 'val-negative' : '');
                 const mktClass = mktVal >= 0 ? 'val-positive' : 'val-negative';
+                const otherIncClass = otherIncVal > 0 ? 'val-positive' : (otherIncVal < 0 ? 'val-negative' : '');
                 const spendClass = spendVal > 0 ? 'val-negative' : '';
-                const covClass = covVal >= 100 ? 'val-positive' : '';
+                const covClass = (!isRetirementScope && covVal >= 100) ? 'val-positive' : '';
                 const twrPillClass = twrVal >= 0 ? 'trend-positive' : 'trend-negative';
                 const dollarClass = netDeltaVal >= 0 ? 'val-positive' : 'val-negative';
                 const cumClass = cumTwrVal >= 0 ? 'val-positive' : 'val-negative';
-                const spendFormatted = spendVal > 0 ? '-' + formatCurrency2(spendVal) : formatCurrency2(0);
-                const covFormatted = spendVal > 0 ? `${covVal.toFixed(1)}%` : (yieldVal > 0 ? '100%+' : '—');
+                const otherIncFormatted = isRetirementScope
+                    ? '—'
+                    : (otherIncVal !== 0 ? formatSignedCurrency2(otherIncVal) : formatCurrency2(0));
+                const spendFormatted = isRetirementScope
+                    ? '—'
+                    : (spendVal > 0 ? '-' + formatCurrency2(spendVal) : formatCurrency2(0));
+                const covFormatted = isRetirementScope
+                    ? '—'
+                    : (spendVal > 0 ? `${covVal.toFixed(1)}%` : (yieldVal > 0 ? '100%+' : '—'));
+                const flowTitleAttr = isRetirementScope ? ' title="External cash flows apply to Total / Taxable scope"' : '';
 
                 return `
                     <tr>
-                        <th scope="row">${row.period || row.month}</th>
+                        <th scope="row" data-period="${rawPeriod}">${displayPeriod}</th>
                         <td>${formatCurrency2(row.start_nw)}</td>
                         <td>${formatCurrency2(row.end_nw)}</td>
                         <td class="${yieldClass}">${formatSignedCurrency2(yieldVal)}</td>
                         <td class="${mktClass}">${formatSignedCurrency2(mktVal)}</td>
-                        <td class="${spendClass}">${spendFormatted}</td>
-                        <td class="${covClass}">${covFormatted}</td>
+                        <td class="${otherIncClass}"${flowTitleAttr}>${otherIncFormatted}</td>
+                        <td class="${spendClass}"${flowTitleAttr}>${spendFormatted}</td>
+                        <td class="${covClass}"${flowTitleAttr}>${covFormatted}</td>
                         <td><span class="trend-pill ${twrPillClass}">${formatSignedPct(twrVal, 2)}</span></td>
                         <td class="${dollarClass}">${formatSignedCurrency2(netDeltaVal)}</td>
                         <td class="${cumClass}">${formatSignedPct(cumTwrVal, 2)}</td>
@@ -5851,9 +6272,10 @@
                     const lastRow = history[history.length - 1];
                     const totStart = Number(firstRow.start_nw || 0);
                     const totEnd = Number(lastRow.end_nw || 0);
-                    const totYield = history.reduce((s, r) => s + Number(r.inv_income || 0), 0);
+                    const totYield = history.reduce((s, r) => s + Number(r.scoped_inv_income ?? r.inv_income ?? 0), 0);
                     const totMkt = history.reduce((s, r) => s + Number(r.price_change_dollars || 0), 0);
-                    const totSpend = history.reduce((s, r) => s + Number(r.spending || 0), 0);
+                    const totOtherInc = isRetirementScope ? 0 : history.reduce((s, r) => s + Number(r.other_income || 0), 0);
+                    const totSpend = isRetirementScope ? 0 : history.reduce((s, r) => s + Number(r.spending || 0), 0);
                     const totCov = totSpend > 0 ? (totYield / totSpend) * 100 : (totYield > 0 ? 100 : 0);
                     const totNetDelta = totEnd - totStart;
                     const totCumTwr = Number(lastRow.cumulative_twr_percent ?? lastRow.cumulative_gain_percent ?? 0);
@@ -5861,13 +6283,21 @@
 
                     const totYieldClass = totYield > 0 ? 'val-positive' : (totYield < 0 ? 'val-negative' : '');
                     const totMktClass = totMkt >= 0 ? 'val-positive' : 'val-negative';
+                    const totOtherIncClass = totOtherInc > 0 ? 'val-positive' : (totOtherInc < 0 ? 'val-negative' : '');
                     const totSpendClass = totSpend > 0 ? 'val-negative' : '';
-                    const totCovClass = totCov >= 100 ? 'val-positive' : '';
+                    const totCovClass = (!isRetirementScope && totCov >= 100) ? 'val-positive' : '';
                     const avgTwrPillClass = avgPeriodTwr >= 0 ? 'trend-positive' : 'trend-negative';
                     const totDollarClass = totNetDelta >= 0 ? 'val-positive' : 'val-negative';
                     const totCumClass = totCumTwr >= 0 ? 'val-positive' : 'val-negative';
-                    const totSpendFormatted = totSpend > 0 ? '-' + formatCurrency2(totSpend) : formatCurrency2(0);
-                    const totCovFormatted = totSpend > 0 ? `${totCov.toFixed(1)}%` : (totYield > 0 ? '100%+' : '—');
+                    const totOtherIncFormatted = isRetirementScope
+                        ? '—'
+                        : (totOtherInc !== 0 ? formatSignedCurrency2(totOtherInc) : formatCurrency2(0));
+                    const totSpendFormatted = isRetirementScope
+                        ? '—'
+                        : (totSpend > 0 ? '-' + formatCurrency2(totSpend) : formatCurrency2(0));
+                    const totCovFormatted = isRetirementScope
+                        ? '—'
+                        : (totSpend > 0 ? `${totCov.toFixed(1)}%` : (totYield > 0 ? '100%+' : '—'));
 
                     tfoot.innerHTML = `
                         <tr>
@@ -5876,6 +6306,7 @@
                             <td>${formatCurrency2(totEnd)}</td>
                             <td class="${totYieldClass}">${formatSignedCurrency2(totYield)}</td>
                             <td class="${totMktClass}">${formatSignedCurrency2(totMkt)}</td>
+                            <td class="${totOtherIncClass}">${totOtherIncFormatted}</td>
                             <td class="${totSpendClass}">${totSpendFormatted}</td>
                             <td class="${totCovClass}">${totCovFormatted}</td>
                             <td title="Average ${unitLabel.slice(0, -1)} TWR"><span class="trend-pill ${avgTwrPillClass}">${formatSignedPct(avgPeriodTwr, 2)} avg</span></td>
@@ -5919,9 +6350,46 @@
             }
         }
 
-        async function loadNetWorthReport() {
+        const SESSION_KEY_AUTOBACKFILL = 'mm_nw_autobackfill_attempted';
+
+        function setDashboardLoading(loading) {
+            const container = document.getElementById('dashboardContainer');
+            if (!container) return;
+            container.classList.toggle('is-loading', Boolean(loading));
+            container.setAttribute('aria-busy', loading ? 'true' : 'false');
+        }
+
+        function showAuthRequiredBanner() {
+            const fContainer = document.getElementById('freshnessContainer');
+            if (fContainer) {
+                fContainer.innerHTML = `<span class="freshness-pill stale">🔒 Sign in required</span>`;
+            }
+            const banner = document.getElementById('statusBanner');
+            const bannerText = document.getElementById('statusBannerText');
+            if (banner && bannerText) {
+                bannerText.textContent = 'Sign in on the home page to view and refresh your Net Worth analytics. ';
+                const link = document.createElement('a');
+                link.href = '/';
+                link.className = 'status-banner-link';
+                link.textContent = 'Go to Sign In →';
+                bannerText.appendChild(link);
+                banner.classList.add('show');
+            }
+        }
+
+        async function loadNetWorthReport({ skipAutoBackfill = false } = {}) {
+            if (window.IS_AUTHENTICATED === false) {
+                setDashboardLoading(false);
+                showAuthRequiredBanner();
+                return;
+            }
             try {
                 const res = await fetch('/api/net-worth');
+                if (res.status === 401 || res.status === 404) {
+                    setDashboardLoading(false);
+                    showAuthRequiredBanner();
+                    return;
+                }
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 const payload = await res.json();
                 rawPayloadCache = payload;
@@ -5937,6 +6405,7 @@
                 }
 
                 if (payload.status === 'not_found') {
+                    setDashboardLoading(false);
                     if (fContainer) {
                         fContainer.innerHTML = `<span class="freshness-pill">⚪ Not calculated yet</span>`;
                     }
@@ -5955,11 +6424,22 @@
                     renderKpis(extracted.kpis, extracted.history, payload.updated_at, extracted.retirement, extracted.investments);
                     renderInteractiveCharts(extracted.history, extracted.filteredMonths);
                     renderBreakdownTable(extracted.history, granularity);
+                } else if (payload.sync_status !== 'syncing' && payload.status !== 'syncing') {
+                    const banner = document.getElementById('statusBanner');
+                    const bannerText = document.getElementById('statusBannerText');
+                    if (banner && bannerText) {
+                        bannerText.textContent = 'No Net Worth snapshot data available yet. Click "Refresh Data" in the menu to sync with Monarch Money.';
+                        banner.classList.add('show');
+                    }
                 }
+                setDashboardLoading(false);
 
                 const hasRetirementAnalytics = Boolean(
                     payload.retirement_analytics ||
                     (payload.summary && payload.summary.retirement_analytics)
+                );
+                const hasBackfillMeta = Boolean(
+                    payload.summary && ('has_taxable_retirement_breakdown' in payload.summary)
                 );
                 const hasTaxableRetirementBreakdown = Array.isArray(payload.history) && payload.history.some(
                     h => h.balances_by_type && (
@@ -5970,15 +6450,29 @@
                 const hasWeeklyScopeBreakdown = Array.isArray(payload.weekly_history) && payload.weekly_history.some(
                     p => p.retirement_balance !== undefined || p.taxable_balance !== undefined
                 );
+                let autoBackfillAttempted = false;
+                try {
+                    autoBackfillAttempted = sessionStorage.getItem(SESSION_KEY_AUTOBACKFILL) === '1';
+                } catch (_) {
+                    // ignore sessionStorage errors
+                }
                 if (
+                    !skipAutoBackfill &&
+                    !autoBackfillAttempted &&
                     payload.status === 'ok' &&
-                    ((!payload.weekly_history || payload.weekly_history.length === 0) || !hasRetirementAnalytics || !hasTaxableRetirementBreakdown || !hasWeeklyScopeBreakdown) &&
+                    ((!payload.weekly_history || payload.weekly_history.length === 0) || !hasRetirementAnalytics || (!hasBackfillMeta && !hasTaxableRetirementBreakdown) || !hasWeeklyScopeBreakdown) &&
                     payload.sync_status !== 'syncing'
                 ) {
+                    try {
+                        sessionStorage.setItem(SESSION_KEY_AUTOBACKFILL, '1');
+                    } catch (_) {
+                        // ignore sessionStorage errors
+                    }
                     triggerRefresh();
                 }
             } catch (err) {
                 console.error('Failed to load Net Worth report:', err);
+                setDashboardLoading(false);
                 const fContainer = document.getElementById('freshnessContainer');
                 if (fContainer) {
                     fContainer.innerHTML = `<span class="freshness-pill">⚠️ Error loading data</span>`;
@@ -5988,17 +6482,47 @@
 
         function startStatusPolling() {
             if (pollTimer) clearInterval(pollTimer);
+            let pollAttempts = 0;
+            let pollErrors = 0;
+            const MAX_POLL_ATTEMPTS = 90;
+            const MAX_POLL_ERRORS = 5;
+
             pollTimer = setInterval(async () => {
+                pollAttempts += 1;
+                if (pollAttempts > MAX_POLL_ATTEMPTS) {
+                    clearInterval(pollTimer);
+                    pollTimer = null;
+                    setSyncingUiState(false);
+                    showToast('⏱️ Refresh is taking longer than expected. Reload in a moment to check.');
+                    return;
+                }
                 try {
                     const res = await fetch('/api/net-worth/status');
-                    if (!res.ok) return;
+                    if (res.status === 401 || res.status === 404) {
+                        clearInterval(pollTimer);
+                        pollTimer = null;
+                        setSyncingUiState(false);
+                        showAuthRequiredBanner();
+                        return;
+                    }
+                    if (!res.ok) {
+                        pollErrors += 1;
+                        if (pollErrors >= MAX_POLL_ERRORS) {
+                            clearInterval(pollTimer);
+                            pollTimer = null;
+                            setSyncingUiState(false);
+                            showToast('⚠️ Lost connection while checking refresh status.');
+                        }
+                        return;
+                    }
+                    pollErrors = 0;
                     const st = await res.json();
                     if (st.sync_status === 'ready' || st.status === 'ready') {
                         clearInterval(pollTimer);
                         pollTimer = null;
                         setSyncingUiState(false);
                         showToast('✅ Net Worth data updated!');
-                        await loadNetWorthReport();
+                        await loadNetWorthReport({ skipAutoBackfill: true });
                     } else if (st.sync_status === 'error' || st.status === 'error') {
                         clearInterval(pollTimer);
                         pollTimer = null;
@@ -6007,20 +6531,38 @@
                     }
                 } catch (err) {
                     console.error('Status poll error:', err);
+                    pollErrors += 1;
+                    if (pollErrors >= MAX_POLL_ERRORS) {
+                        clearInterval(pollTimer);
+                        pollTimer = null;
+                        setSyncingUiState(false);
+                        showToast('⚠️ Network error while checking refresh status.');
+                    }
                 }
             }, 2200);
         }
 
         async function triggerRefresh() {
+            if (window.IS_AUTHENTICATED === false) {
+                showAuthRequiredBanner();
+                showToast('🔒 Sign in required to refresh Net Worth data.');
+                return;
+            }
             setSyncingUiState(true);
             try {
-                const res = await fetch('/api/net-worth/recalculate', { method: 'POST' });
+                const res = await fetch('/api/net-worth/recalculate?background=true', { method: 'POST' });
+                if (res.status === 401 || res.status === 404) {
+                    setSyncingUiState(false);
+                    showAuthRequiredBanner();
+                    showToast('🔒 Sign in required to refresh Net Worth data.');
+                    return;
+                }
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 const data = await res.json();
-                if (data.sync_status === 'ready' || data.history) {
+                if (data.sync_status === 'ready' || (Array.isArray(data.history) && data.status === 'ok')) {
                     setSyncingUiState(false);
                     showToast('✅ Net Worth data refreshed!');
-                    await loadNetWorthReport();
+                    await loadNetWorthReport({ skipAutoBackfill: true });
                 } else {
                     startStatusPolling();
                 }
@@ -6031,9 +6573,88 @@
             }
         }
 
+        function closeMenuPopover() {
+            const dropdown = document.getElementById('menuDropdown');
+            const toggle = document.getElementById('menuToggle');
+            if (!dropdown) return;
+            if (Object.hasOwn(HTMLElement.prototype, 'popover')) {
+                try {
+                    if (dropdown.matches(':popover-open')) {
+                        dropdown.hidePopover();
+                    }
+                } catch (_) {
+                    dropdown.classList.remove('show');
+                }
+            } else {
+                dropdown.classList.remove('show');
+                if (toggle) toggle.setAttribute('aria-expanded', 'false');
+            }
+        }
+
+        function setupMenuPopover() {
+            const toggle = document.getElementById('menuToggle');
+            const dropdown = document.getElementById('menuDropdown');
+            if (!toggle || !dropdown) return;
+
+            const supportsPopover = Object.hasOwn(HTMLElement.prototype, 'popover');
+            const supportsAnchor = typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('position-area', 'block-end');
+
+            const positionMenuFallback = () => {
+                if (supportsAnchor) return;
+                const rect = toggle.getBoundingClientRect();
+                const top = Math.round(rect.bottom + 8);
+                const right = Math.max(12, Math.round(window.innerWidth - rect.right));
+                dropdown.style.top = `${top}px`;
+                dropdown.style.right = `${right}px`;
+                dropdown.style.left = 'auto';
+                dropdown.style.maxHeight = `${Math.max(160, window.innerHeight - top - 16)}px`;
+                dropdown.style.overflowY = 'auto';
+            };
+
+            if (supportsPopover) {
+                dropdown.addEventListener('toggle', (e) => {
+                    const isOpen = e.newState === 'open';
+                    toggle.setAttribute('aria-expanded', String(isOpen));
+                    if (isOpen && !supportsAnchor) {
+                        positionMenuFallback();
+                    }
+                });
+                if (!supportsAnchor) {
+                    window.addEventListener('resize', () => {
+                        if (dropdown.matches(':popover-open')) positionMenuFallback();
+                    }, { passive: true });
+                    window.addEventListener('scroll', () => {
+                        if (dropdown.matches(':popover-open')) positionMenuFallback();
+                    }, { passive: true });
+                }
+            } else {
+                dropdown.removeAttribute('popover');
+                toggle.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const willOpen = !dropdown.classList.contains('show');
+                    dropdown.classList.toggle('show', willOpen);
+                    toggle.setAttribute('aria-expanded', String(willOpen));
+                    if (willOpen) {
+                        positionMenuFallback();
+                    }
+                });
+                document.addEventListener('click', (e) => {
+                    if (!dropdown.contains(e.target) && e.target !== toggle) {
+                        closeMenuPopover();
+                    }
+                });
+                document.addEventListener('keydown', (e) => {
+                    if (e.key === 'Escape' && dropdown.classList.contains('show')) {
+                        closeMenuPopover();
+                        toggle.focus();
+                    }
+                });
+            }
+        }
+
         function triggerRefreshFromMenu(event) {
             if (event) event.stopPropagation();
-            document.getElementById('menuDropdown').classList.remove('show');
+            closeMenuPopover();
             triggerRefresh();
         }
 
@@ -6042,6 +6663,10 @@
             const content = meta ? meta.content : 'light dark';
             if (content === 'dark' || content === 'light') return content;
             return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+
+        function getChartAnimationOption() {
+            return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? false : undefined;
         }
 
         function getChartThemeColors() {
@@ -6344,6 +6969,8 @@
             setupStickyControlsBar();
             setupColorSchemeListeners();
             setupChartTooltipDismiss();
+            setupKpiDialogFallback();
+            setupMenuPopover();
 
             try {
                 const storedScope = localStorage.getItem(STORAGE_KEY_SCOPE);
@@ -6375,22 +7002,11 @@
                 window.history.replaceState({}, '', cleanUrl.toString());
             }
 
-            const toggle = document.getElementById('menuToggle');
-            const dropdown = document.getElementById('menuDropdown');
-            if (toggle && dropdown) {
-                toggle.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    dropdown.classList.toggle('show');
-                });
-                document.addEventListener('click', () => {
-                    dropdown.classList.remove('show');
-                });
-            }
-
             const updateAppBtn = document.getElementById('updateAppLink');
             if (updateAppBtn) {
                 updateAppBtn.addEventListener('click', async (e) => {
                     e.preventDefault();
+                    closeMenuPopover();
                     showToast('Updating app...');
                     try {
                         if ('serviceWorker' in navigator) {
