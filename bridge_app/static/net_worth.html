@@ -1547,6 +1547,10 @@
             margin-bottom: 16px;
         }
 
+        .ttm-callout-strip[hidden] {
+            display: none;
+        }
+
         .ttm-callout-item {
             background: var(--bg-surface);
             border: 1px solid var(--border-subtle);
@@ -2665,9 +2669,12 @@
                                 aria-pressed="true" onclick="setMonthlyChartMode('pct')">% Change</button>
                             <button type="button" class="mode-toggle-btn" id="monthlyModeAttrBtn" aria-pressed="false"
                                 onclick="setMonthlyChartMode('attribution')">$ Attribution</button>
+                            <button type="button" class="mode-toggle-btn" id="monthlyModeBridgeBtn" aria-pressed="false"
+                                onclick="setMonthlyChartMode('bridge')">Bridge ($)</button>
                         </div>
                     </div>
                 </div>
+                <div class="ttm-callout-strip" id="monthlyBridgeSummary" hidden aria-live="polite"></div>
                 <div class="chart-wrapper">
                     <canvas id="monthlyBarChart"></canvas>
                 </div>
@@ -2750,7 +2757,7 @@
                 </div>
             </section>
 
-            <!-- Chart 4: % Change from All-Time High -->
+            <!-- Chart 4: % Change from All-Time High & Cash Buffer Runway -->
             <section class="section-card">
                 <div class="section-header">
                     <div class="section-title-group">
@@ -2758,7 +2765,16 @@
                         <p class="section-subtitle" id="athChartSubtitle">Portfolio valuation relative to the all-time
                             peak (always ≤ 0%)</p>
                     </div>
+                    <div class="chart-controls">
+                        <div class="mode-toggle-group" role="group" aria-label="Drawdown and Runway Display Mode">
+                            <button type="button" class="mode-toggle-btn active" id="ddModeDrawdownBtn"
+                                aria-pressed="true" onclick="setDrawdownChartMode('drawdown')">Drawdown (%)</button>
+                            <button type="button" class="mode-toggle-btn" id="ddModeRunwayBtn"
+                                aria-pressed="false" onclick="setDrawdownChartMode('runway')">Cash Runway</button>
+                        </div>
+                    </div>
                 </div>
+                <div class="ttm-callout-strip" id="cashRunwaySummary" hidden aria-live="polite"></div>
                 <div class="chart-wrapper">
                     <canvas id="drawdownChart"></canvas>
                 </div>
@@ -2881,18 +2897,33 @@
         let investmentIncomeChartMode = 'breakdown';
         let incomeCalendarMetric = 'total';
         let ttmPaycheckChartMode = 'paycheck';
+        let drawdownChartMode = 'drawdown';
         let compositionChartMode = 'dollar';
 
         function setMonthlyChartMode(mode) {
-            monthlyChartMode = mode === 'attribution' ? 'attribution' : 'pct';
+            monthlyChartMode = (mode === 'attribution' || mode === 'bridge') ? mode : 'pct';
             const pctBtn = document.getElementById('monthlyModePctBtn');
             const attrBtn = document.getElementById('monthlyModeAttrBtn');
-            if (pctBtn && attrBtn) {
-                const isAttr = monthlyChartMode === 'attribution';
-                pctBtn.classList.toggle('active', !isAttr);
-                pctBtn.setAttribute('aria-pressed', String(!isAttr));
+            const bridgeBtn = document.getElementById('monthlyModeBridgeBtn');
+            const summaryEl = document.getElementById('monthlyBridgeSummary');
+            const isPct = monthlyChartMode === 'pct';
+            const isAttr = monthlyChartMode === 'attribution';
+            const isBridge = monthlyChartMode === 'bridge';
+
+            if (pctBtn) {
+                pctBtn.classList.toggle('active', isPct);
+                pctBtn.setAttribute('aria-pressed', String(isPct));
+            }
+            if (attrBtn) {
                 attrBtn.classList.toggle('active', isAttr);
                 attrBtn.setAttribute('aria-pressed', String(isAttr));
+            }
+            if (bridgeBtn) {
+                bridgeBtn.classList.toggle('active', isBridge);
+                bridgeBtn.setAttribute('aria-pressed', String(isBridge));
+            }
+            if (summaryEl) {
+                summaryEl.hidden = !isBridge;
             }
             if (currentFilteredView) {
                 renderMonthlyBarChart(currentFilteredView.history);
@@ -2967,6 +2998,29 @@
             }
             if (currentFilteredView) {
                 renderTtmPaycheckChart(currentFilteredView.history);
+            }
+        }
+
+        function setDrawdownChartMode(mode) {
+            drawdownChartMode = mode === 'runway' ? 'runway' : 'drawdown';
+            const ddBtn = document.getElementById('ddModeDrawdownBtn');
+            const rwBtn = document.getElementById('ddModeRunwayBtn');
+            const summaryEl = document.getElementById('cashRunwaySummary');
+            const isRunway = drawdownChartMode === 'runway';
+
+            if (ddBtn) {
+                ddBtn.classList.toggle('active', !isRunway);
+                ddBtn.setAttribute('aria-pressed', String(!isRunway));
+            }
+            if (rwBtn) {
+                rwBtn.classList.toggle('active', isRunway);
+                rwBtn.setAttribute('aria-pressed', String(isRunway));
+            }
+            if (summaryEl) {
+                summaryEl.hidden = !isRunway;
+            }
+            if (currentFilteredView) {
+                renderDrawdownChart(currentFilteredView.history);
             }
         }
 
@@ -5374,6 +5428,166 @@
             return { scope, granularity, periodUnit, scopeDesc };
         }
 
+        /**
+         * Build cumulative waterfall steps bridging Starting NW to Ending NW across the active window,
+         * with smart zoomed Y-axis bounds when flows are small relative to total portfolio size.
+         */
+        function computeWealthBridgeData(history, scope) {
+            if (!Array.isArray(history) || history.length === 0) {
+                return {
+                    steps: [],
+                    startingNw: 0,
+                    endingNw: 0,
+                    netChange: 0,
+                    netChangePct: 0,
+                    yMin: 0,
+                    yMax: 0,
+                    isZoomedAxis: false,
+                    periodStartLabel: '',
+                    periodEndLabel: '',
+                    totals: {}
+                };
+            }
+
+            const isRetirement = scope === 'retirement';
+            const firstRow = history[0];
+            const lastRow = history[history.length - 1];
+            const startingNw = Number(firstRow.start_nw || 0);
+            const endingNw = Number(lastRow.end_nw || 0);
+
+            let dividends = 0;
+            let interest = 0;
+            let capGains = 0;
+            let priceChange = 0;
+            let otherIncome = 0;
+            let spending = 0;
+
+            for (const m of history) {
+                dividends += Number(m.dividends || 0);
+                interest += isRetirement ? 0 : Number(m.scoped_interest ?? m.interest ?? 0);
+                capGains += Number(m.capital_gains || 0);
+                priceChange += Number(m.price_change_dollars || 0);
+                otherIncome += isRetirement ? 0 : Number(m.other_income || 0);
+                spending += isRetirement ? 0 : Math.abs(Number(m.spending || 0));
+            }
+
+            const passiveYield = dividends + interest + capGains;
+            const reconstructedEnd = startingNw + dividends + interest + capGains + priceChange + otherIncome - spending;
+            let residual = endingNw - reconstructedEnd;
+            if (Math.abs(residual) < 1) {
+                priceChange += residual;
+                residual = 0;
+            }
+
+            const flowDefs = [];
+            if (dividends !== 0 || passiveYield === 0) {
+                flowDefs.push({ key: 'dividends', label: 'Dividends', amount: dividends });
+            }
+            if (!isRetirement && interest !== 0) {
+                flowDefs.push({ key: 'interest', label: 'Interest', amount: interest });
+            }
+            if (capGains !== 0) {
+                flowDefs.push({ key: 'capGains', label: 'Cap Gains', amount: capGains });
+            }
+            if (!isRetirement && otherIncome !== 0) {
+                flowDefs.push({ key: 'otherIncome', label: 'Other Income', amount: otherIncome });
+            }
+            flowDefs.push({ key: 'priceChange', label: 'Market Price Δ', amount: priceChange });
+            if (!isRetirement && spending !== 0) {
+                flowDefs.push({ key: 'spending', label: 'Living Spending', amount: -spending });
+            }
+            if (Math.abs(residual) >= 1) {
+                flowDefs.push({ key: 'adj', label: 'Other / Adj.', amount: residual });
+            }
+
+            const flowSteps = [];
+            let running = startingNw;
+            for (const f of flowDefs) {
+                const amt = Number(f.amount.toFixed(2));
+                const fromVal = Number(running.toFixed(2));
+                const toVal = Number((running + amt).toFixed(2));
+                running = toVal;
+                flowSteps.push({
+                    key: f.key,
+                    label: f.label,
+                    kind: 'flow',
+                    amount: amt,
+                    fromVal,
+                    toVal
+                });
+            }
+
+            const levels = [startingNw, endingNw, ...flowSteps.map(s => s.toVal)];
+            const minLevel = Math.min(...levels);
+            const maxLevel = Math.max(...levels);
+            const span = Math.max(1, maxLevel - minLevel);
+
+            let yMin = 0;
+            let isZoomedAxis = false;
+            if (minLevel > 0 && minLevel > span * 1.5) {
+                const rawMin = Math.max(0, minLevel - span * 0.28);
+                const mag = Math.pow(10, Math.max(2, Math.floor(Math.log10(span)) - 1));
+                yMin = Math.max(0, Math.floor(rawMin / mag) * mag);
+                isZoomedAxis = yMin > 0;
+            } else {
+                yMin = minLevel >= 0 ? 0 : Math.floor(minLevel - span * 0.1);
+                isZoomedAxis = false;
+            }
+            const yMax = maxLevel + span * 0.12;
+
+            const startStep = {
+                key: 'start',
+                label: 'Starting NW',
+                kind: 'anchor',
+                amount: Number(startingNw.toFixed(2)),
+                fromVal: yMin,
+                toVal: Number(startingNw.toFixed(2))
+            };
+            const endStep = {
+                key: 'end',
+                label: 'Ending NW',
+                kind: 'anchor',
+                amount: Number(endingNw.toFixed(2)),
+                fromVal: yMin,
+                toVal: Number(endingNw.toFixed(2))
+            };
+
+            const steps = [startStep, ...flowSteps, endStep].map(st => ({
+                ...st,
+                barRange: st.kind === 'anchor'
+                    ? [Math.min(yMin, st.amount), Math.max(yMin, st.amount)]
+                    : [Math.min(st.fromVal, st.toVal), Math.max(st.fromVal, st.toVal)]
+            }));
+
+            const netChange = Number((endingNw - startingNw).toFixed(2));
+            const netChangePct = startingNw !== 0 ? (netChange / startingNw) * 100 : 0;
+            const periodStartLabel = formatMonthHuman(firstRow.period || firstRow.month) || firstRow.month || '';
+            const periodEndLabel = formatMonthHuman(lastRow.period || lastRow.month) || lastRow.month || '';
+
+            return {
+                steps,
+                startingNw: Number(startingNw.toFixed(2)),
+                endingNw: Number(endingNw.toFixed(2)),
+                netChange,
+                netChangePct,
+                yMin,
+                yMax,
+                isZoomedAxis,
+                periodStartLabel,
+                periodEndLabel,
+                totals: {
+                    passiveYield: Number(passiveYield.toFixed(2)),
+                    dividends: Number(dividends.toFixed(2)),
+                    interest: Number(interest.toFixed(2)),
+                    capGains: Number(capGains.toFixed(2)),
+                    priceChange: Number(priceChange.toFixed(2)),
+                    otherIncome: Number(otherIncome.toFixed(2)),
+                    spending: Number(spending.toFixed(2)),
+                    yieldCoveragePct: (!isRetirement && spending > 0) ? (passiveYield / spending) * 100 : null
+                }
+            };
+        }
+
         function renderMonthlyBarChart(history) {
             if (typeof Chart === 'undefined' || !Array.isArray(history)) return;
             const ct = getChartThemeColors();
@@ -5381,8 +5595,236 @@
             const { scope, granularity, periodUnit, scopeDesc } = getChartContextMeta();
             const barTitleEl = document.getElementById('monthlyBarChartTitle');
             const barSubEl = document.getElementById('monthlyBarChartSubtitle');
+            const bridgeSummaryEl = document.getElementById('monthlyBridgeSummary');
 
             const isAttrMode = monthlyChartMode === 'attribution';
+            const isBridgeMode = monthlyChartMode === 'bridge';
+            if (bridgeSummaryEl) {
+                bridgeSummaryEl.hidden = !isBridgeMode;
+            }
+
+            const barCanvas = document.getElementById('monthlyBarChart');
+            if (!barCanvas) return;
+            const barCtx = barCanvas.getContext('2d');
+            if (monthlyBarChartInstance) {
+                monthlyBarChartInstance.destroy();
+                monthlyBarChartInstance = null;
+            }
+
+            if (isBridgeMode) {
+                const bridge = computeWealthBridgeData(history, scope);
+                const isRetirement = scope === 'retirement';
+                if (barTitleEl) {
+                    barTitleEl.textContent = '🌉 Cumulative Wealth Bridge ($)';
+                }
+                if (barSubEl) {
+                    const axisNote = bridge.isZoomedAxis ? ' · zoomed axis for legibility' : '';
+                    barSubEl.textContent = bridge.steps.length > 0
+                        ? `How passive yield, market price Δ, and living spending bridged ${formatCurrency0(bridge.startingNw)} → ${formatCurrency0(bridge.endingNw)} (${scopeDesc}${axisNote})`
+                        : `Cumulative net worth bridge (${scopeDesc})`;
+                }
+                if (bridgeSummaryEl) {
+                    if (bridge.steps.length === 0) {
+                        bridgeSummaryEl.innerHTML = '';
+                    } else {
+                        const renderBridgeCard = (label, value, sub, valClass = '') => `
+                            <div class="ttm-callout-item">
+                                <span class="ttm-callout-label">${label}</span>
+                                <span class="ttm-callout-value ${valClass}">${value}</span>
+                                <span class="ttm-callout-sub">${sub}</span>
+                            </div>`;
+                        const netClass = bridge.netChange >= 0 ? 'positive' : 'negative';
+                        const priceClass = bridge.totals.priceChange >= 0 ? 'info' : 'negative';
+                        const yieldSub = isRetirement
+                            ? (bridge.totals.capGains !== 0
+                                ? `Div ${formatCurrency0(bridge.totals.dividends)} · CapGains ${formatCurrency0(bridge.totals.capGains)}`
+                                : 'Dividends + Cap Gains (Retirement)')
+                            : `Div ${formatCurrency0(bridge.totals.dividends)} · Int ${formatCurrency0(bridge.totals.interest)}`;
+                        const fourthCard = isRetirement
+                            ? renderBridgeCard(
+                                'Principal Status',
+                                formatCurrency0(bridge.endingNw),
+                                `From ${formatCurrency0(bridge.startingNw)} start`,
+                                'positive'
+                            )
+                            : renderBridgeCard(
+                                'Living Spending',
+                                `-${formatCurrency0(bridge.totals.spending)}`,
+                                bridge.totals.spending > 0
+                                    ? `Yield funded ${bridge.totals.yieldCoveragePct.toFixed(0)}% of spend`
+                                    : 'No spending recorded',
+                                bridge.totals.spending > 0 ? 'negative' : ''
+                            );
+
+                        bridgeSummaryEl.innerHTML = [
+                            renderBridgeCard(
+                                'Net Wealth Δ',
+                                formatSignedCurrency0(bridge.netChange),
+                                `${formatSignedPct(bridge.netChangePct, 1)} over window`,
+                                netClass
+                            ),
+                            renderBridgeCard(
+                                'Passive Yield',
+                                formatSignedCurrency0(bridge.totals.passiveYield),
+                                yieldSub,
+                                'positive'
+                            ),
+                            renderBridgeCard(
+                                'Market Price Δ',
+                                formatSignedCurrency0(bridge.totals.priceChange),
+                                'Capital appreciation',
+                                priceClass
+                            ),
+                            fourthCard
+                        ].join('');
+                    }
+                }
+                if (bridge.steps.length === 0) return;
+
+                const stepColor = (step) => {
+                    if (step.key === 'start') return ct.blue;
+                    if (step.key === 'end') return bridge.endingNw >= bridge.startingNw ? ct.green : ct.amberLine;
+                    if (step.key === 'dividends') return ct.green;
+                    if (step.key === 'interest') return ct.skyLine;
+                    if (step.key === 'capGains') return ct.purpleBright;
+                    if (step.key === 'priceChange') return step.amount >= 0 ? ct.blue : ct.red;
+                    if (step.key === 'otherIncome') return ct.amberLine;
+                    if (step.key === 'spending') return ct.rose;
+                    return ct.tickColor;
+                };
+
+                const bgColors = bridge.steps.map(st => st.kind === 'anchor' ? colorWithAlpha(stepColor(st), 0.88) : stepColor(st));
+                const borderColors = bridge.steps.map(st => stepColor(st));
+                const borderWidths = bridge.steps.map(st => st.kind === 'anchor' ? 2 : 0);
+
+                const waterfallConnectorsPlugin = {
+                    id: 'waterfallConnectors',
+                    afterDatasetsDraw(chart) {
+                        const meta = chart.getDatasetMeta(0);
+                        const yScale = chart.scales?.y;
+                        if (!meta || !Array.isArray(meta.data) || !yScale) return;
+                        const ctx2d = chart.ctx;
+                        ctx2d.save();
+                        ctx2d.strokeStyle = ct.tickColor;
+                        ctx2d.lineWidth = 1;
+                        ctx2d.globalAlpha = 0.55;
+                        ctx2d.setLineDash([3, 3]);
+                        for (let i = 0; i < bridge.steps.length - 1; i++) {
+                            const currEl = meta.data[i];
+                            const nextEl = meta.data[i + 1];
+                            const step = bridge.steps[i];
+                            if (!currEl || !nextEl) continue;
+                            const yPx = yScale.getPixelForValue(step.toVal);
+                            const x1 = currEl.x + (currEl.width || 0) / 2;
+                            const x2 = nextEl.x - (nextEl.width || 0) / 2;
+                            if (x2 > x1) {
+                                ctx2d.beginPath();
+                                ctx2d.moveTo(x1, yPx);
+                                ctx2d.lineTo(x2, yPx);
+                                ctx2d.stroke();
+                            }
+                        }
+                        ctx2d.restore();
+                    }
+                };
+
+                monthlyBarChartInstance = new Chart(barCtx, {
+                    type: 'bar',
+                    data: {
+                        labels: bridge.steps.map(s => s.label),
+                        datasets: [{
+                            label: 'Wealth Bridge ($)',
+                            data: bridge.steps.map(s => s.barRange),
+                            backgroundColor: bgColors,
+                            borderColor: borderColors,
+                            borderWidth: borderWidths,
+                            borderRadius: 4,
+                            borderSkipped: false
+                        }]
+                    },
+                    plugins: [waterfallConnectorsPlugin],
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        animation: getChartAnimationOption(),
+                        interaction: { mode: 'index', intersect: false },
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                backgroundColor: ct.tooltipBg,
+                                titleColor: ct.tooltipTitle,
+                                bodyColor: ct.tooltipBody,
+                                borderColor: ct.tooltipBorder,
+                                borderWidth: 1,
+                                padding: 12,
+                                callbacks: {
+                                    title: function (tooltipItems) {
+                                        const idx = tooltipItems[0]?.dataIndex;
+                                        const step = bridge.steps[idx];
+                                        if (!step) return '';
+                                        const rangeStr = (bridge.periodStartLabel && bridge.periodEndLabel && bridge.periodStartLabel !== bridge.periodEndLabel)
+                                            ? `${bridge.periodStartLabel} → ${bridge.periodEndLabel}`
+                                            : bridge.periodEndLabel;
+                                        return rangeStr ? `${step.label} (${rangeStr})` : step.label;
+                                    },
+                                    label: function (context) {
+                                        const step = bridge.steps[context.dataIndex];
+                                        if (!step) return '';
+                                        if (step.kind === 'anchor') {
+                                            return `${step.label}: ${formatCurrency2(step.amount)}`;
+                                        }
+                                        return `${step.label}: ${formatSignedCurrency2(step.amount)}`;
+                                    },
+                                    afterBody: function (tooltipItems) {
+                                        const step = bridge.steps[tooltipItems[0]?.dataIndex];
+                                        if (!step) return [];
+                                        if (step.key === 'end') {
+                                            return [
+                                                '────────────────────────',
+                                                `Net Period Change: ${formatSignedCurrency2(bridge.netChange)} (${formatSignedPct(bridge.netChangePct, 2)})`
+                                            ];
+                                        }
+                                        if (step.kind === 'flow') {
+                                            const pctStart = bridge.startingNw !== 0
+                                                ? formatSignedPct((step.amount / bridge.startingNw) * 100, 2)
+                                                : 'N/A';
+                                            return [
+                                                '────────────────────────',
+                                                `% of Starting NW: ${pctStart}`,
+                                                `Running Balance: ${formatCurrency2(step.fromVal)} → ${formatCurrency2(step.toVal)}`
+                                            ];
+                                        }
+                                        return [];
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            x: {
+                                ticks: {
+                                    color: ct.tickColor,
+                                    font: { family: "'JetBrains Mono', monospace", size: 11 }
+                                },
+                                grid: { color: ct.gridXColor }
+                            },
+                            y: {
+                                min: bridge.yMin,
+                                suggestedMax: bridge.yMax,
+                                ticks: {
+                                    color: ct.tickColor,
+                                    font: { family: "'JetBrains Mono', monospace", size: 11 },
+                                    callback: function (value) {
+                                        return formatCompactAxisDollar(value);
+                                    }
+                                },
+                                grid: { color: ct.gridYColor }
+                            }
+                        }
+                    }
+                });
+                return;
+            }
+
             const rollingWindowDesc = granularity === 'quarterly' ? '4Q' : (granularity === 'yearly' ? 'multi-year' : '3M');
             if (barTitleEl) {
                 barTitleEl.textContent = isAttrMode
@@ -5393,13 +5835,6 @@
                 barSubEl.textContent = isAttrMode
                     ? `Decomposition of ${periodUnit.toLowerCase()} net worth change into Market Price Δ, Passive Yield, Other Income, and Living Spending (${scopeDesc})`
                     : `Net Worth % change per ${periodUnit.toLowerCase()} with smoothed ${rollingWindowDesc} rolling average (${scopeDesc})`;
-            }
-
-            const barCanvas = document.getElementById('monthlyBarChart');
-            if (!barCanvas) return;
-            const barCtx = barCanvas.getContext('2d');
-            if (monthlyBarChartInstance) {
-                monthlyBarChartInstance.destroy();
             }
 
             if (isAttrMode) {
@@ -7129,6 +7564,101 @@
             });
         }
 
+        /**
+         * Compute Gross Cash Runway (cash / TTM monthly spending) over time, flagging >= 5% ATH
+         * drawdowns. Uses completed trailing months for spend pace so mid-month data never skews runway.
+         */
+        function computeCashRunwaySeries(history, scopedMonths, scope) {
+            if (!Array.isArray(history) || history.length === 0) {
+                return {
+                    points: [],
+                    drawdownPeriodsCount: 0,
+                    cashDeltaDollars: 0,
+                    grossRunwayDelta: null
+                };
+            }
+
+            const safeScoped = (Array.isArray(scopedMonths) && scopedMonths.length > 0) ? scopedMonths : history;
+            let completedScoped = safeScoped;
+            let partialMonthKey = null;
+            if (safeScoped.length > 1) {
+                const lastScoped = safeScoped[safeScoped.length - 1];
+                const check = isIncompleteTrailingMonth(lastScoped);
+                if (check.incomplete) {
+                    completedScoped = safeScoped.slice(0, -1);
+                    partialMonthKey = lastScoped.month;
+                }
+            }
+
+            const completedIndexMap = new Map();
+            completedScoped.forEach((m, i) => {
+                if (m && m.month) completedIndexMap.set(m.month, i);
+            });
+
+            const resolveEndMonth = (item) => {
+                if (item && item.end_month) return String(item.end_month);
+                const rawM = String(item?.month || '');
+                if (/^\d{4}-\d{2}$/.test(rawM)) return rawM;
+                const ed = String(item?.end_date || '').slice(0, 7);
+                if (/^\d{4}-\d{2}$/.test(ed)) return ed;
+                return rawM;
+            };
+
+            const points = history.map((item, idx) => {
+                const endMonth = resolveEndMonth(item);
+                const cashBal = Number(item.balances_by_type?.depository ?? 0);
+
+                let win;
+                if (partialMonthKey && endMonth === partialMonthKey && completedScoped.length > 0) {
+                    const endIdx = completedScoped.length - 1;
+                    win = completedScoped.slice(Math.max(0, endIdx - 11), endIdx + 1);
+                } else if (completedIndexMap.has(endMonth)) {
+                    const endIdx = completedIndexMap.get(endMonth);
+                    win = completedScoped.slice(Math.max(0, endIdx - 11), endIdx + 1);
+                } else {
+                    win = history.slice(Math.max(0, idx - 11), idx + 1);
+                }
+
+                const winLen = Math.max(1, win.length);
+                let sumSpend = 0;
+                for (const m of win) {
+                    sumSpend += Math.abs(Number(m.spending || 0));
+                }
+                const ttmMonthlySpend = Number((sumSpend / winLen).toFixed(2));
+                const grossRunwayMonths = ttmMonthlySpend > 0 ? Number((cashBal / ttmMonthlySpend).toFixed(1)) : null;
+
+                const drawdownPct = Number((item.ath_change_percent ?? item.drawdown_percent ?? 0).toFixed(2));
+                const worstDrawdownPct = Number((item.worst_ath_change_percent ?? drawdownPct).toFixed(2));
+                const inDrawdownZone = Math.min(drawdownPct, worstDrawdownPct) <= -5.0;
+
+                return {
+                    label: item.period || item.month,
+                    endMonth,
+                    cashBal: Number(cashBal.toFixed(2)),
+                    ttmMonthlySpend,
+                    grossRunwayMonths,
+                    drawdownPct,
+                    worstDrawdownPct,
+                    inDrawdownZone
+                };
+            });
+
+            const drawdownPeriodsCount = points.filter(p => p.inDrawdownZone).length;
+            const cashDeltaDollars = points.length >= 2
+                ? Number((points[points.length - 1].cashBal - points[0].cashBal).toFixed(2))
+                : 0;
+            const grossRunwayDelta = (points.length >= 2 && points[0].grossRunwayMonths !== null && points[points.length - 1].grossRunwayMonths !== null)
+                ? Number((points[points.length - 1].grossRunwayMonths - points[0].grossRunwayMonths).toFixed(1))
+                : null;
+
+            return {
+                points,
+                drawdownPeriodsCount,
+                cashDeltaDollars,
+                grossRunwayDelta
+            };
+        }
+
         function renderDrawdownChart(history) {
             if (typeof Chart === 'undefined' || !Array.isArray(history)) return;
             const ct = getChartThemeColors();
@@ -7139,9 +7669,225 @@
             const ddCtx = ddCanvas.getContext('2d');
             if (drawdownChartInstance) {
                 drawdownChartInstance.destroy();
+                drawdownChartInstance = null;
             }
 
+            const athTitleEl = document.getElementById('athChartTitle');
             const athSubEl = document.getElementById('athChartSubtitle') || document.getElementById('drawdownChartSubtitle');
+            const summaryEl = document.getElementById('cashRunwaySummary');
+            const isRunwayMode = drawdownChartMode === 'runway';
+            if (summaryEl) {
+                summaryEl.hidden = !isRunwayMode;
+            }
+
+            if (isRunwayMode) {
+                const series = computeCashRunwaySeries(history, currentFilteredView?.scopedMonths, scope);
+                const points = series.points;
+                if (athTitleEl) {
+                    athTitleEl.textContent = '🛡️ Cash Buffer Runway & Sequence-of-Returns Defense';
+                }
+                if (athSubEl) {
+                    const retNote = scope === 'retirement' ? ' · Note: shows household Bucket 1 cash' : '';
+                    athSubEl.textContent = `Household cash buffer measured in months of trailing-12M spending — red bands highlight ≥ 5% portfolio drawdowns${retNote}`;
+                }
+                if (summaryEl) {
+                    if (points.length === 0) {
+                        summaryEl.innerHTML = '';
+                    } else {
+                        const latest = points[points.length - 1];
+                        const renderRunwayCard = (label, value, sub, valClass = '') => `
+                            <div class="ttm-callout-item">
+                                <span class="ttm-callout-label">${label}</span>
+                                <span class="ttm-callout-value ${valClass}">${value}</span>
+                                <span class="ttm-callout-sub">${sub}</span>
+                            </div>`;
+
+                        const grossText = latest.grossRunwayMonths !== null ? `${latest.grossRunwayMonths.toFixed(1)} mo` : 'N/A';
+                        const grossClass = latest.grossRunwayMonths === null
+                            ? ''
+                            : (latest.grossRunwayMonths >= 24 ? 'positive' : (latest.grossRunwayMonths >= 12 ? 'warning' : 'negative'));
+                        const grossSub = latest.grossRunwayMonths !== null
+                            ? `${formatCurrency0(latest.cashBal)} cash ÷ ${formatCurrency0(latest.ttmMonthlySpend)}/mo spend`
+                            : `${formatCurrency0(latest.cashBal)} cash · no spend recorded`;
+
+                        const deltaText = series.grossRunwayDelta !== null
+                            ? `${series.grossRunwayDelta >= 0 ? '+' : ''}${series.grossRunwayDelta.toFixed(1)} mo`
+                            : '—';
+                        const deltaClass = series.grossRunwayDelta === null
+                            ? ''
+                            : (series.grossRunwayDelta >= 0 ? 'positive' : 'negative');
+                        const deltaSub = `${formatSignedCurrency0(series.cashDeltaDollars)} cash change over window`;
+
+                        const unitPlural = `${periodUnit.toLowerCase()}s`;
+                        const stressText = `${series.drawdownPeriodsCount} / ${points.length} ${unitPlural}`;
+                        const stressClass = series.drawdownPeriodsCount === 0 ? 'positive' : 'warning';
+
+                        summaryEl.innerHTML = [
+                            renderRunwayCard('Gross Cash Runway', grossText, grossSub, grossClass),
+                            renderRunwayCard('Cash Buffer Δ', deltaText, deltaSub, deltaClass),
+                            renderRunwayCard('Drawdown Stress', stressText, 'Periods with ≥ 5% drawdown from ATH (shaded)', stressClass)
+                        ].join('');
+                    }
+                }
+
+                if (points.length === 0) return;
+
+                const runwayZonesPlugin = {
+                    id: 'runwayZones',
+                    beforeDatasetsDraw(chart) {
+                        const area = chart.chartArea;
+                        const xScale = chart.scales?.x;
+                        const yScale = chart.scales?.y;
+                        if (!area || !xScale || !yScale) return;
+                        const ctx2d = chart.ctx;
+                        ctx2d.save();
+
+                        // 1. Shade contiguous >= 5% drawdown stress periods
+                        ctx2d.fillStyle = ct.redFill;
+                        let spanStart = null;
+                        for (let i = 0; i <= points.length; i++) {
+                            const inZone = i < points.length && points[i].inDrawdownZone;
+                            if (inZone && spanStart === null) {
+                                spanStart = i;
+                            } else if (!inZone && spanStart !== null) {
+                                const spanEnd = i - 1;
+                                const leftPx = points.length === 1
+                                    ? area.left
+                                    : (spanStart === 0
+                                        ? area.left
+                                        : (xScale.getPixelForValue(spanStart - 1) + xScale.getPixelForValue(spanStart)) / 2);
+                                const rightPx = points.length === 1
+                                    ? area.right
+                                    : (spanEnd === points.length - 1
+                                        ? area.right
+                                        : (xScale.getPixelForValue(spanEnd) + xScale.getPixelForValue(spanEnd + 1)) / 2);
+                                ctx2d.fillRect(leftPx, area.top, Math.max(2, rightPx - leftPx), area.bottom - area.top);
+                                spanStart = null;
+                            }
+                        }
+
+                        // 2. Draw horizontal Bucket 1 target reference lines (12m floor & 24m target)
+                        const refs = [
+                            { val: 12, label: '12m floor', color: ct.amberLine },
+                            { val: 24, label: '24m target', color: ct.green }
+                        ];
+                        ctx2d.font = "600 10px 'JetBrains Mono', monospace";
+                        ctx2d.textAlign = 'right';
+                        for (const r of refs) {
+                            if (r.val >= yScale.min && r.val <= yScale.max) {
+                                const yPx = yScale.getPixelForValue(r.val);
+                                ctx2d.save();
+                                ctx2d.strokeStyle = r.color;
+                                ctx2d.globalAlpha = 0.7;
+                                ctx2d.lineWidth = 1.2;
+                                ctx2d.setLineDash([4, 4]);
+                                ctx2d.beginPath();
+                                ctx2d.moveTo(area.left, yPx);
+                                ctx2d.lineTo(area.right, yPx);
+                                ctx2d.stroke();
+                                ctx2d.fillStyle = r.color;
+                                ctx2d.fillText(r.label, area.right - 6, yPx - 4);
+                                ctx2d.restore();
+                            }
+                        }
+                        ctx2d.restore();
+                    }
+                };
+
+                drawdownChartInstance = new Chart(ddCtx, {
+                    type: 'line',
+                    data: {
+                        labels,
+                        datasets: [
+                            {
+                                label: 'Gross Cash Runway (mo)',
+                                data: points.map(p => p.grossRunwayMonths),
+                                borderColor: ct.skyLine,
+                                backgroundColor: ct.skyFill,
+                                borderWidth: 2.5,
+                                fill: true,
+                                tension: 0.25,
+                                pointRadius: 2.5,
+                                pointHoverRadius: 5,
+                                pointBackgroundColor: points.map(p => p.inDrawdownZone ? ct.red : ct.skyLine),
+                                pointBorderColor: ct.pointBorderCard,
+                                order: 1
+                            }
+                        ]
+                    },
+                    plugins: [runwayZonesPlugin],
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        animation: getChartAnimationOption(),
+                        interaction: { mode: 'index', intersect: false },
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                backgroundColor: ct.tooltipBg,
+                                titleColor: ct.tooltipTitle,
+                                bodyColor: ct.tooltipBody,
+                                borderColor: ct.tooltipBorder,
+                                borderWidth: 1,
+                                padding: 12,
+                                displayColors: false,
+                                callbacks: {
+                                    title: function (tooltipItems) {
+                                        const raw = tooltipItems[0]?.label || '';
+                                        return formatMonthHuman(raw) || raw;
+                                    },
+                                    label: function (context) {
+                                        const p = points[context.dataIndex];
+                                        if (!p) return '';
+                                        return p.grossRunwayMonths !== null
+                                            ? `Gross Cash Runway: ${p.grossRunwayMonths.toFixed(1)} mo`
+                                            : 'Gross Cash Runway: N/A';
+                                    },
+                                    afterBody: function (tooltipItems) {
+                                        const p = points[tooltipItems[0]?.dataIndex];
+                                        if (!p) return [];
+                                        const stressTag = p.inDrawdownZone ? ' · ≥5% Stress' : '';
+                                        return [
+                                            '────────────────────────',
+                                            `Cash Reserve: ${formatCurrency0(p.cashBal)}`,
+                                            `TTM Monthly Spend: ${formatCurrency0(p.ttmMonthlySpend)}/mo`,
+                                            `Portfolio vs. ATH: ${Math.min(p.drawdownPct, p.worstDrawdownPct).toFixed(1)}%${stressTag}`
+                                        ];
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            x: {
+                                ticks: {
+                                    color: ct.tickColor,
+                                    maxRotation: 45,
+                                    minRotation: 0,
+                                    font: { family: "'JetBrains Mono', monospace", size: 10 }
+                                },
+                                grid: { color: ct.gridXColor }
+                            },
+                            y: {
+                                beginAtZero: true,
+                                suggestedMax: 24,
+                                ticks: {
+                                    color: ct.tickColor,
+                                    font: { family: "'JetBrains Mono', monospace", size: 11 },
+                                    callback: function (value) {
+                                        return `${value}m`;
+                                    }
+                                },
+                                grid: { color: ct.gridYColor }
+                            }
+                        }
+                    }
+                });
+                return;
+            }
+
+            if (athTitleEl) {
+                athTitleEl.textContent = '📉 % Change from All-Time High';
+            }
             if (athSubEl) {
                 athSubEl.textContent = `${scopeDesc} % decline relative to historical All-Time High (${periodUnit.toLowerCase()} closes — always ≤ 0%)`;
             }
