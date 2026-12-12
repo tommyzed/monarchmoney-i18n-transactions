@@ -121,6 +121,23 @@
             display: flex;
             align-items: center;
             gap: 12px;
+            min-width: 0;
+        }
+
+        .header-right {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+
+        @media (max-width: 480px) {
+            .header-title {
+                font-size: 1.15rem;
+            }
+            .header-right {
+                gap: 6px;
+            }
         }
 
         .back-btn {
@@ -339,6 +356,7 @@
             border-radius: 999px;
             font-size: 0.80rem;
             font-weight: 500;
+            white-space: nowrap;
             background: rgba(255, 255, 255, 0.04);
             border: 1px solid var(--border);
             color: var(--text-secondary);
@@ -347,20 +365,20 @@
 
         .freshness-pill.fresh {
             border-color: rgba(16, 185, 129, 0.35);
-            background: rgba(16, 185, 129, 0.08);
+            background: rgba(16, 185, 129, 0.12);
             color: #a7f3d0;
         }
 
         .freshness-pill.moderate {
-            border-color: rgba(96, 165, 250, 0.35);
-            background: rgba(96, 165, 250, 0.08);
-            color: #bfdbfe;
+            border-color: rgba(245, 158, 11, 0.40);
+            background: rgba(245, 158, 11, 0.12);
+            color: #fde68a;
         }
 
         .freshness-pill.stale {
-            border-color: rgba(245, 158, 11, 0.35);
-            background: rgba(245, 158, 11, 0.08);
-            color: #fde68a;
+            border-color: rgba(239, 68, 68, 0.45);
+            background: rgba(239, 68, 68, 0.14);
+            color: #fca5a5;
         }
 
         .freshness-pill.closed {
@@ -373,6 +391,30 @@
             border-color: rgba(99, 102, 241, 0.5);
             background: rgba(99, 102, 241, 0.12);
             color: #c7d2fe;
+        }
+
+        .freshness-label-mobile {
+            display: none;
+        }
+
+        @media (max-width: 768px) {
+            .freshness-pill {
+                padding: 4px 10px;
+                gap: 5px;
+                font-size: 0.74rem;
+                font-weight: 600;
+            }
+            .freshness-dot {
+                width: 7px;
+                height: 7px;
+                flex-shrink: 0;
+            }
+            .freshness-label-desktop {
+                display: none;
+            }
+            .freshness-label-mobile {
+                display: inline;
+            }
         }
 
         /* Refresh Modal */
@@ -1876,8 +1918,16 @@
                     <span class="header-text">Spending Report</span>
                 </h1>
             </div>
-            <div style="position: relative;">
-                <button class="hamburger-btn" id="menuToggle" aria-label="Open Menu">
+            <div class="header-right">
+                <div id="freshnessContainer" role="status" aria-live="polite" aria-atomic="true">
+                    <span class="freshness-pill">
+                        <span class="spinner"></span>
+                        <span class="freshness-label-desktop">Checking data...</span>
+                        <span class="freshness-label-mobile">...</span>
+                    </span>
+                </div>
+                <div style="position: relative;">
+                    <button class="hamburger-btn" id="menuToggle" aria-label="Open Menu">
                     <span class="hamburger-bar"></span>
                     <span class="hamburger-bar"></span>
                     <span class="hamburger-bar"></span>
@@ -1910,6 +1960,7 @@
                         <span>Update App</span>
                     </a>
                 </div>
+            </div>
             </div>
         </div>
     </header>
@@ -1945,11 +1996,6 @@
             <div class="year-selector" id="yearSelector">
                 <!-- Year pills populated by JS -->
             </div>
-            <div class="action-group">
-                <div id="freshnessContainer">
-                    <span class="freshness-pill">Checking freshness...</span>
-                </div>
-            </div>
         </section>
 
         <!-- Main Refresh Progress Banner -->
@@ -1981,6 +2027,7 @@
         <!-- APP_FOOTER -->
     </main>
 
+    <script src="/freshness_pill.js"></script>
     <script>
         // State
         const DEFAULT_YEARS = [2026, 2025, 2024];
@@ -2152,86 +2199,6 @@
             }
         }, { passive: true });
 
-        // Get Freshness Details & Pill HTML
-        function getFreshnessDetails(isoStr, year) {
-            const now = new Date();
-            const realYear = now.getFullYear();
-            const isClosedYear = year < realYear;
-
-            if (!isoStr) {
-                return {
-                    status: 'unknown',
-                    pillHtml: `<div class="freshness-pill">⚪ Not calculated yet</div>`
-                };
-            }
-
-            const date = new Date(isoStr);
-            const diffMs = now - date;
-            const diffMins = Math.floor(diffMs / (1000 * 60));
-            const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
-            const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-
-            let relativeStr = '';
-            if (diffMins < 1) {
-                relativeStr = 'Just now';
-            } else if (diffMins < 60) {
-                relativeStr = `${diffMins}m ago`;
-            } else if (diffHours < 24) {
-                relativeStr = `${diffHours}h ago`;
-            } else if (diffDays === 1) {
-                relativeStr = 'Yesterday';
-            } else {
-                relativeStr = `${diffDays}d ago`;
-            }
-
-            const dateStr = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-            const exactTooltip = dateStr + ' at ' + date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-
-            if (isClosedYear) {
-                return {
-                    status: 'closed',
-                    pillHtml: `
-                        <div class="freshness-pill closed" title="Historical year snapshot saved on ${exactTooltip}">
-                            <span class="freshness-dot" style="background: #8b5cf6;"></span>
-                            <span>🔒 Snapshot: ${dateStr}</span>
-                        </div>
-                    `
-                };
-            }
-
-            if (diffDays >= 7) {
-                return {
-                    status: 'stale',
-                    pillHtml: `
-                        <div class="freshness-pill stale" title="Calculated on ${exactTooltip}. Recalculation recommended.">
-                            <span class="freshness-dot" style="background: #f59e0b;"></span>
-                            <span>🟠 <b>Stale (${relativeStr})</b> · ${dateStr}</span>
-                        </div>
-                    `
-                };
-            } else if (diffDays >= 2) {
-                return {
-                    status: 'moderate',
-                    pillHtml: `
-                        <div class="freshness-pill moderate" title="Calculated on ${exactTooltip}">
-                            <span class="freshness-dot" style="background: #60a5fa;"></span>
-                            <span>🟡 Updated: <b>${relativeStr}</b> · ${dateStr}</span>
-                        </div>
-                    `
-                };
-            } else {
-                return {
-                    status: 'fresh',
-                    pillHtml: `
-                        <div class="freshness-pill fresh" title="Calculated on ${exactTooltip}">
-                            <span class="freshness-dot" style="background: #10b981;"></span>
-                            <span>🟢 Fresh (<b>${relativeStr}</b>) · ${dateStr}</span>
-                        </div>
-                    `
-                };
-            }
-        }
-
         function setupStickyControlsBar() {
             const headerEl = document.querySelector('.header');
             const controlsBarEl = document.querySelector('.controls-bar');
@@ -2400,7 +2367,8 @@
 
                 if (data.status === 'not_found') {
                     renderEmptyState(year);
-                    document.getElementById('freshnessContainer').innerHTML = `<span class="freshness-pill">⚪ Not calculated yet</span>`;
+                    const fContainer = document.getElementById('freshnessContainer');
+                    if (fContainer) fContainer.innerHTML = FreshnessPill.unknownHtml();
                     return;
                 }
 
@@ -3975,12 +3943,7 @@
             if (!fContainer) return;
 
             if (completed < total) {
-                fContainer.innerHTML = `
-                    <div class="freshness-pill syncing" title="Refreshing spending data from Monarch Money">
-                        <span class="spinner" style="width:10px; height:10px; border-width:2px; margin-right:4px;"></span>
-                        <span>Refreshing ${completed}/${total} years...</span>
-                    </div>
-                `;
+                fContainer.innerHTML = FreshnessPill.syncingHtml({ completed, total });
             }
             // When completed === total, loadReport or setSyncingState(false) will reset the pill
         }
@@ -4001,12 +3964,7 @@
                 if (menuIcon) menuIcon.innerHTML = '<div class="spinner" style="width:12px; height:12px; border-width:2px;"></div>';
                 if (menuText) menuText.textContent = 'Refreshing data...';
                 if (fContainer) {
-                    fContainer.innerHTML = `
-                        <div class="freshness-pill syncing" title="Querying Monarch Money for ${currentYear} transactions">
-                            <span class="spinner" style="width:10px; height:10px; border-width:2px; margin-right:4px;"></span>
-                            <span>Refreshing data with Monarch...</span>
-                        </div>
-                    `;
+                    fContainer.innerHTML = FreshnessPill.syncingHtml();
                 }
             } else {
                 if (menuBtn) menuBtn.disabled = false;

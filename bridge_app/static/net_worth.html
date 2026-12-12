@@ -525,6 +525,7 @@
             display: flex;
             align-items: center;
             gap: 12px;
+            min-width: 0;
         }
 
         .back-btn {
@@ -575,6 +576,16 @@
             display: flex;
             align-items: center;
             gap: 8px;
+            flex-shrink: 0;
+        }
+
+        @media (max-width: 480px) {
+            .header-title {
+                font-size: 1.15rem;
+            }
+            .header-right {
+                gap: 6px;
+            }
         }
 
         .theme-toggle-btn {
@@ -663,6 +674,7 @@
             border-radius: 999px;
             font-size: 0.80rem;
             font-weight: 500;
+            white-space: nowrap;
             background: var(--bg-pill-neutral);
             border: 1px solid var(--border-color);
             color: var(--text-muted);
@@ -676,15 +688,15 @@
         }
 
         .freshness-pill.moderate {
-            border-color: rgba(96, 165, 250, 0.35);
-            background: rgba(59, 130, 246, 0.10);
-            color: var(--accent-blue-pill-text);
+            border-color: rgba(245, 158, 11, 0.40);
+            background: var(--accent-amber-bg);
+            color: var(--accent-amber-pill-text);
         }
 
         .freshness-pill.stale {
-            border-color: rgba(245, 158, 11, 0.35);
-            background: var(--accent-amber-bg);
-            color: var(--accent-amber-pill-text);
+            border-color: rgba(239, 68, 68, 0.40);
+            background: var(--accent-red-bg);
+            color: var(--accent-red);
         }
 
         .freshness-pill.syncing {
@@ -698,6 +710,30 @@
             height: 8px;
             border-radius: 50%;
             display: inline-block;
+            flex-shrink: 0;
+        }
+
+        .freshness-label-mobile {
+            display: none;
+        }
+
+        @media (max-width: 768px) {
+            .freshness-pill {
+                padding: 4px 10px;
+                gap: 5px;
+                font-size: 0.74rem;
+                font-weight: 600;
+            }
+            .freshness-dot {
+                width: 7px;
+                height: 7px;
+            }
+            .freshness-label-desktop {
+                display: none;
+            }
+            .freshness-label-mobile {
+                display: inline;
+            }
         }
 
         .spinner {
@@ -2130,6 +2166,13 @@
                 </h1>
             </div>
             <div class="header-right">
+                <div id="freshnessContainer" role="status" aria-live="polite" aria-atomic="true">
+                    <span class="freshness-pill">
+                        <span class="spinner"></span>
+                        <span class="freshness-label-desktop">Checking data...</span>
+                        <span class="freshness-label-mobile">...</span>
+                    </span>
+                </div>
                 <button type="button" class="theme-toggle-btn" id="themeToggleBtn" onclick="toggleColorScheme()"
                     title="Toggle Light / Dark Theme">
                     <span class="if-dark" style="display: inline-flex; align-items: center;">
@@ -2232,11 +2275,6 @@
                         <option value="last_3m">Last 3 Months</option>
                         <option value="last_30d">Last 30 Days</option>
                     </select>
-                </div>
-            </div>
-            <div class="action-group">
-                <div id="freshnessContainer" aria-live="polite">
-                    <span class="freshness-pill">Checking freshness...</span>
                 </div>
             </div>
         </section>
@@ -2884,6 +2922,7 @@
         </div>
     </dialog>
 
+    <script src="/freshness_pill.js"></script>
     <script>
         let netWorthData = null;
         let rawPayloadCache = null;
@@ -3676,75 +3715,6 @@
         let pollTimer = null;
         let toastTimeout = null;
         let lastUpdatedAt = null;
-
-        function getFreshnessDetails(isoStr) {
-            const now = new Date();
-
-            if (!isoStr) {
-                return {
-                    status: 'unknown',
-                    pillHtml: `<div class="freshness-pill">⚪ Not calculated yet</div>`
-                };
-            }
-
-            const rawIso = String(isoStr).trim();
-            const normalizedIso = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(\.\d+)?$/.test(rawIso)
-                ? rawIso.replace(' ', 'T') + 'Z'
-                : rawIso;
-            const date = new Date(normalizedIso);
-            const diffMs = Math.max(0, now - date);
-            const diffMins = Math.floor(diffMs / (1000 * 60));
-            const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
-            const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-
-            let relativeStr = '';
-            if (diffMins < 1) {
-                relativeStr = 'Just now';
-            } else if (diffMins < 60) {
-                relativeStr = `${diffMins}m ago`;
-            } else if (diffHours < 24) {
-                relativeStr = `${diffHours}h ago`;
-            } else if (diffDays === 1) {
-                relativeStr = 'Yesterday';
-            } else {
-                relativeStr = `${diffDays}d ago`;
-            }
-
-            const dateStr = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-            const exactTooltip = dateStr + ' at ' + date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-
-            if (diffDays >= 7) {
-                return {
-                    status: 'stale',
-                    pillHtml: `
-                        <div class="freshness-pill stale" title="Calculated on ${exactTooltip}. Recalculation recommended.">
-                            <span class="freshness-dot" style="background: #f59e0b;"></span>
-                            <span>🟠 <b>Stale (${relativeStr})</b> · ${dateStr}</span>
-                        </div>
-                    `
-                };
-            } else if (diffDays >= 2) {
-                return {
-                    status: 'moderate',
-                    pillHtml: `
-                        <div class="freshness-pill moderate" title="Calculated on ${exactTooltip}">
-                            <span class="freshness-dot" style="background: #60a5fa;"></span>
-                            <span>🟡 Updated: <b>${relativeStr}</b> · ${dateStr}</span>
-                        </div>
-                    `
-                };
-            } else {
-                return {
-                    status: 'fresh',
-                    pillHtml: `
-                        <div class="freshness-pill fresh" title="Calculated on ${exactTooltip}">
-                            <span class="freshness-dot" style="background: #10b981;"></span>
-                            <span>🟢 Fresh (<b>${relativeStr}</b>) · ${dateStr}</span>
-                        </div>
-                    `
-                };
-            }
-        }
 
         const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
         function formatMonthHuman(monthStr) {
@@ -8291,12 +8261,7 @@
                 if (menuIcon) menuIcon.innerHTML = '<div class="spinner" style="width:12px; height:12px; border-width:2px;"></div>';
                 if (menuText) menuText.textContent = 'Refreshing data...';
                 if (fContainer) {
-                    fContainer.innerHTML = `
-                        <div class="freshness-pill syncing" title="Querying Monarch Money for Net Worth snapshots">
-                            <span class="spinner" style="width:10px; height:10px; border-width:2px; margin-right:4px;"></span>
-                            <span>Refreshing data with Monarch...</span>
-                        </div>
-                    `;
+                    fContainer.innerHTML = FreshnessPill.syncingHtml();
                 }
             } else {
                 if (menuBtn) menuBtn.disabled = false;
@@ -8321,7 +8286,7 @@
         function showAuthRequiredBanner() {
             const fContainer = document.getElementById('freshnessContainer');
             if (fContainer) {
-                fContainer.innerHTML = `<span class="freshness-pill stale">🔒 Sign in required</span>`;
+                fContainer.innerHTML = FreshnessPill.authRequiredHtml();
             }
             const banner = document.getElementById('statusBanner');
             const bannerText = document.getElementById('statusBannerText');
@@ -8366,7 +8331,7 @@
                 if (payload.status === 'not_found') {
                     setDashboardLoading(false);
                     if (fContainer) {
-                        fContainer.innerHTML = `<span class="freshness-pill">⚪ Not calculated yet</span>`;
+                        fContainer.innerHTML = FreshnessPill.unknownHtml();
                     }
                     const banner = document.getElementById('statusBanner');
                     const bannerText = document.getElementById('statusBannerText');
@@ -8434,7 +8399,7 @@
                 setDashboardLoading(false);
                 const fContainer = document.getElementById('freshnessContainer');
                 if (fContainer) {
-                    fContainer.innerHTML = `<span class="freshness-pill">⚠️ Error loading data</span>`;
+                    fContainer.innerHTML = FreshnessPill.errorHtml();
                 }
             }
         }

@@ -29,3 +29,16 @@ def test_injected_page_contains_index_footer(page):
     html = _inject_shared_footer((STATIC / page).read_text(encoding="utf-8"))
     assert APP_FOOTER_PLACEHOLDER not in html
     assert _get_shared_footer() in html
+
+
+def test_freshness_pill_shared_module_exists():
+    js = (STATIC / "freshness_pill.js").read_text(encoding="utf-8")
+    assert "FreshnessPill" in js
+    assert "getFreshnessDetails" in js
+
+
+@pytest.mark.parametrize("page", ["spending.html", "net_worth.html", "investments.html"])
+def test_pages_share_freshness_pill_module_without_duplicate_definitions(page):
+    html = (STATIC / page).read_text(encoding="utf-8")
+    assert '<script src="/freshness_pill.js"></script>' in html
+    assert "function getFreshnessDetails(" not in html

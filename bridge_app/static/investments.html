@@ -529,6 +529,7 @@
             display: flex;
             align-items: center;
             gap: 12px;
+            min-width: 0;
         }
 
         .back-btn {
@@ -579,6 +580,16 @@
             display: flex;
             align-items: center;
             gap: 8px;
+            flex-shrink: 0;
+        }
+
+        @media (max-width: 480px) {
+            .header-title {
+                font-size: 1.15rem;
+            }
+            .header-right {
+                gap: 6px;
+            }
         }
 
         .theme-toggle-btn {
@@ -698,6 +709,7 @@
             border-radius: 999px;
             font-size: 0.80rem;
             font-weight: 500;
+            white-space: nowrap;
             background: var(--bg-pill-neutral);
             border: 1px solid var(--border-color);
             color: var(--text-muted);
@@ -711,15 +723,15 @@
         }
 
         .freshness-pill.moderate {
-            border-color: rgba(96, 165, 250, 0.35);
-            background: rgba(59, 130, 246, 0.10);
-            color: var(--accent-blue-pill-text);
+            border-color: rgba(245, 158, 11, 0.40);
+            background: var(--accent-amber-bg);
+            color: var(--accent-amber-pill-text);
         }
 
         .freshness-pill.stale {
-            border-color: rgba(245, 158, 11, 0.35);
-            background: var(--accent-amber-bg);
-            color: var(--accent-amber-pill-text);
+            border-color: rgba(239, 68, 68, 0.40);
+            background: var(--accent-red-bg);
+            color: var(--accent-red);
         }
 
         .freshness-pill.syncing {
@@ -733,6 +745,30 @@
             height: 8px;
             border-radius: 50%;
             display: inline-block;
+            flex-shrink: 0;
+        }
+
+        .freshness-label-mobile {
+            display: none;
+        }
+
+        @media (max-width: 768px) {
+            .freshness-pill {
+                padding: 4px 10px;
+                gap: 5px;
+                font-size: 0.74rem;
+                font-weight: 600;
+            }
+            .freshness-dot {
+                width: 7px;
+                height: 7px;
+            }
+            .freshness-label-desktop {
+                display: none;
+            }
+            .freshness-label-mobile {
+                display: inline;
+            }
         }
 
         .spinner {
@@ -1876,6 +1912,13 @@
                 </h1>
             </div>
             <div class="header-right">
+                <div id="freshnessContainer" role="status" aria-live="polite" aria-atomic="true">
+                    <span class="freshness-pill">
+                        <span class="spinner"></span>
+                        <span class="freshness-label-desktop">Checking data...</span>
+                        <span class="freshness-label-mobile">...</span>
+                    </span>
+                </div>
                 <button type="button" class="theme-toggle-btn" id="themeToggleBtn" onclick="toggleColorScheme()"
                     title="Toggle Light / Dark Theme">
                     <span class="if-dark" style="display: inline-flex; align-items: center;">
@@ -1975,14 +2018,6 @@
                     <span>📐</span>
                     <span>S&amp;P 500 (SPY)</span>
                 </button>
-            </div>
-
-            <div class="action-group">
-                <div id="freshnessContainer" role="status" aria-live="polite" aria-atomic="true">
-                    <span class="freshness-pill">
-                        <span class="spinner"></span> Checking data...
-                    </span>
-                </div>
             </div>
         </div>
 
@@ -2209,6 +2244,7 @@
         </div>
     </dialog>
 
+    <script src="/freshness_pill.js"></script>
     <script>
         let rawPayload = null;
         let currentView = null;
@@ -3596,7 +3632,9 @@
 
         function showAuthRequiredBanner() {
             const fContainer = document.getElementById('freshnessContainer');
-            if (fContainer) fContainer.innerHTML = `<span class="freshness-pill stale">🔒 Sign in required</span>`;
+            if (fContainer) {
+                fContainer.innerHTML = FreshnessPill.authRequiredHtml();
+            }
             const banner = document.getElementById('statusBanner');
             const bannerText = document.getElementById('statusBannerText');
             if (banner && bannerText) {
@@ -3610,20 +3648,14 @@
             }
         }
 
-        function getFreshnessDetails(isoTimestamp) {
-            if (!isoTimestamp) return { cls: '', pillHtml: `<span class="freshness-pill">⚪ Unknown sync time</span>` };
-            const diffMin = Math.max(0, Math.round((Date.now() - new Date(isoTimestamp).getTime()) / 60000));
-            const label = diffMin < 2 ? 'Just synced' : (diffMin < 60 ? `${diffMin}m ago` : (diffMin < 1440 ? `${Math.round(diffMin / 60)}h ago` : `${Math.round(diffMin / 1440)}d ago`));
-            const cls = diffMin < 180 ? 'fresh' : (diffMin < 1440 ? 'moderate' : 'stale');
-            return { cls, pillHtml: `<span class="freshness-pill ${cls}"><span class="freshness-dot" style="background:currentColor;"></span>Synced ${label}</span>` };
-        }
-
         function setSyncingUiState(syncing) {
             const fContainer = document.getElementById('freshnessContainer');
             const menuBtn = document.getElementById('menuRefreshBtn');
             const menuText = document.getElementById('menuRefreshText');
             if (syncing) {
-                if (fContainer) fContainer.innerHTML = `<span class="freshness-pill syncing"><span class="spinner"></span> Syncing accounts...</span>`;
+                if (fContainer) {
+                    fContainer.innerHTML = FreshnessPill.syncingHtml();
+                }
                 if (menuBtn) menuBtn.disabled = true;
                 if (menuText) menuText.textContent = 'Syncing...';
             } else {
@@ -3660,6 +3692,8 @@
 
                 if (payload.status === 'not_found') {
                     setDashboardLoading(false);
+                    const fContainer = document.getElementById('freshnessContainer');
+                    if (fContainer) fContainer.innerHTML = FreshnessPill.unknownHtml();
                     document.getElementById('statusBanner')?.classList.add('show');
                     return;
                 }
@@ -3690,7 +3724,9 @@
                 console.error('Failed to load Investments report:', err);
                 setDashboardLoading(false);
                 const fContainer = document.getElementById('freshnessContainer');
-                if (fContainer) fContainer.innerHTML = `<span class="freshness-pill">⚠️ Error loading data</span>`;
+                if (fContainer) {
+                    fContainer.innerHTML = FreshnessPill.errorHtml();
+                }
             }
         }
 
