@@ -6,9 +6,13 @@ from fastapi.testclient import TestClient
 from bridge_app.main import APP_FOOTER_PLACEHOLDER, app
 from bridge_app.services.investment_accounts_service import (
     SP500_FALLBACK_MONTHLY_RETURNS,
+    _parse_cnbc_spxtr_monthly_returns,
+    _parse_nasdaq_spy_mtd_returns,
     build_benchmark_analytics,
     classify_tax_bucket,
     compute_investment_accounts_analytics,
+    fetch_sp500_monthly_returns,
+    is_excluded_investment_account,
 )
 
 
@@ -138,15 +142,193 @@ class TestInvestmentAccountsService(unittest.TestCase):
         self.assertAlmostEqual(res["summary"]["locked_ttm_income"], 3000.0, places=2)
         self.assertAlmostEqual(res["summary"]["total_ttm_passive_income"], 9000.0, places=2)
 
-    def test_sp500_benchmark_alignment(self):
-        target_months = [f"2025-{m:02d}" for m in range(1, 13)]
+    def test_sp500_benchmark_alignment_and_missing_months(self):
+        target_months = [f"2025-{m:02d}" for m in range(1, 13)] + ["2029-01"]
         bench = build_benchmark_analytics(target_months, SP500_FALLBACK_MONTHLY_RETURNS, "Test Fallback")
         self.assertEqual(bench["ticker"], "SPY")
+        # Missing future month "2029-01" is omitted instead of injected as 0.0%
         self.assertEqual(len(bench["monthly_history"]), 12)
+        self.assertNotIn("2029-01", [r["month"] for r in bench["monthly_history"]])
         self.assertIn("2025", bench["annual_returns"])
         self.assertFalse(bench["annual_returns"]["2025"]["is_ytd"])
+        self.assertAlmostEqual(bench["annual_returns"]["2025"]["return_percent"], 17.70, delta=0.15)
         self.assertGreater(bench["monthly_history"][-1]["growth_10k"], 10000.0)
         self.assertIsNotNone(bench["volatility_percent"])
+
+        # Fallback table contains verified 2024 (~24.89%) and completed 2026 Jan-Nov (~8.31%) and no incomplete/future months
+        bench_24 = build_benchmark_analytics([f"2024-{m:02d}" for m in range(1, 13)], SP500_FALLBACK_MONTHLY_RETURNS)
+        self.assertAlmostEqual(bench_24["annual_returns"]["2024"]["return_percent"], 24.89, delta=0.15)
+        bench_26 = build_benchmark_analytics([f"2026-{m:02d}" for m in range(1, 13)], SP500_FALLBACK_MONTHLY_RETURNS)
+        self.assertNotIn("2026-12", [r["month"] for r in bench_26["monthly_history"]])
+        self.assertLess(bench_26["annual_returns"]["2026"]["return_percent"], 10.0)
+        # Verify coverage metadata for partial fallback
+        self.assertEqual(bench_26["as_of_month"], "2026-11")
+        self.assertEqual(bench_26["missing_months"], ["2026-12"])
+        self.assertEqual(bench_26["annual_returns"]["2026"]["first_month"], "2026-01")
+        self.assertEqual(bench_26["annual_returns"]["2026"]["last_month"], "2026-11")
+
+    def test_cnbc_and_nasdaq_benchmark_parsers(self):
+        # 1. CNBC .SPXTR parser uses last daily bar per month and backfills earlier history
+        cnbc_payload = {
+            "barData": {
+                "priceBars": [
+                    {"tradeTime": "20260401000000", "close": "15000.00"},
+                    {"tradeTime": "20260430000000", "close": "16000.00"},
+                    {"tradeTime": "20260529000000", "close": "16800.00"},  # +5.0%
+                    {"tradeTime": "20260630000000", "close": "16632.00"},  # -1.0%
+                    {"tradeTime": "20260731000000", "close": "16798.32"},  # +1.0%
+                    {"tradeTime": "20260831000000", "close": "17134.29"},  # +2.0%
+                    {"tradeTime": "20260930000000", "close": "17100.02"},  # -0.2%
+                    {"tradeTime": "20261030000000", "close": "16929.02"},  # -1.0%
+                ]
+            }
+        }
+        hist_base = {"2024-01": 1.59, "2026-04": 10.51, "2026-05": 5.26}
+        cnbc_parsed = _parse_cnbc_spxtr_monthly_returns(
+            cnbc_payload, start_date="2024-01-01", historical_fallback=hist_base
+        )
+        self.assertEqual(cnbc_parsed["2024-01"], 1.59)  # backfilled
+        self.assertAlmostEqual(cnbc_parsed["2026-05"], 5.0, places=2)  # live CNBC wins over fallback
+        self.assertAlmostEqual(cnbc_parsed["2026-10"], -1.0, places=2)
+
+        # 2. Nasdaq SPY MTD parser sorts reverse-chronological dates and only overlays > max(base)
+        nasdaq_payload = {
+            "data": {
+                "tradesTable": {
+                    "rows": [
+                        {"date": "12/11/2026", "close": "$705.29"},  # vs Nov close 732.92 => -3.77%
+                        {"date": "12/01/2026", "close": "$730.00"},
+                        {"date": "11/30/2026", "close": "$732.92"},
+                        {"date": "11/02/2026", "close": "$750.00"},
+                        {"date": "10/30/2026", "close": "$755.72"},
+                    ]
+                }
+            }
+        }
+        nasdaq_base = {"2026-10": -0.91, "2026-11": -3.02}
+        nasdaq_parsed = _parse_nasdaq_spy_mtd_returns(
+            nasdaq_payload, start_date="2026-01-01", historical_fallback=nasdaq_base
+        )
+        self.assertEqual(nasdaq_parsed["2026-11"], -3.02)  # completed month preserved
+        self.assertAlmostEqual(nasdaq_parsed["2026-12"], -3.77, places=2)  # MTD overlaid
+
+    def test_fetch_sp500_multi_endpoint_fallback(self):
+        import asyncio
+        import httpx
+
+        timestamps = [1701388800 + i * 2678400 for i in range(8)]  # ~monthly from late 2023 into 2024
+        adj_closes = [450.0, 457.15, 481.0, 496.7, 476.7, 500.8, 518.5, 524.8]
+        valid_payload = {
+            "chart": {
+                "result": [
+                    {
+                        "timestamp": timestamps,
+                        "indicators": {"adjclose": [{"adjclose": adj_closes}]},
+                    }
+                ]
+            }
+        }
+        cnbc_payload = {
+            "barData": {
+                "priceBars": [
+                    {"tradeTime": f"20260{m}28000000", "close": str(15000 + m * 200)}
+                    for m in range(1, 9)
+                ]
+            }
+        }
+        nasdaq_payload = {
+            "data": {
+                "tradesTable": {
+                    "rows": [
+                        {"date": "12/11/2026", "close": "705.29"},
+                        {"date": "11/30/2026", "close": "732.92"},
+                    ]
+                }
+            }
+        }
+
+        class MockResp:
+            def __init__(self, status_code, payload=None):
+                self.status_code = status_code
+                self._payload = payload
+                self.request = httpx.Request("GET", "https://example.com")
+
+            def raise_for_status(self):
+                if self.status_code >= 400:
+                    raise httpx.HTTPStatusError("err", request=self.request, response=self)
+
+            def json(self):
+                return self._payload
+
+        # Case 1: query1 returns 429, query2 succeeds
+        call_urls = []
+
+        class MockClientPartialFail:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *args):
+                return False
+
+            async def get(self, url, params=None, headers=None):
+                call_urls.append(url)
+                if "query1" in url:
+                    return MockResp(429)
+                return MockResp(200, valid_payload)
+
+        with patch("httpx.AsyncClient", MockClientPartialFail):
+            ret_map, src = asyncio.run(fetch_sp500_monthly_returns("2024-01-01"))
+        self.assertEqual(len(call_urls), 2)
+        self.assertEqual(src, "SPY Total Return (Live)")
+        self.assertGreaterEqual(len(ret_map), 6)
+
+        # Case 2: All Yahoo endpoints fail (429), CNBC .SPXTR succeeds
+        class MockClientCnbcFailover(MockClientPartialFail):
+            async def get(self, url, params=None, headers=None):
+                call_urls.append(url)
+                if "finance.yahoo.com" in url:
+                    return MockResp(429)
+                if "cnbc.com" in url:
+                    return MockResp(200, cnbc_payload)
+                return MockResp(503)
+
+        call_urls.clear()
+        with patch("httpx.AsyncClient", MockClientCnbcFailover):
+            cnbc_map, cnbc_src = asyncio.run(fetch_sp500_monthly_returns("2024-01-01"))
+        self.assertEqual(len(call_urls), 5)
+        self.assertEqual(cnbc_src, "S&P 500 TR (CNBC Live)")
+        self.assertIn("2026-08", cnbc_map)
+
+        # Case 3: Yahoo + CNBC fail, Nasdaq SPY MTD overlay succeeds
+        class MockClientNasdaqFailover(MockClientPartialFail):
+            async def get(self, url, params=None, headers=None):
+                call_urls.append(url)
+                if "nasdaq.com" in url:
+                    return MockResp(200, nasdaq_payload)
+                return MockResp(503)
+
+        call_urls.clear()
+        with patch("httpx.AsyncClient", MockClientNasdaqFailover):
+            nq_map, nq_src = asyncio.run(fetch_sp500_monthly_returns("2024-01-01"))
+        self.assertEqual(len(call_urls), 6)
+        self.assertEqual(nq_src, "SPY Total Return (Nasdaq Live MTD)")
+        self.assertAlmostEqual(nq_map["2026-12"], -3.77, places=2)
+
+        # Case 4: All providers fail -> returns verified cached fallback
+        class MockClientAllFail(MockClientPartialFail):
+            async def get(self, url, params=None, headers=None):
+                call_urls.append(url)
+                return MockResp(503)
+
+        call_urls.clear()
+        with patch("httpx.AsyncClient", MockClientAllFail):
+            fb_map, fb_src = asyncio.run(fetch_sp500_monthly_returns("2024-01-01"))
+        self.assertEqual(len(call_urls), 6)
+        self.assertEqual(fb_src, "S&P 500 Total Return (Cached)")
+        self.assertEqual(fb_map, SP500_FALLBACK_MONTHLY_RETURNS)
 
     def test_investments_routes_wiring(self):
         client = TestClient(app)
@@ -168,3 +350,30 @@ class TestInvestmentAccountsService(unittest.TestCase):
             ):
                 st_resp = client.get("/api/investments/status")
                 self.assertIn(st_resp.status_code, (200, 401, 404))
+
+    def test_explicitly_excluded_investment_accounts(self):
+        excluded_1 = {"id": "ex1", "displayName": "Schwab Brokerage", "type": {"name": "brokerage"}}
+        excluded_2 = {"id": "ex2", "name": "  hsa savings (manual) ", "type": {"name": "retirement"}, "subtype": {"name": "hsa"}}
+        excluded_3 = {"id": "ex3", "displayName": "HSA Investment (Manual)", "type": {"name": "retirement"}, "subtype": {"name": "hsa"}}
+        kept_1 = {"id": "k1", "displayName": "Vanguard Brokerage", "type": {"name": "brokerage"}}
+        kept_2 = {"id": "k2", "displayName": "Schwab Rollover IRA", "type": {"name": "retirement"}, "subtype": {"name": "ira"}}
+
+        self.assertTrue(is_excluded_investment_account(excluded_1))
+        self.assertTrue(is_excluded_investment_account(excluded_2))
+        self.assertTrue(is_excluded_investment_account(excluded_3))
+        self.assertFalse(is_excluded_investment_account(kept_1))
+        self.assertFalse(is_excluded_investment_account(kept_2))
+
+        snaps = {
+            aid: [{"date": "2025-01-31", "signedBalance": 50000.0}, {"date": "2025-02-28", "signedBalance": 51000.0}]
+            for aid in ("ex1", "ex2", "ex3", "k1", "k2")
+        }
+        res = compute_investment_accounts_analytics(
+            [excluded_1, excluded_2, excluded_3, kept_1, kept_2],
+            snaps,
+            start_date_filter="2025-01-01",
+        )
+        returned_ids = {a["id"] for a in res["accounts"]}
+        self.assertEqual(returned_ids, {"k1", "k2"})
+        self.assertEqual(res["summary"]["accounts_count"], 2)
+        self.assertAlmostEqual(res["summary"]["total_investment_balance"], 102000.0, places=2)

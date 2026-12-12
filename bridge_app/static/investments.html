@@ -1391,6 +1391,53 @@
 
         .chart-wrapper { position: relative; width: 100%; height: 340px; }
 
+        .chart-tooltip-dismiss-btn {
+            position: absolute;
+            top: 6px;
+            right: 6px;
+            z-index: 10;
+            display: none;
+            align-items: center;
+            gap: 4px;
+            min-height: 30px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            border: 1px solid var(--border-color-light);
+            background: var(--bg-card);
+            color: var(--text-main);
+            font-family: var(--font-sans);
+            font-size: 0.72rem;
+            font-weight: 600;
+            line-height: 1.2;
+            box-shadow: var(--shadow-dropdown);
+            cursor: pointer;
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+            transform: translateY(-4px);
+            transition: opacity 0.15s ease, transform 0.15s ease, visibility 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+        }
+
+        @media (hover: none), (pointer: coarse) {
+            .chart-tooltip-dismiss-btn {
+                display: inline-flex;
+            }
+        }
+
+        .chart-tooltip-dismiss-btn.visible {
+            opacity: 1;
+            visibility: visible;
+            pointer-events: auto;
+            transform: translateY(0);
+        }
+
+        .chart-tooltip-dismiss-btn:hover,
+        .chart-tooltip-dismiss-btn:focus-visible {
+            background: var(--bg-card-hover);
+            border-color: var(--accent-blue);
+            outline: none;
+        }
+
         .ttm-callout-strip {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
@@ -2185,6 +2232,16 @@
         const STORAGE_KEY_BENCHMARK = 'monarch_inv_benchmark';
         const SESSION_KEY_AUTOSYNC = 'mm_inv_autosync_attempted';
         const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+        const EXCLUDED_INVESTMENT_ACCOUNT_NAMES = new Set([
+            'schwab brokerage',
+            'hsa savings (manual)',
+            'hsa investment (manual)'
+        ]);
+
+        function isExcludedInvestmentAccount(acc) {
+            const name = String(acc?.name || acc?.displayName || '').trim().toLowerCase();
+            return EXCLUDED_INVESTMENT_ACCOUNT_NAMES.has(name);
+        }
 
         const KPI_EXPLANATIONS = {
             total_bal: {
@@ -2229,6 +2286,21 @@
             const mIdx = parseInt(parts[1], 10) - 1;
             if (mIdx >= 0 && mIdx < 12) return `${SHORT_MONTHS[mIdx]} ${yr}`;
             return monthStr;
+        }
+
+        function formatMonthShortName(monthStr) {
+            if (!monthStr || typeof monthStr !== 'string') return '';
+            const parts = monthStr.split('-');
+            if (parts.length < 2) return monthStr;
+            const mIdx = parseInt(parts[1], 10) - 1;
+            return (mIdx >= 0 && mIdx < 12) ? SHORT_MONTHS[mIdx] : monthStr;
+        }
+
+        function formatYearCoverageSpan(firstM, lastM) {
+            const firstShort = formatMonthShortName(firstM);
+            const lastShort = formatMonthShortName(lastM);
+            if (!firstShort || !lastShort) return '';
+            return firstM === lastM ? firstShort : `${firstShort}–${lastShort}`;
         }
 
         function formatCurrency0(val) {
@@ -2386,7 +2458,9 @@
                     return_percent: Number(((yf - 1) * 100).toFixed(2)),
                     passive_income: Number(inc.toFixed(2)),
                     months_count: list.length,
-                    is_ytd: list.length < 12
+                    is_ytd: list.length < 12,
+                    first_month: String(list[0]?.row?.month || ''),
+                    last_month: String(list[list.length - 1]?.row?.month || '')
                 };
             });
 
@@ -2471,7 +2545,8 @@
         }
 
         function computeFilteredInvestmentsView(payload, scope = 'all', startPeriod = 'all') {
-            const rawAccounts = Array.isArray(payload?.accounts) ? payload.accounts : [];
+            const rawAccounts = (Array.isArray(payload?.accounts) ? payload.accounts : [])
+                .filter(acc => !isExcludedInvestmentAccount(acc));
             const scopedAccounts = rawAccounts.filter(acc => {
                 if (scope === 'taxable') return acc.tax_bucket === 'taxable';
                 if (scope === 'retirement') return acc.tax_bucket === 'retirement';
@@ -2550,10 +2625,23 @@
             }
             const portfolioStats = computeSliceStats(portMonthlyRaw, 'twr_percent');
 
-            // Align S&P 500 benchmark strictly to targetMonths
+            // Align S&P 500 benchmark strictly to targetMonths and track coverage parity
             const rawBenchRows = Array.isArray(payload?.benchmark?.monthly_history) ? payload.benchmark.monthly_history : [];
             const benchSliced = rawBenchRows.filter(r => targetMonthSet.has(r.month));
             const benchStats = computeSliceStats(benchSliced, 'return_percent');
+            const benchMonthSet = new Set(benchSliced.map(r => r.month));
+            const benchMissingMonths = targetMonths.filter(m => !benchMonthSet.has(m));
+            const benchIsPartial = benchSliced.length > 0 && benchMissingMonths.length > 0;
+            const benchLastMonth = benchSliced.length ? benchSliced[benchSliced.length - 1].month : null;
+            const benchCoverageTag = (benchIsPartial && benchLastMonth)
+                ? `thru ${formatMonthHuman(benchLastMonth) || benchLastMonth}`
+                : '';
+            const matchedPortMonthlyRaw = benchIsPartial
+                ? portMonthlyRaw.filter(r => benchMonthSet.has(r.month))
+                : portMonthlyRaw;
+            const matchedPortfolioStats = benchIsPartial
+                ? computeSliceStats(matchedPortMonthlyRaw, 'twr_percent')
+                : portfolioStats;
 
             // Compute weighted average TTM portfolio yield
             const weightedYieldDenom = processedAccounts.reduce((s, a) => s + (a.ttm_yield_percent > 0 || a.current_balance > 0 ? Number(a.current_balance || 0) : 0), 0);
@@ -2576,7 +2664,12 @@
                 benchmark: {
                     name: payload?.benchmark?.name || 'S&P 500 (SPY)',
                     source: payload?.benchmark?.source || 'S&P 500 Total Return',
-                    stats: benchStats
+                    stats: benchStats,
+                    missingMonths: benchMissingMonths,
+                    isPartial: benchIsPartial,
+                    lastMonth: benchLastMonth,
+                    coverageTag: benchCoverageTag,
+                    matchedPortfolioStats
                 }
             };
         }
@@ -2627,9 +2720,11 @@
 
             const retSubEl = document.getElementById('kpiPortReturnSub');
             if (benchStats.rows.length > 0) {
-                const alpha = portStats.periodReturn - benchStats.periodReturn;
+                const matchedPort = view.benchmark.matchedPortfolioStats || portStats;
+                const alpha = matchedPort.periodReturn - benchStats.periodReturn;
                 const pillCls = alpha >= 0 ? 'trend-positive' : 'trend-negative';
-                retSubEl.innerHTML = `<span class="trend-pill ${pillCls}">${formatSignedPct(alpha, 1)} vs S&amp;P</span><span>S&amp;P: ${formatSignedPct(benchStats.periodReturn, 1)}</span>`;
+                const tagSuffix = view.benchmark.isPartial ? ` (${escapeHtml(view.benchmark.coverageTag)})` : '';
+                retSubEl.innerHTML = `<span class="trend-pill ${pillCls}">${formatSignedPct(alpha, 1)} vs S&amp;P${tagSuffix}</span><span>S&amp;P: ${formatSignedPct(benchStats.periodReturn, 1)}${tagSuffix}</span>`;
             } else {
                 retSubEl.textContent = `${portStats.isAnnualized ? 'Annualized TWR' : 'Un-annualized TWR'} · Total ${formatSignedPct(portStats.totalReturn, 1)}`;
             }
@@ -2791,11 +2886,21 @@
                 </tr>`
             ];
             if (showBenchmark && bs.rows.length > 0) {
+                const portAnnKeys = Object.keys(ps.annualReturns || {}).sort();
+                const latestPortYr = portAnnKeys.length ? portAnnKeys[portAnnKeys.length - 1] : null;
+                const portYtdMonths = latestPortYr ? (ps.annualReturns[latestPortYr]?.months_count || 0) : 0;
+                const benchYtdObj = latestPortYr ? bs.annualReturns?.[latestPortYr] : null;
+                const benchYtdSub = (benchYtdObj && portYtdMonths > (benchYtdObj.months_count || 0))
+                    ? `<span class="cell-sub">${escapeHtml(formatYearCoverageSpan(benchYtdObj.first_month, benchYtdObj.last_month))}</span>`
+                    : '';
+                const benchNameTag = view.benchmark.isPartial
+                    ? ` <span style="font-size:0.72rem;font-weight:500;color:var(--text-muted);">(${escapeHtml(view.benchmark.coverageTag)})</span>`
+                    : '';
                 footRows.push(`<tr>
-                    <th scope="row" style="color: var(--accent-amber);">📐 ${escapeHtml(view.benchmark.name)}</th>
+                    <th scope="row" style="color: var(--accent-amber);">📐 ${escapeHtml(view.benchmark.name)}${benchNameTag}</th>
                     <td>—</td>
                     <td class="${pctClass(bs.ret1m)}">${formatSignedPct(bs.ret1m, 2)}</td>
-                    <td class="${pctClass(bs.retYtd)}">${formatSignedPct(bs.retYtd, 2)}</td>
+                    <td class="${pctClass(bs.retYtd)}">${formatSignedPct(bs.retYtd, 2)}${benchYtdSub}</td>
                     <td class="${pctClass(bs.ret1y)}">${formatSignedPct(bs.ret1y, 2)}</td>
                     <td class="${pctClass(bs.periodReturn)}">${formatSignedPct(bs.periodReturn, 2)}</td>
                     <td class="${bs.maxDd < -10 ? 'val-negative' : ''}">${formatPctOrDash(bs.maxDd, 1)}</td>
@@ -2957,12 +3062,18 @@
             }));
             if (showBenchmark && years.length > 0) {
                 datasets.push({
-                    label: 'S&P 500 (SPY)',
+                    label: view.benchmark.isPartial ? `S&P 500 (SPY · ${view.benchmark.coverageTag})` : 'S&P 500 (SPY)',
                     data: years.map(y => view.benchmark.stats.annualReturns?.[y]?.return_percent ?? null),
                     backgroundColor: ct.amberLine,
-                    borderRadius: 4
+                    borderRadius: 4,
+                    isBenchmark: true
                 });
             }
+
+            const maxPortMonthsInYr = (yr) => Math.max(
+                view.portfolioStats.annualReturns?.[yr]?.months_count || 0,
+                ...topAccounts.map(a => a.slice_annual?.[yr]?.months_count || 0)
+            );
 
             comparisonChartInstance = new Chart(ctx, {
                 type: 'bar',
@@ -2971,14 +3082,26 @@
                     responsive: true,
                     maintainAspectRatio: false,
                     animation: getChartAnimationOption(),
-                    interaction: { mode: 'index', intersect: false },
+                    interaction: { mode: 'nearest', intersect: true },
                     plugins: {
                         legend: { display: true, labels: { color: ct.legendColor, font: { size: 11 } } },
                         tooltip: {
                             backgroundColor: ct.tooltipBg, titleColor: ct.tooltipTitle, bodyColor: ct.tooltipBody,
                             borderColor: ct.tooltipBorder, borderWidth: 1, padding: 12,
                             callbacks: {
-                                label: (c) => c.parsed.y !== null ? `${c.dataset.label}: ${formatSignedPct(c.parsed.y, 2)}` : null
+                                label: (c) => {
+                                    if (c.parsed.y === null) return null;
+                                    let suffix = '';
+                                    if (c.dataset.isBenchmark) {
+                                        const yr = years[c.dataIndex];
+                                        const bYr = view.benchmark.stats.annualReturns?.[yr];
+                                        if (bYr && maxPortMonthsInYr(yr) > bYr.months_count) {
+                                            const span = formatYearCoverageSpan(bYr.first_month, bYr.last_month);
+                                            if (span) suffix = ` (${span} only)`;
+                                        }
+                                    }
+                                    return `${c.dataset.label}: ${formatSignedPct(c.parsed.y, 2)}${suffix}`;
+                                }
                             }
                         }
                     },
@@ -3013,9 +3136,19 @@
             const benchMap = new Map((view.benchmark.stats.rows || []).map(r => [r.month, r]));
             const alignedBenchRows = (acc.slice_monthly || []).map(r => benchMap.get(r.month)).filter(Boolean);
             const alignedBenchStats = computeSliceStats(alignedBenchRows, 'return_percent');
+            const alignedBenchMonthSet = new Set(alignedBenchRows.map(r => r.month));
+            const accBenchIsPartial = alignedBenchRows.length > 0 && alignedBenchRows.length < (acc.slice_monthly || []).length;
+            const accBenchLastMonth = alignedBenchRows.length ? alignedBenchRows[alignedBenchRows.length - 1].month : null;
+            const accBenchTag = (accBenchIsPartial && accBenchLastMonth)
+                ? `thru ${formatMonthHuman(accBenchLastMonth) || accBenchLastMonth}`
+                : '';
+            const matchedAccStats = accBenchIsPartial
+                ? computeSliceStats((acc.slice_monthly || []).filter(r => alignedBenchMonthSet.has(r.month)), 'twr_percent')
+                : null;
 
             if (calloutEl) {
-                const alpha = alignedBenchRows.length > 0 ? acc.slice_period_return - alignedBenchStats.periodReturn : null;
+                const accPeriodRetForAlpha = matchedAccStats ? matchedAccStats.periodReturn : acc.slice_period_return;
+                const alpha = alignedBenchRows.length > 0 ? accPeriodRetForAlpha - alignedBenchStats.periodReturn : null;
                 const renderCard = (label, value, sub, cls = '') => `
                     <div class="ttm-callout-item">
                         <span class="ttm-callout-label">${label}</span>
@@ -3024,7 +3157,7 @@
                     </div>`;
                 const retCls = acc.slice_period_return >= 0 ? 'positive' : 'negative';
                 const alphaSub = alpha !== null
-                    ? `${formatSignedPct(alpha, 1)} vs. S&P 500 (${formatSignedPct(alignedBenchStats.periodReturn, 1)})`
+                    ? `${formatSignedPct(alpha, 1)} vs. S&P 500 (${formatSignedPct(alignedBenchStats.periodReturn, 1)}${accBenchIsPartial ? ` · ${escapeHtml(accBenchTag)}` : ''})`
                     : `${acc.return_method_badge} calculation`;
                 calloutEl.innerHTML = [
                     renderCard('Account Balance', formatCurrency0(acc.current_balance), `${acc.scope_balance_share.toFixed(1)}% of view · ${escapeHtml(acc.tax_bucket_label)}`, 'info'),
@@ -3048,10 +3181,11 @@
                 }];
                 if (showBenchmark && years.length > 0) {
                     datasets.push({
-                        label: 'S&P 500 (SPY)',
+                        label: accBenchIsPartial ? `S&P 500 (SPY · ${accBenchTag})` : 'S&P 500 (SPY)',
                         data: years.map(y => alignedBenchStats.annualReturns?.[y]?.return_percent ?? null),
                         backgroundColor: ct.amberLine,
-                        borderRadius: 4
+                        borderRadius: 4,
+                        isBenchmark: true
                     });
                 }
                 accountDetailChartInstance = new Chart(ctx, {
@@ -3065,7 +3199,22 @@
                             tooltip: {
                                 backgroundColor: ct.tooltipBg, titleColor: ct.tooltipTitle, bodyColor: ct.tooltipBody,
                                 borderColor: ct.tooltipBorder, borderWidth: 1, padding: 12,
-                                callbacks: { label: c => c.parsed.y !== null ? `${c.dataset.label}: ${formatSignedPct(c.parsed.y, 2)}` : null }
+                                callbacks: {
+                                    label: c => {
+                                        if (c.parsed.y === null) return null;
+                                        let suffix = '';
+                                        if (c.dataset.isBenchmark) {
+                                            const yr = years[c.dataIndex];
+                                            const aYr = acc.slice_annual?.[yr];
+                                            const bYr = alignedBenchStats.annualReturns?.[yr];
+                                            if (aYr && bYr && aYr.months_count > bYr.months_count) {
+                                                const span = formatYearCoverageSpan(bYr.first_month, bYr.last_month);
+                                                if (span) suffix = ` (${span} only)`;
+                                            }
+                                        }
+                                        return `${c.dataset.label}: ${formatSignedPct(c.parsed.y, 2)}${suffix}`;
+                                    }
+                                }
                             }
                         },
                         scales: {
@@ -3335,8 +3484,11 @@
                 datasets.push({ label: 'Retirement Accounts', data: retPts, backgroundColor: 'rgba(167, 139, 250, 0.72)', borderColor: ct.purpleBright, borderWidth: 1.5 });
             }
             if (showBenchmark && view.benchmark.stats.vol !== null) {
+                const benchLabel = view.benchmark.isPartial
+                    ? `S&P 500 (SPY · ${view.benchmark.coverageTag})`
+                    : 'S&P 500 (SPY)';
                 datasets.push({
-                    label: 'S&P 500 (SPY)',
+                    label: benchLabel,
                     data: [{
                         x: view.benchmark.stats.vol,
                         y: view.benchmark.stats.periodReturn,
@@ -3344,7 +3496,7 @@
                         accName: 'S&P 500 (SPY)',
                         bal: null,
                         maxDd: view.benchmark.stats.maxDd,
-                        bucket: 'Benchmark'
+                        bucket: view.benchmark.isPartial ? `Benchmark · ${view.benchmark.coverageTag}` : 'Benchmark'
                     }],
                     backgroundColor: ct.amberLine,
                     borderColor: ct.pointBorder,
@@ -3352,6 +3504,7 @@
                 });
             }
 
+            const yMetricLabel = view.portfolioStats.isAnnualized ? 'CAGR' : 'Period Return';
             riskReturnChartInstance = new Chart(ctx, {
                 type: 'bubble',
                 data: { datasets },
@@ -3369,7 +3522,7 @@
                                     const raw = c.raw || {};
                                     const lines = [
                                         `${raw.accName} (${raw.bucket || ''})`,
-                                        `Return: ${formatSignedPct(raw.y, 2)} · Vol (σ): ${Number(raw.x).toFixed(1)}%`,
+                                        `${yMetricLabel}: ${formatSignedPct(raw.y, 2)} · Vol (σ): ${Number(raw.x).toFixed(1)}%`,
                                         `Max Drawdown: ${formatPctOrDash(raw.maxDd, 1)}`
                                     ];
                                     if (raw.bal !== null && raw.bal !== undefined) lines.push(`Balance: ${formatCurrency0(raw.bal)}`);
@@ -3510,7 +3663,7 @@
                 }
 
                 const allMonthsSet = new Set();
-                (payload.accounts || []).forEach(a => (a.monthly_history || []).forEach(r => { if (r?.month) allMonthsSet.add(r.month); }));
+                (payload.accounts || []).filter(a => !isExcludedInvestmentAccount(a)).forEach(a => (a.monthly_history || []).forEach(r => { if (r?.month) allMonthsSet.add(r.month); }));
                 populateTimeframeOptions(Array.from(allMonthsSet).sort());
 
                 const scope = document.getElementById('scopeFilterSelect')?.value || 'all';
@@ -3749,6 +3902,176 @@
             });
         }
 
+        let chartTooltipDismissSetup = false;
+        let chartTooltipPluginRegistered = false;
+
+        function isTouchTooltipMode() {
+            return window.matchMedia('(hover: none), (pointer: coarse)').matches;
+        }
+
+        function getAllChartInstances() {
+            return [
+                comparisonChartInstance,
+                accountDetailChartInstance,
+                accountYieldChartInstance,
+                riskReturnChartInstance
+            ].filter(Boolean);
+        }
+
+        function syncChartDismissButton(chart) {
+            const btn = chart?.canvas?.closest('.chart-wrapper')?.querySelector('.chart-tooltip-dismiss-btn');
+            if (!btn) return;
+            if (!isTouchTooltipMode()) {
+                btn.classList.remove('visible');
+                return;
+            }
+            const activeCount = (chart.tooltip?.getActiveElements?.().length || 0) || (chart.getActiveElements?.().length || 0);
+            const isVisible = activeCount > 0 && (chart.tooltip?.opacity ?? 0) > 0;
+            btn.classList.toggle('visible', isVisible);
+        }
+
+        function dismissChartTooltip(chart) {
+            if (!chart) return;
+            const wrapper = chart.canvas?.closest('.chart-wrapper');
+            const btn = wrapper?.querySelector('.chart-tooltip-dismiss-btn');
+            const hasActive =
+                (chart.getActiveElements?.().length || 0) > 0 ||
+                (chart.tooltip?.getActiveElements?.().length || 0) > 0 ||
+                (chart.tooltip?.opacity ?? 0) > 0 ||
+                btn?.classList.contains('visible');
+            if (!hasActive) return;
+
+            try {
+                chart.setActiveElements([]);
+                if (chart.tooltip?.setActiveElements) {
+                    chart.tooltip.setActiveElements([], { x: 0, y: 0 });
+                }
+                chart.update('none');
+            } catch (err) {
+                console.warn('Failed to dismiss chart tooltip:', err);
+            }
+            if (btn) {
+                btn.classList.remove('visible');
+            }
+        }
+
+        function dismissAllChartTooltips(exceptChart = null) {
+            getAllChartInstances().forEach((chart) => {
+                if (chart !== exceptChart) {
+                    dismissChartTooltip(chart);
+                }
+            });
+        }
+
+        function ensureChartDismissButton(chart) {
+            const wrapper = chart?.canvas?.closest('.chart-wrapper');
+            if (!wrapper) return null;
+            let btn = wrapper.querySelector('.chart-tooltip-dismiss-btn');
+            if (!btn) {
+                btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'chart-tooltip-dismiss-btn';
+                btn.setAttribute('aria-label', 'Dismiss chart tooltip');
+                btn.title = 'Dismiss tooltip';
+                btn.textContent = '✕ Dismiss';
+                wrapper.appendChild(btn);
+            }
+            btn._chartRef = chart;
+            if (!btn._dismissBound) {
+                btn._dismissBound = true;
+                const handleDismiss = (e) => {
+                    e.stopPropagation();
+                    if (e.type === 'pointerdown') {
+                        e.preventDefault();
+                    }
+                    if (btn._chartRef) {
+                        btn._chartRef._suppressUntil = Date.now() + 500;
+                        dismissChartTooltip(btn._chartRef);
+                    }
+                };
+                btn.addEventListener('pointerdown', handleDismiss);
+                btn.addEventListener('click', handleDismiss);
+            }
+            return btn;
+        }
+
+        const chartTooltipDismissPlugin = {
+            id: 'chartTooltipDismiss',
+            afterInit(chart) {
+                ensureChartDismissButton(chart);
+            },
+            beforeDestroy(chart) {
+                const btn = chart?.canvas?.closest('.chart-wrapper')?.querySelector('.chart-tooltip-dismiss-btn');
+                if (btn) {
+                    btn.classList.remove('visible');
+                }
+            },
+            beforeEvent(chart) {
+                if (!isTouchTooltipMode()) return;
+                if (Date.now() < (chart._suppressUntil || 0)) {
+                    return false;
+                }
+            },
+            afterEvent(chart) {
+                syncChartDismissButton(chart);
+            },
+            afterDraw(chart) {
+                syncChartDismissButton(chart);
+            }
+        };
+
+        function setupChartTooltipDismiss() {
+            if (!chartTooltipPluginRegistered && typeof Chart !== 'undefined') {
+                Chart.register(chartTooltipDismissPlugin);
+                chartTooltipPluginRegistered = true;
+            }
+            if (chartTooltipDismissSetup) return;
+            chartTooltipDismissSetup = true;
+
+            document.addEventListener('pointerdown', (e) => {
+                if (!isTouchTooltipMode()) return;
+                if (e.target && e.target.closest?.('.chart-tooltip-dismiss-btn')) {
+                    return;
+                }
+                const hitChart = getAllChartInstances().find(c => c.canvas === e.target);
+                dismissAllChartTooltips(hitChart || null);
+
+                if (hitChart) {
+                    const tt = hitChart.tooltip;
+                    if (tt && tt.opacity > 0 && tt.width > 0 && tt.height > 0) {
+                        const rect = hitChart.canvas.getBoundingClientRect();
+                        const x = e.clientX - rect.left;
+                        const y = e.clientY - rect.top;
+                        const inTooltipBox =
+                            x >= tt.x && x <= tt.x + tt.width &&
+                            y >= tt.y && y <= tt.y + tt.height;
+                        if (inTooltipBox) {
+                            hitChart._suppressUntil = Date.now() + 500;
+                            e.stopPropagation();
+                            dismissChartTooltip(hitChart);
+                        }
+                    }
+                }
+            }, { capture: true, passive: false });
+
+            document.addEventListener('keydown', (e) => {
+                if (!isTouchTooltipMode()) return;
+                if (e.key === 'Escape') {
+                    dismissAllChartTooltips();
+                }
+            });
+
+            let lastTooltipScrollY = window.scrollY;
+            window.addEventListener('scroll', () => {
+                if (!isTouchTooltipMode()) return;
+                const currY = window.scrollY;
+                if (Math.abs(currY - lastTooltipScrollY) > 28) {
+                    lastTooltipScrollY = currY;
+                    dismissAllChartTooltips();
+                }
+            }, { passive: true });
+        }
+
         document.addEventListener('DOMContentLoaded', () => {
             setupColorSchemeListeners();
             setupStickyControlsShadow();
@@ -3756,6 +4079,7 @@
             setupKpiDialogFallback();
             setupSortableHeaders();
             setupUpdateAppLink();
+            setupChartTooltipDismiss();
 
             try {
                 const savedScope = localStorage.getItem(STORAGE_KEY_SCOPE);

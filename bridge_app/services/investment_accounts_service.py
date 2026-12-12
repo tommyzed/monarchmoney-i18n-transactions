@@ -9,7 +9,7 @@ import asyncio
 import calendar
 import logging
 import math
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from .net_worth_service import _retry_monarch_call, classify_account, format_utc_iso
@@ -18,45 +18,45 @@ logger = logging.getLogger(__name__)
 
 _SCHEMA_INITIALIZED = False
 
-# Offline fallback S&P 500 (SPY Total Return) monthly % returns so benchmarks
-# remain complete when Yahoo Finance is unreachable or in offline tests.
+# Verified completed monthly SPY (S&P 500 ETF) Total Return % via Yahoo adjclose
+# for 2024-01 through 2026-11 (excludes incomplete/future months so placeholders
+# are never invented when live market endpoints are unreachable).
 SP500_FALLBACK_MONTHLY_RETURNS: Dict[str, float] = {
-    "2024-01": 1.68,
-    "2024-02": 5.34,
-    "2024-03": 3.22,
-    "2024-04": -4.08,
-    "2024-05": 4.96,
-    "2024-06": 3.59,
-    "2024-07": 1.22,
-    "2024-08": 2.43,
-    "2024-09": 2.14,
-    "2024-10": -0.91,
-    "2024-11": 5.87,
-    "2024-12": -2.38,
-    "2025-01": 2.78,
-    "2025-02": -1.30,
-    "2025-03": -5.63,
-    "2025-04": -0.68,
-    "2025-05": 6.29,
-    "2025-06": 5.09,
-    "2025-07": 2.24,
-    "2025-08": 2.03,
-    "2025-09": 3.65,
-    "2025-10": 2.34,
-    "2025-11": 0.25,
-    "2025-12": 1.05,
-    "2026-01": 1.42,
-    "2026-02": 0.85,
-    "2026-03": 1.65,
-    "2026-04": -0.75,
-    "2026-05": 1.90,
-    "2026-06": 1.25,
-    "2026-07": 0.95,
-    "2026-08": 0.60,
-    "2026-09": -0.45,
-    "2026-10": 1.80,
-    "2026-11": 2.10,
-    "2026-12": 0.55,
+    "2024-01": 1.59,
+    "2024-02": 5.22,
+    "2024-03": 3.27,
+    "2024-04": -4.03,
+    "2024-05": 5.06,
+    "2024-06": 3.53,
+    "2024-07": 1.21,
+    "2024-08": 2.34,
+    "2024-09": 2.10,
+    "2024-10": -0.89,
+    "2024-11": 5.96,
+    "2024-12": -2.41,
+    "2025-01": 2.69,
+    "2025-02": -1.27,
+    "2025-03": -5.57,
+    "2025-04": -0.87,
+    "2025-05": 6.28,
+    "2025-06": 5.14,
+    "2025-07": 2.30,
+    "2025-08": 2.05,
+    "2025-09": 3.56,
+    "2025-10": 2.38,
+    "2025-11": 0.19,
+    "2025-12": 0.08,
+    "2026-01": 1.47,
+    "2026-02": -0.86,
+    "2026-03": -4.94,
+    "2026-04": 10.51,
+    "2026-05": 5.26,
+    "2026-06": -1.03,
+    "2026-07": 0.03,
+    "2026-08": 2.68,
+    "2026-09": -0.33,
+    "2026-10": -0.91,
+    "2026-11": -3.02,
 }
 
 _DIVIDEND_CATEGORIES = {
@@ -91,6 +91,24 @@ _EXTERNAL_FLOW_KEYWORDS = (
     "wire",
     "funding",
 )
+
+EXCLUDED_INVESTMENT_ACCOUNT_NAMES = {
+    "schwab brokerage",
+    "hsa savings (manual)",
+    "hsa investment (manual)",
+}
+
+
+def is_excluded_investment_account(account: Optional[Dict[str, Any]]) -> bool:
+    """Return True if an investment account is explicitly excluded from /investments tracking."""
+    if not isinstance(account, dict):
+        return False
+    display_name = str(account.get("displayName") or "").strip().lower()
+    raw_name = str(account.get("name") or "").strip().lower()
+    return (
+        display_name in EXCLUDED_INVESTMENT_ACCOUNT_NAMES
+        or raw_name in EXCLUDED_INVESTMENT_ACCOUNT_NAMES
+    )
 
 
 def classify_tax_bucket(
@@ -206,6 +224,8 @@ def _compute_annual_returns(
             "passive_income": round(passive_inc, 2),
             "months_count": len(rows),
             "is_ytd": len(rows) < 12,
+            "first_month": str(rows[0].get("month") or ""),
+            "last_month": str(rows[-1].get("month") or ""),
         }
     return annual
 
@@ -281,80 +301,281 @@ def _chain_period_metrics(
     }
 
 
+def _compute_monthly_returns_from_closes(
+    monthly_closes: Dict[str, float], cutoff: str
+) -> Dict[str, float]:
+    """Compute month-over-month total-return percentages from month-end closes."""
+    sorted_months = sorted(monthly_closes.keys())
+    parsed_returns: Dict[str, float] = {}
+    for i in range(1, len(sorted_months)):
+        prev_m = sorted_months[i - 1]
+        curr_m = sorted_months[i]
+        if curr_m < cutoff:
+            continue
+        prev_px = monthly_closes[prev_m]
+        curr_px = monthly_closes[curr_m]
+        if prev_px > 0:
+            parsed_returns[curr_m] = round(((curr_px - prev_px) / prev_px) * 100.0, 2)
+    return parsed_returns
+
+
+def _parse_yahoo_monthly_returns(
+    data: Dict[str, Any], start_date: str = "2024-01-01"
+) -> Dict[str, float]:
+    """Parse Yahoo Finance chart JSON (preferring adjclose) into YYYY-MM MoM % returns."""
+    result = ((data.get("chart") or {}).get("result") or [None])[0]
+    if not isinstance(result, dict):
+        raise ValueError("Missing chart result from Yahoo Finance")
+
+    timestamps = result.get("timestamp") or []
+    indicators = result.get("indicators") or {}
+    adj_list = ((indicators.get("adjclose") or [{}])[0]).get("adjclose")
+    quote_list = ((indicators.get("quote") or [{}])[0]).get("close")
+    closes = (
+        adj_list
+        if isinstance(adj_list, list) and len(adj_list) == len(timestamps)
+        else quote_list
+    )
+
+    if not timestamps or not isinstance(closes, list):
+        raise ValueError("Missing monthly closes in Yahoo response")
+
+    monthly_closes: Dict[str, float] = {}
+    for ts, px in zip(timestamps, closes):
+        if ts is None or px is None:
+            continue
+        try:
+            dt = datetime.fromtimestamp(int(ts), tz=timezone.utc)
+            m_key = dt.strftime("%Y-%m")
+            val = float(px)
+            if val > 0:
+                monthly_closes[m_key] = val
+        except (TypeError, ValueError, OSError):
+            continue
+
+    return _compute_monthly_returns_from_closes(monthly_closes, start_date[:7])
+
+
+def _parse_cnbc_spxtr_monthly_returns(
+    data: Dict[str, Any],
+    start_date: str = "2024-01-01",
+    historical_fallback: Optional[Dict[str, float]] = None,
+) -> Dict[str, float]:
+    """Parse CNBC .SPXTR barData into YYYY-MM Total Returns, backfilling older months."""
+    bars = (data.get("barData") or {}).get("priceBars") or []
+    if not isinstance(bars, list):
+        return {}
+
+    sorted_bars = sorted(
+        (b for b in bars if isinstance(b, dict)),
+        key=lambda b: str(b.get("tradeTime") or ""),
+    )
+    monthly_closes: Dict[str, float] = {}
+    for bar in sorted_bars:
+        tt = str(bar.get("tradeTime") or "")
+        if len(tt) < 6 or not tt[:6].isdigit():
+            continue
+        m_key = f"{tt[:4]}-{tt[4:6]}"
+        try:
+            val = float(str(bar.get("close")).replace(",", "").strip())
+            if val > 0:
+                monthly_closes[m_key] = val
+        except (TypeError, ValueError):
+            continue
+
+    cutoff = start_date[:7]
+    live_returns = _compute_monthly_returns_from_closes(monthly_closes, cutoff)
+    if len(live_returns) < 6:
+        return {}
+
+    base = historical_fallback if historical_fallback is not None else SP500_FALLBACK_MONTHLY_RETURNS
+    earliest_live = min(live_returns.keys())
+    combined: Dict[str, float] = {}
+    for m_key, ret_val in sorted(base.items()):
+        if cutoff <= m_key < earliest_live:
+            combined[m_key] = ret_val
+    combined.update(live_returns)
+    return combined
+
+
+def _parse_nasdaq_spy_mtd_returns(
+    data: Dict[str, Any],
+    start_date: str = "2024-01-01",
+    historical_fallback: Optional[Dict[str, float]] = None,
+) -> Dict[str, float]:
+    """Parse Nasdaq SPY historical rows and overlay newer MTD months onto historical base."""
+    rows = ((data.get("data") or {}).get("tradesTable") or {}).get("rows") or []
+    if not isinstance(rows, list):
+        return {}
+
+    dated_closes: List[Tuple[str, float]] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        d_raw = str(row.get("date") or "").strip()
+        c_raw = str(row.get("close") or "").replace("$", "").replace(",", "").strip()
+        parts = d_raw.split("/")
+        if len(parts) != 3:
+            continue
+        try:
+            iso_date = f"{int(parts[2]):04d}-{int(parts[0]):02d}-{int(parts[1]):02d}"
+            val = float(c_raw)
+            if val > 0:
+                dated_closes.append((iso_date, val))
+        except (TypeError, ValueError):
+            continue
+
+    if not dated_closes:
+        return {}
+
+    dated_closes.sort(key=lambda x: x[0])
+    monthly_closes: Dict[str, float] = {}
+    for iso_date, val in dated_closes:
+        monthly_closes[iso_date[:7]] = val
+
+    cutoff = start_date[:7]
+    live_returns = _compute_monthly_returns_from_closes(monthly_closes, cutoff)
+    if not live_returns:
+        return {}
+
+    base = historical_fallback if historical_fallback is not None else SP500_FALLBACK_MONTHLY_RETURNS
+    combined = {m_key: ret_val for m_key, ret_val in sorted(base.items()) if m_key >= cutoff}
+    if combined:
+        max_base_month = max(combined.keys())
+        newer = {m: v for m, v in live_returns.items() if m > max_base_month}
+        if not newer:
+            return {}
+        combined.update(newer)
+        return combined
+
+    return live_returns
+
+
 async def fetch_sp500_monthly_returns(
     start_date: str = "2024-01-01",
 ) -> Tuple[Dict[str, float], str]:
     """
-    Fetch SPY (S&P 500 ETF total-return via adjusted close) monthly returns from Yahoo Finance.
-    Falls back gracefully to cached monthly total-return figures if unreachable.
+    Fetch S&P 500 Total Return monthly returns across multiple live providers:
+      1. Yahoo Finance (SPY adjclose & ^SP500TR)
+      2. CNBC (.SPXTR S&P 500 Total Return index)
+      3. Nasdaq (SPY live MTD overlay)
+      4. Verified completed historical fallback (excludes incomplete months)
     """
-    try:
-        import httpx
+    import httpx
 
-        url = "https://query1.finance.yahoo.com/v8/finance/chart/SPY"
-        params = {"range": "5y", "interval": "1mo", "events": "div"}
-        headers = {
-            "User-Agent": (
-                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
-            )
-        }
-        async with httpx.AsyncClient(timeout=8.0, headers=headers) as client:
-            resp = await client.get(url, params=params)
-            resp.raise_for_status()
-            data = resp.json()
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
+        ),
+        "Accept": "application/json,text/plain,*/*",
+        "Accept-Language": "en-US,en;q=0.9",
+    }
 
-        result = ((data.get("chart") or {}).get("result") or [None])[0]
-        if not isinstance(result, dict):
-            raise ValueError("Missing chart result from Yahoo Finance")
+    yahoo_candidates = [
+        (
+            "https://query1.finance.yahoo.com/v8/finance/chart/SPY",
+            {"range": "5y", "interval": "1mo", "events": "div"},
+            "SPY Total Return (Live)",
+        ),
+        (
+            "https://query2.finance.yahoo.com/v8/finance/chart/SPY",
+            {"range": "5y", "interval": "1mo", "events": "div"},
+            "SPY Total Return (Live)",
+        ),
+        (
+            "https://query1.finance.yahoo.com/v8/finance/chart/%5ESP500TR",
+            {"range": "5y", "interval": "1mo"},
+            "S&P 500 TR (Live)",
+        ),
+        (
+            "https://query2.finance.yahoo.com/v8/finance/chart/%5ESP500TR",
+            {"range": "5y", "interval": "1mo"},
+            "S&P 500 TR (Live)",
+        ),
+    ]
 
-        timestamps = result.get("timestamp") or []
-        indicators = result.get("indicators") or {}
-        adj_list = ((indicators.get("adjclose") or [{}])[0]).get("adjclose")
-        quote_list = ((indicators.get("quote") or [{}])[0]).get("close")
-        closes = adj_list if isinstance(adj_list, list) and len(adj_list) == len(timestamps) else quote_list
-
-        if not timestamps or not isinstance(closes, list):
-            raise ValueError("Missing monthly closes in Yahoo response")
-
-        monthly_closes: Dict[str, float] = {}
-        for ts, px in zip(timestamps, closes):
-            if ts is None or px is None:
-                continue
+    async with httpx.AsyncClient(timeout=10.0, follow_redirects=True, headers=headers) as client:
+        # Tier 1: Yahoo Finance (SPY / ^SP500TR)
+        for url, params, source_label in yahoo_candidates:
             try:
-                dt = datetime.fromtimestamp(int(ts), tz=timezone.utc)
-                m_key = dt.strftime("%Y-%m")
-                val = float(px)
-                if val > 0:
-                    monthly_closes[m_key] = val
-            except (TypeError, ValueError, OSError):
-                continue
+                resp = await client.get(url, params=params)
+                resp.raise_for_status()
+                parsed_returns = _parse_yahoo_monthly_returns(resp.json(), start_date=start_date)
+                if len(parsed_returns) >= 6:
+                    return parsed_returns, source_label
+                logger.warning(
+                    f"S&P 500 endpoint {url} returned insufficient months ({len(parsed_returns)})"
+                )
+            except httpx.HTTPStatusError as exc:
+                logger.warning(
+                    f"S&P 500 live fetch HTTP {exc.response.status_code} from {url}: {exc}"
+                )
+            except Exception as exc:
+                logger.warning(f"S&P 500 live fetch failed for {url}: {exc}")
 
-        sorted_months = sorted(monthly_closes.keys())
-        cutoff = start_date[:7]
-        parsed_returns: Dict[str, float] = {}
-        for i in range(1, len(sorted_months)):
-            prev_m = sorted_months[i - 1]
-            curr_m = sorted_months[i]
-            if curr_m < cutoff:
-                continue
-            prev_px = monthly_closes[prev_m]
-            curr_px = monthly_closes[curr_m]
-            if prev_px > 0:
-                parsed_returns[curr_m] = round(((curr_px - prev_px) / prev_px) * 100.0, 2)
+        # Tier 2: CNBC Official S&P 500 Total Return (.SPXTR)
+        cnbc_url = "https://ts-api.cnbc.com/harmony/app/charts/1Y.json"
+        try:
+            resp = await client.get(cnbc_url, params={"symbol": ".SPXTR"})
+            resp.raise_for_status()
+            parsed_cnbc = _parse_cnbc_spxtr_monthly_returns(
+                resp.json(),
+                start_date=start_date,
+                historical_fallback=SP500_FALLBACK_MONTHLY_RETURNS,
+            )
+            if len(parsed_cnbc) >= 6:
+                return parsed_cnbc, "S&P 500 TR (CNBC Live)"
+            logger.warning("S&P 500 CNBC .SPXTR endpoint returned insufficient months")
+        except httpx.HTTPStatusError as exc:
+            logger.warning(
+                f"S&P 500 CNBC fetch HTTP {exc.response.status_code} from {cnbc_url}: {exc}"
+            )
+        except Exception as exc:
+            logger.warning(f"S&P 500 CNBC fetch failed for {cnbc_url}: {exc}")
 
-        if len(parsed_returns) >= 6:
-            return parsed_returns, "SPY Total Return (Live)"
-    except Exception as exc:
-        logger.info(f"SPY live fetch unavailable ({exc}); using cached S&P 500 benchmark returns.")
+        # Tier 3: Nasdaq Live SPY MTD overlay
+        nasdaq_url = "https://api.nasdaq.com/api/quote/SPY/historical"
+        try:
+            now_utc = datetime.now(timezone.utc)
+            today_str = now_utc.strftime("%Y-%m-%d")
+            from_str = (now_utc - timedelta(days=90)).strftime("%Y-%m-%d")
+            resp = await client.get(
+                nasdaq_url,
+                params={
+                    "assetclass": "etf",
+                    "fromdate": from_str,
+                    "todate": today_str,
+                    "limit": "70",
+                },
+                headers={
+                    "Origin": "https://www.nasdaq.com",
+                    "Referer": "https://www.nasdaq.com/",
+                },
+            )
+            resp.raise_for_status()
+            parsed_nasdaq = _parse_nasdaq_spy_mtd_returns(
+                resp.json(),
+                start_date=start_date,
+                historical_fallback=SP500_FALLBACK_MONTHLY_RETURNS,
+            )
+            if parsed_nasdaq:
+                return parsed_nasdaq, "SPY Total Return (Nasdaq Live MTD)"
+            logger.warning("S&P 500 Nasdaq SPY endpoint returned no newer MTD month")
+        except httpx.HTTPStatusError as exc:
+            logger.warning(
+                f"S&P 500 Nasdaq fetch HTTP {exc.response.status_code} from {nasdaq_url}: {exc}"
+            )
+        except Exception as exc:
+            logger.warning(f"S&P 500 Nasdaq fetch failed for {nasdaq_url}: {exc}")
 
-    return dict(SP500_FALLBACK_MONTHLY_RETURNS), "S&P 500  Return (Cached Fallback)"
+    return dict(SP500_FALLBACK_MONTHLY_RETURNS), "S&P 500 Total Return (Cached)"
 
 
 def build_benchmark_analytics(
     target_months: List[str],
     sp500_monthly_map: Dict[str, float],
-    source: str = "S&P 500 Total Return (Cached Fallback)",
+    source: str = "S&P 500 Total Return (Cached)",
 ) -> Dict[str, Any]:
     """Align S&P 500 monthly return history, Growth of $10k, drawdowns, and annual returns."""
     sorted_months = sorted({m for m in target_months if isinstance(m, str) and len(m) == 7})
@@ -363,6 +584,8 @@ def build_benchmark_analytics(
             "name": "S&P 500 (SPY)",
             "ticker": "SPY",
             "source": source,
+            "as_of_month": None,
+            "missing_months": [],
             "monthly_history": [],
             "annual_returns": {},
             **_chain_period_metrics([]),
@@ -372,7 +595,9 @@ def build_benchmark_analytics(
     peak_10k = 10000.0
     monthly_history: List[Dict[str, Any]] = []
     for m_key in sorted_months:
-        ret_pct = float(sp500_monthly_map.get(m_key, 0.0))
+        if m_key not in sp500_monthly_map or sp500_monthly_map[m_key] is None:
+            continue
+        ret_pct = float(sp500_monthly_map[m_key])
         cum_factor *= 1.0 + (ret_pct / 100.0)
         growth_10k = round(10000.0 * cum_factor, 2)
         if growth_10k > peak_10k:
@@ -389,12 +614,18 @@ def build_benchmark_analytics(
             }
         )
 
+    present_months = {row["month"] for row in monthly_history}
+    missing_months = [m for m in sorted_months if m not in present_months]
+    as_of_month = monthly_history[-1]["month"] if monthly_history else None
+
     annual_returns = _compute_annual_returns(monthly_history)
     metrics = _chain_period_metrics(monthly_history)
     return {
         "name": "S&P 500 (SPY)",
         "ticker": "SPY",
         "source": source,
+        "as_of_month": as_of_month,
+        "missing_months": missing_months,
         "monthly_history": monthly_history,
         "annual_returns": annual_returns,
         **metrics,
@@ -459,7 +690,7 @@ def compute_investment_accounts_analytics(
     categories: Optional[List[Dict[str, Any]]] = None,
     start_date_filter: str = "2024-01-01",
     sp500_monthly_returns: Optional[Dict[str, float]] = None,
-    benchmark_source: str = "S&P 500 Total Return (Cached Fallback)",
+    benchmark_source: str = "S&P 500 Total Return (Cached)",
 ) -> Dict[str, Any]:
     """
     Pure computation of per-account investment performance, Modified Dietz TWR,
@@ -478,6 +709,8 @@ def compute_investment_accounts_analytics(
         if acc.get("includeInNetWorth") is False:
             continue
         if acc.get("isHidden") is True:
+            continue
+        if is_excluded_investment_account(acc):
             continue
         base_cat = classify_account(acc)
         if base_cat not in ("taxable_brokerage", "retirement"):
@@ -960,6 +1193,8 @@ async def calculate_and_save_investments_report(
                 if not isinstance(acc, dict) or acc.get("id") is None:
                     continue
                 if acc.get("includeInNetWorth") is False or acc.get("isHidden") is True:
+                    continue
+                if is_excluded_investment_account(acc):
                     continue
                 if classify_account(acc) in ("taxable_brokerage", "retirement"):
                     inv_account_ids.append(str(acc["id"]))
