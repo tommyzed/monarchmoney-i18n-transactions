@@ -2004,20 +2004,6 @@
                     <div class="kpi-value" id="kpiSpendable">—</div>
                     <div class="kpi-subtext" id="kpiSpendableSub">Loading...</div>
                 </div>
-
-                <div class="kpi-card accent-amber">
-                    <div class="kpi-header">
-                        <span class="kpi-label">Leaders &amp; Risk</span>
-                        <button type="button" class="kpi-info-btn" onclick="openKpiModal('leaders', event)"
-                            aria-label="Info about Leaders and Risk">
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                                <circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line>
-                            </svg>
-                        </button>
-                    </div>
-                    <div class="kpi-value" id="kpiLeader">—</div>
-                    <div class="kpi-subtext" id="kpiLeaderSub">Loading...</div>
-                </div>
             </div>
         </section>
 
@@ -2224,12 +2210,6 @@
                 title: 'Spendable vs. Locked Yield',
                 calc: '<p>Splits TTM investment yield by account tax classification: <strong>Taxable Brokerage</strong> yield is immediately spendable without retirement withdrawal rules, while <strong>Retirement</strong> yield remains tax-sheltered.</p>',
                 usage: '<p>Critical when living off dividends and interest before 59½ (or managing RMD/Roth conversion buffers): shows which portion of investment income can directly fund everyday living expenses.</p>'
-            },
-            leaders: {
-                icon: '🏆',
-                title: 'Leaders & Risk Metrics',
-                calc: '<p>Identifies the top-returning account (period TWR / CAGR) and top-yielding account ($ and %) within your current Scope &amp; Timeframe filter.</p><div class="kpi-formula-box">Vol (σ) = Sample StDev(Monthly TWR) × √12 · Max DD = Min TWR Peak-to-Trough %</div>',
-                usage: '<p>Use the Scorecard table and Risk vs. Return map to spot accounts delivering strong yield/return with controlled drawdowns vs. concentrated volatile sleeves.</p>'
             }
         };
 
@@ -2667,19 +2647,6 @@
                 const spendShare = view.totalTtmIncome > 0 ? Math.round((view.spendableTtm / view.totalTtmIncome) * 100) : 0;
                 document.getElementById('kpiSpendable').textContent = `${formatCurrency0(view.spendableTtm)} Spendable`;
                 document.getElementById('kpiSpendableSub').textContent = `${spendShare}% of yield (${formatCurrency0(view.lockedTtm)} in Retirement)`;
-            }
-
-            const topRet = [...accounts].sort((a, b) => (b.slice_period_return ?? -999) - (a.slice_period_return ?? -999))[0];
-            const topYield = [...accounts].sort((a, b) => (b.ttm_passive_income || 0) - (a.ttm_passive_income || 0))[0];
-            const leaderEl = document.getElementById('kpiLeader');
-            const leaderSubEl = document.getElementById('kpiLeaderSub');
-            if (topRet) {
-                leaderEl.textContent = topRet.name;
-                const yNote = topYield ? `Top yield: ${escapeHtml(topYield.name)} (${formatCurrency0(topYield.ttm_passive_income)})` : '';
-                leaderSubEl.innerHTML = `<span class="trend-pill trend-positive">${formatSignedPct(topRet.slice_period_return, 1)}</span><span>${yNote}</span>`;
-            } else {
-                leaderEl.textContent = '—';
-                leaderSubEl.textContent = 'No accounts match filter';
             }
         }
 
