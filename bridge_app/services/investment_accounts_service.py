@@ -722,6 +722,7 @@ def compute_investment_accounts_analytics(
 
     # Bucket transactions by (account_id, YYYY-MM)
     tx_by_acc_month: Dict[Tuple[str, str], Dict[str, float]] = {}
+    flow_events_by_acc_month: Dict[Tuple[str, str], List[Tuple[str, float]]] = {}
     for tx in transactions or []:
         if not isinstance(tx, dict):
             continue
@@ -749,6 +750,9 @@ def compute_investment_accounts_analytics(
         if kind == "external_flow":
             bucket["net_external_flow"] += val
             bucket["flow_tx_count"] += 1.0
+            flow_events_by_acc_month.setdefault((acc_id, m_key), []).append(
+                (tx_date[:10], val)
+            )
         else:
             bucket[kind] += val
 
@@ -795,22 +799,22 @@ def compute_investment_accounts_analytics(
 
         first_month_start_cutoff = f"{active_months[0]}-01"
         prior_snaps = [pt for pt in parsed_snaps if pt[0] < first_month_start_cutoff]
+        first_month_start_snap_date: Optional[str] = None
         if prior_snaps:
             prev_end_balance = prior_snaps[-1][1]
         else:
             first_m_snaps = by_month_snaps[active_months[0]]
-            prev_end_balance = (
-                first_m_snaps[0][1]
-                if len(first_m_snaps) > 1 and first_m_snaps[0][0] < first_m_snaps[-1][0]
-                else first_m_snaps[-1][1]
-            )
+            if len(first_m_snaps) > 1 and first_m_snaps[0][0] < first_m_snaps[-1][0]:
+                first_month_start_snap_date, prev_end_balance = first_m_snaps[0]
+            else:
+                first_month_start_snap_date, prev_end_balance = first_m_snaps[-1]
 
         cum_factor = 1.0
         peak_10k = 10000.0
         total_flow_tx_count = 0
         monthly_history: List[Dict[str, Any]] = []
 
-        for m_key in active_months:
+        for m_idx, m_key in enumerate(active_months):
             m_snaps = by_month_snaps[m_key]
             end_date, end_balance = m_snaps[-1]
             start_balance = prev_end_balance
@@ -828,6 +832,41 @@ def compute_investment_accounts_analytics(
             flow_tx_count = int(tx_b.get("flow_tx_count", 0))
             total_flow_tx_count += flow_tx_count
 
+            # Avoid double-counting opening deposits already baked into the first snapshot
+            # when an account has no prior-month balance snapshot.
+            effective_dietz_flow = net_external_flow
+            if (
+                m_idx == 0
+                and first_month_start_snap_date is not None
+                and start_balance > 0.0
+                and net_external_flow > 0.0
+            ):
+                flow_events = flow_events_by_acc_month.get((acc_id, m_key), [])
+                baked_flow = sum(
+                    v for d, v in flow_events if d <= first_month_start_snap_date
+                )
+                if baked_flow <= 0.0 and len(first_month_start_snap_date) == 10:
+                    try:
+                        lag_cutoff = (
+                            datetime.strptime(first_month_start_snap_date, "%Y-%m-%d")
+                            + timedelta(days=7)
+                        ).strftime("%Y-%m-%d")
+                        lag_flow = sum(
+                            v
+                            for d, v in flow_events
+                            if first_month_start_snap_date < d <= lag_cutoff
+                        )
+                        if (
+                            lag_flow > 0.0
+                            and 0.85 * lag_flow <= start_balance <= 1.15 * lag_flow
+                            and end_balance < start_balance + 0.5 * lag_flow
+                        ):
+                            baked_flow = lag_flow
+                    except ValueError:
+                        pass
+                if baked_flow > 0.0:
+                    effective_dietz_flow = round(net_external_flow - baked_flow, 2)
+
             raw_gain = end_balance - start_balance
             is_funding_month = (
                 start_balance < 100.0
@@ -835,13 +874,17 @@ def compute_investment_accounts_analytics(
                 and abs(net_external_flow) < 1e-6
             )
 
-            dietz_denom = start_balance + 0.5 * net_external_flow
+            dietz_denom = start_balance + 0.5 * effective_dietz_flow
             if is_funding_month:
                 twr_return_dollars = 0.0
                 twr_percent = 0.0
                 method = "funding"
-            elif abs(net_external_flow) > 0.0 and start_balance > 0.0 and dietz_denom > 0.1 * start_balance:
-                twr_return_dollars = raw_gain - net_external_flow
+            elif (
+                abs(effective_dietz_flow) > 0.0
+                and start_balance > 0.0
+                and dietz_denom > 0.1 * start_balance
+            ):
+                twr_return_dollars = raw_gain - effective_dietz_flow
                 twr_percent = (twr_return_dollars / dietz_denom) * 100.0
                 method = "twr"
             elif start_balance > 0.0:

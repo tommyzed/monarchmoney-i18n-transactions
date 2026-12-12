@@ -377,3 +377,82 @@ class TestInvestmentAccountsService(unittest.TestCase):
         self.assertEqual(returned_ids, {"k1", "k2"})
         self.assertEqual(res["summary"]["accounts_count"], 2)
         self.assertAlmostEqual(res["summary"]["total_investment_balance"], 102000.0, places=2)
+
+    def test_opening_month_initial_deposit_not_double_counted(self):
+        cats = [{"id": "cat_tx", "name": "Transfer", "group": {"type": "transfer"}}]
+
+        # Case 1: Exact date / pre-snapshot opening transfer (e.g., Gemini Stocks 2025-07)
+        acc1 = {"id": "gem1", "displayName": "Gemini Stocks", "type": {"name": "brokerage"}}
+        snaps1 = {
+            "gem1": [
+                {"date": "2025-07-02", "signedBalance": 100000.0},
+                {"date": "2025-07-31", "signedBalance": 99861.46},
+            ]
+        }
+        txs1 = [
+            {
+                "account": {"id": "gem1"},
+                "date": "2025-07-01",
+                "amount": 99999.94,
+                "category": {"id": "cat_tx", "name": "Transfer", "group": {"type": "transfer"}},
+            }
+        ]
+        res1 = compute_investment_accounts_analytics(
+            [acc1], snaps1, transactions=txs1, categories=cats, start_date_filter="2024-01-01"
+        )
+        m1 = res1["accounts"][0]["monthly_history"][0]
+        self.assertAlmostEqual(m1["net_external_flow"], 99999.94, places=2)
+        self.assertAlmostEqual(m1["twr_return_dollars"], -138.54, places=2)
+        self.assertAlmostEqual(m1["twr_percent"], -0.14, places=2)
+
+        # Case 2: Opening deposit baked into first snapshot + second mid-month deposit
+        acc2 = {"id": "gem2", "displayName": "New Brokerage 2", "type": {"name": "brokerage"}}
+        snaps2 = {
+            "gem2": [
+                {"date": "2025-07-02", "signedBalance": 100000.0},
+                {"date": "2025-07-31", "signedBalance": 126000.0},
+            ]
+        }
+        txs2 = [
+            {
+                "account": {"id": "gem2"},
+                "date": "2025-07-02",
+                "amount": 100000.0,
+                "category": {"id": "cat_tx", "name": "Transfer", "group": {"type": "transfer"}},
+            },
+            {
+                "account": {"id": "gem2"},
+                "date": "2025-07-20",
+                "amount": 25000.0,
+                "category": {"id": "cat_tx", "name": "Transfer", "group": {"type": "transfer"}},
+            },
+        ]
+        res2 = compute_investment_accounts_analytics(
+            [acc2], snaps2, transactions=txs2, categories=cats, start_date_filter="2024-01-01"
+        )
+        m2 = res2["accounts"][0]["monthly_history"][0]
+        self.assertAlmostEqual(m2["twr_return_dollars"], 1000.0, places=2)
+        self.assertAlmostEqual(m2["twr_percent"], round((1000.0 / 112500.0) * 100.0, 2), places=2)
+
+        # Case 3: Settlement-lag case (transfer posts 2 days after first snapshot)
+        acc3 = {"id": "gem3", "displayName": "New Brokerage 3", "type": {"name": "brokerage"}}
+        snaps3 = {
+            "gem3": [
+                {"date": "2025-07-01", "signedBalance": 100000.0},
+                {"date": "2025-07-31", "signedBalance": 99861.46},
+            ]
+        }
+        txs3 = [
+            {
+                "account": {"id": "gem3"},
+                "date": "2025-07-03",
+                "amount": 99999.94,
+                "category": {"id": "cat_tx", "name": "Transfer", "group": {"type": "transfer"}},
+            }
+        ]
+        res3 = compute_investment_accounts_analytics(
+            [acc3], snaps3, transactions=txs3, categories=cats, start_date_filter="2024-01-01"
+        )
+        m3 = res3["accounts"][0]["monthly_history"][0]
+        self.assertAlmostEqual(m3["twr_return_dollars"], -138.54, places=2)
+        self.assertAlmostEqual(m3["twr_percent"], -0.14, places=2)
