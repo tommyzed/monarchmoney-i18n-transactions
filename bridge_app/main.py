@@ -35,7 +35,7 @@ from .services.monarch import (
     get_cashflow_summary_cached,
 )
 from .services.net_worth_service import format_utc_iso
-from .models import MerchantMapping, Category, FireSettings, Transaction, Log, FailedTransaction, Merchant, SpendingReport, NetWorthReport
+from .models import MerchantMapping, Category, FireSettings, Transaction, Log, FailedTransaction, Merchant, SpendingReport, NetWorthReport, InvestmentAccountsReport
 from sqlalchemy.future import select
 from sqlalchemy import delete, func, or_
 from pydantic import BaseModel
@@ -5350,6 +5350,128 @@ async def get_net_worth_chart_png_endpoint(
             "Content-Disposition": 'inline; filename="net_worth_performance.png"'
         },
     )
+
+
+# =============================================================================
+# 💼 INVESTMENT ACCOUNTS ANALYTICS Routes
+# =============================================================================
+
+@app.get("/investments", response_class=HTMLResponse)
+async def investments_page(request: Request):
+    """Serve the Per-Account Investment Analytics dashboard page."""
+    inv_html = _read_static_html("bridge_app/static/investments.html")
+
+    is_auth_str = "true" if request.state.is_authenticated else "false"
+    inv_html = inv_html.replace(
+        "/* INIT_AUTH_STATE */",
+        f"</style><script>window.IS_AUTHENTICATED = {is_auth_str};</script><style>",
+    )
+    inv_html = _inject_shared_footer(inv_html)
+
+    return HTMLResponse(content=inv_html)
+
+
+@app.get("/api/investments")
+async def get_investments_report_endpoint(
+    request: Request,
+    start_date: str = "2024-01-01",
+    db: AsyncSession = Depends(get_db),
+):
+    """Fetch stored per-account investment analytics report or compute on-demand."""
+    from .services.investment_accounts_service import (
+        calculate_and_save_investments_report,
+        get_latest_investments_report,
+    )
+
+    report = await get_latest_investments_report(db, start_date=start_date)
+
+    if not report or (report.summary is None and report.sync_status != "syncing"):
+        try:
+            return await calculate_and_save_investments_report(start_date=start_date)
+        except Exception as e:
+            logger.warning(f"Auto-calculation of investments report failed: {e}")
+            if not report:
+                return {
+                    "status": "not_found",
+                    "start_date": start_date,
+                    "message": f"No investments report found for {start_date}. Click Refresh Data to sync.",
+                }
+
+    return {
+        "status": "ok",
+        "start_date": report.start_date,
+        "latest_date": report.latest_date,
+        "summary": report.summary or {},
+        "accounts": report.accounts or [],
+        "benchmark": report.benchmark or {},
+        "sync_status": report.sync_status,
+        "error_message": report.error_message,
+        "updated_at": format_utc_iso(report.updated_at),
+    }
+
+
+@app.post("/api/investments/recalculate")
+async def recalculate_investments_report_endpoint(
+    background_tasks: BackgroundTasks,
+    request: Request,
+    start_date: str = "2024-01-01",
+    background: bool = False,
+    db: AsyncSession = Depends(get_db),
+):
+    """Recalculate per-account investment analytics from Monarch Money."""
+    from .services.investment_accounts_service import (
+        calculate_and_save_investments_report,
+        get_latest_investments_report,
+    )
+
+    if background:
+        report = await get_latest_investments_report(db, start_date=start_date)
+        if not report:
+            report = InvestmentAccountsReport(
+                start_date=start_date,
+                sync_status="syncing",
+            )
+            db.add(report)
+        else:
+            report.sync_status = "syncing"
+            report.error_message = None
+        await db.commit()
+
+        background_tasks.add_task(
+            calculate_and_save_investments_report,
+            start_date=start_date,
+        )
+        return {
+            "status": "syncing",
+            "start_date": start_date,
+            "message": f"Investments recalculation started from {start_date}.",
+        }
+
+    try:
+        return await calculate_and_save_investments_report(start_date=start_date)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/investments/status")
+async def get_investments_status_endpoint(
+    start_date: str = "2024-01-01",
+    db: AsyncSession = Depends(get_db),
+):
+    """Check sync/recalculation status for the per-account investments report."""
+    from .services.investment_accounts_service import get_latest_investments_report
+
+    report = await get_latest_investments_report(db, start_date=start_date)
+    if not report:
+        return {"status": "not_found", "start_date": start_date, "sync_status": "none"}
+
+    return {
+        "status": "ok",
+        "start_date": report.start_date,
+        "sync_status": report.sync_status,
+        "error_message": report.error_message,
+        "updated_at": format_utc_iso(report.updated_at),
+    }
 
 
 app.mount("/", StaticFiles(directory="bridge_app/static", html=True), name="static")

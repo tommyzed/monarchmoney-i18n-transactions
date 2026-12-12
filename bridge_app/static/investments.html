@@ -1,0 +1,3810 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>💼 Investment Accounts — MM Bridge</title>
+    <meta name="description" content="Per-Account Investment Performance, Yield & Benchmark Analytics powered by Monarch Money.">
+    <!-- MANDATORY: Declare support for both light and dark themes -->
+    <meta name="color-scheme" content="light dark">
+    <script>
+        try {
+            document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem("color-scheme") ?? "light dark";
+        } catch (_) { }
+    </script>
+    <link rel="manifest" href="/manifest.json">
+    <link rel="icon" type="image/png" href="/logo-v2.png">
+    <link rel="apple-touch-icon" href="/logo-v2.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Sriracha&display=swap"
+        rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" defer></script>
+    <style>
+        /* ===== INIT_AUTH_STATE will be injected here ===== */
+        /* INIT_AUTH_STATE */
+
+        :root {
+            /* MANDATORY: Apply color-scheme to :root for viewport-wide theming */
+            color-scheme: light dark;
+            --color-scheme: light;
+
+            /* Light mode raw tokens — Soft Sage Paper */
+            --bg-canvas-light: #E4EAE5;
+            --bg-card-light: #F7FAF8;
+            --bg-card-hover-light: #EDF3EE;
+            --bg-surface-light: #EAEFE9;
+            --bg-header-light: rgba(238, 243, 239, 0.90);
+            --bg-controls-light: rgba(247, 250, 248, 0.93);
+            --bg-controls-stuck-light: rgba(247, 250, 248, 0.97);
+            --bg-dropdown-light: #F7FAF8;
+            --bg-toggle-group-light: #DCE4DD;
+            --bg-toggle-active-light: #F7FAF8;
+            --bg-subtle-hover-light: rgba(20, 34, 27, 0.05);
+            --bg-pill-neutral-light: rgba(20, 34, 27, 0.05);
+            --bg-table-thead-light: #EAEFE9;
+            --bg-table-tfoot-light: #DDE5DF;
+            --bg-modal-backdrop-light: rgba(20, 34, 27, 0.48);
+            --bg-modal-header-light: #EDF3EE;
+            --bg-modal-section-light: #EDF3EE;
+            --bg-formula-box-light: #EBF3F7;
+
+            --border-color-light-mode: #CDD8CF;
+            --border-color-strong-light: #B8C7BC;
+            --border-modal-light: #B0C0B4;
+            --border-subtle-light: rgba(20, 34, 27, 0.08);
+
+            --text-main-light: #14221B;
+            --text-secondary-light: #2B3D33;
+            --text-muted-light: #4A5D52;
+            --text-dim-light: #64786C;
+
+            --accent-blue-light: #1D4ED8;
+            --accent-blue-text-light: #1D4ED8;
+            --accent-blue-strong-light: #1E3A8A;
+            --accent-blue-pill-text-light: #1E3A8A;
+            --accent-blue-glow-light: rgba(29, 78, 216, 0.18);
+            --accent-green-light: #047857;
+            --accent-green-text-light: #047857;
+            --accent-green-pill-text-light: #065F46;
+            --accent-green-bg-light: rgba(4, 120, 87, 0.12);
+            --accent-red-light: #DC2626;
+            --accent-red-bg-light: rgba(220, 38, 38, 0.10);
+            --accent-amber-light: #B45309;
+            --accent-amber-pill-text-light: #92400E;
+            --accent-amber-bg-light: rgba(180, 83, 9, 0.12);
+            --accent-purple-light: #6D28D9;
+            --accent-purple-bg-light: rgba(109, 40, 217, 0.10);
+            --accent-indigo-pill-text-light: #3730A3;
+
+            --shadow-card-light: 0 1px 2px rgba(20, 34, 27, 0.06), 0 4px 12px -2px rgba(20, 34, 27, 0.05);
+            --shadow-controls-light: 0 4px 16px -2px rgba(20, 34, 27, 0.08);
+            --shadow-controls-stuck-light: 0 10px 24px -4px rgba(20, 34, 27, 0.14);
+            --shadow-dropdown-light: 0 12px 28px rgba(20, 34, 27, 0.15);
+            --shadow-modal-light: 0 24px 48px rgba(20, 34, 27, 0.22), 0 0 0 1px rgba(20, 34, 27, 0.08);
+            --ambient-glow-top-light: radial-gradient(ellipse at center, rgba(4, 120, 87, 0.06) 0%, rgba(3, 105, 161, 0.03) 40%, transparent 70%);
+            --ambient-glow-bottom-light: radial-gradient(ellipse, rgba(16, 185, 129, 0.05) 0%, transparent 70%);
+            --shadow-toggle-active-light: inset 0 0 0 1px rgba(29, 78, 216, 0.28), 0 1px 2px rgba(20, 34, 27, 0.08);
+
+            /* Dark mode raw tokens — Deep Pine Slate */
+            --bg-canvas-dark: #1B2320;
+            --bg-card-dark: #232E29;
+            --bg-card-hover-dark: #2A3731;
+            --bg-surface-dark: #2E3C36;
+            --bg-header-dark: rgba(24, 32, 29, 0.90);
+            --bg-controls-dark: rgba(35, 46, 41, 0.92);
+            --bg-controls-stuck-dark: rgba(35, 46, 41, 0.97);
+            --bg-dropdown-dark: #212C27;
+            --bg-toggle-group-dark: #1A221F;
+            --bg-toggle-active-dark: #31433C;
+            --bg-subtle-hover-dark: rgba(237, 243, 239, 0.06);
+            --bg-pill-neutral-dark: rgba(237, 243, 239, 0.05);
+            --bg-table-thead-dark: #2A3731;
+            --bg-table-tfoot-dark: #26332D;
+            --bg-modal-backdrop-dark: rgba(11, 16, 14, 0.72);
+            --bg-modal-header-dark: #1F2925;
+            --bg-modal-section-dark: #1E2723;
+            --bg-formula-box-dark: #161E1B;
+
+            --border-color-dark-mode: #35453E;
+            --border-color-strong-dark: #465A51;
+            --border-modal-dark: #4F655B;
+            --border-subtle-dark: rgba(237, 243, 239, 0.08);
+
+            --text-main-dark: #EDF3EF;
+            --text-secondary-dark: #CCD8D0;
+            --text-muted-dark: #99ACA0;
+            --text-dim-dark: #7B9184;
+
+            --accent-blue-dark: #60A5FA;
+            --accent-blue-text-dark: #7DD3FC;
+            --accent-blue-strong-dark: #BAE6FD;
+            --accent-blue-pill-text-dark: #BAE6FD;
+            --accent-blue-glow-dark: rgba(96, 165, 250, 0.25);
+            --accent-green-dark: #34D399;
+            --accent-green-text-dark: #6EE7B7;
+            --accent-green-pill-text-dark: #A7F3D0;
+            --accent-green-bg-dark: rgba(52, 211, 153, 0.14);
+            --accent-red-dark: #F87171;
+            --accent-red-bg-dark: rgba(248, 113, 113, 0.14);
+            --accent-amber-dark: #FBBF24;
+            --accent-amber-pill-text-dark: #FDE68A;
+            --accent-amber-bg-dark: rgba(251, 191, 36, 0.15);
+            --accent-purple-dark: #A78BFA;
+            --accent-purple-bg-dark: rgba(167, 139, 250, 0.14);
+            --accent-indigo-pill-text-dark: #DDD6FE;
+
+            --shadow-card-dark: 0 2px 6px rgba(8, 13, 11, 0.28), 0 1px 2px rgba(8, 13, 11, 0.20);
+            --shadow-controls-dark: 0 4px 20px -2px rgba(8, 13, 11, 0.38);
+            --shadow-controls-stuck-dark: 0 10px 28px -4px rgba(8, 13, 11, 0.52);
+            --shadow-dropdown-dark: 0 14px 34px rgba(8, 13, 11, 0.55);
+            --shadow-modal-dark: 0 24px 48px rgba(8, 13, 11, 0.65), 0 0 0 1px rgba(237, 243, 239, 0.06);
+            --ambient-glow-top-dark: radial-gradient(ellipse at center, rgba(52, 211, 153, 0.06) 0%, rgba(56, 189, 248, 0.03) 40%, transparent 70%);
+            --ambient-glow-bottom-dark: radial-gradient(ellipse, rgba(56, 189, 248, 0.05) 0%, transparent 70%);
+            --shadow-toggle-active-dark: inset 0 0 0 1px rgba(125, 211, 252, 0.35), 0 1px 2px rgba(8, 13, 11, 0.25);
+
+            /* Default semantic tokens (Light mode fallback) */
+            --bg-canvas: var(--bg-canvas-light);
+            --bg-card: var(--bg-card-light);
+            --bg-card-hover: var(--bg-card-hover-light);
+            --bg-surface: var(--bg-surface-light);
+            --bg-header: var(--bg-header-light);
+            --bg-controls: var(--bg-controls-light);
+            --bg-controls-stuck: var(--bg-controls-stuck-light);
+            --bg-dropdown: var(--bg-dropdown-light);
+            --bg-toggle-group: var(--bg-toggle-group-light);
+            --bg-toggle-active: var(--bg-toggle-active-light);
+            --bg-subtle-hover: var(--bg-subtle-hover-light);
+            --bg-pill-neutral: var(--bg-pill-neutral-light);
+            --bg-table-thead: var(--bg-table-thead-light);
+            --bg-table-tfoot: var(--bg-table-tfoot-light);
+            --bg-modal-backdrop: var(--bg-modal-backdrop-light);
+            --bg-modal-header: var(--bg-modal-header-light);
+            --bg-modal-section: var(--bg-modal-section-light);
+            --bg-formula-box: var(--bg-formula-box-light);
+
+            --border-color: var(--border-color-light-mode);
+            --border-color-light: var(--border-color-strong-light);
+            --border-modal: var(--border-modal-light);
+            --border-subtle: var(--border-subtle-light);
+
+            --text-main: var(--text-main-light);
+            --text-secondary: var(--text-secondary-light);
+            --text-muted: var(--text-muted-light);
+            --text-dim: var(--text-dim-light);
+
+            --accent-blue: var(--accent-blue-light);
+            --accent-blue-text: var(--accent-blue-text-light);
+            --accent-blue-strong: var(--accent-blue-strong-light);
+            --accent-blue-pill-text: var(--accent-blue-pill-text-light);
+            --accent-blue-glow: var(--accent-blue-glow-light);
+            --accent-green: var(--accent-green-light);
+            --accent-green-text: var(--accent-green-text-light);
+            --accent-green-pill-text: var(--accent-green-pill-text-light);
+            --accent-green-bg: var(--accent-green-bg-light);
+            --accent-red: var(--accent-red-light);
+            --accent-red-bg: var(--accent-red-bg-light);
+            --accent-amber: var(--accent-amber-light);
+            --accent-amber-pill-text: var(--accent-amber-pill-text-light);
+            --accent-amber-bg: var(--accent-amber-bg-light);
+            --accent-purple: var(--accent-purple-light);
+            --accent-purple-bg: var(--accent-purple-bg-light);
+            --accent-indigo-pill-text: var(--accent-indigo-pill-text-light);
+
+            --shadow-card: var(--shadow-card-light);
+            --shadow-controls: var(--shadow-controls-light);
+            --shadow-controls-stuck: var(--shadow-controls-stuck-light);
+            --shadow-dropdown: var(--shadow-dropdown-light);
+            --shadow-modal: var(--shadow-modal-light);
+            --ambient-glow-top: var(--ambient-glow-top-light);
+            --ambient-glow-bottom: var(--ambient-glow-bottom-light);
+            --shadow-toggle-active: var(--shadow-toggle-active-light);
+
+            --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            --font-mono: 'JetBrains Mono', monospace;
+            --header-actual-height: 62px;
+
+            @media (prefers-color-scheme: dark) {
+                --color-scheme: dark;
+                --bg-canvas: var(--bg-canvas-dark);
+                --bg-card: var(--bg-card-dark);
+                --bg-card-hover: var(--bg-card-hover-dark);
+                --bg-surface: var(--bg-surface-dark);
+                --bg-header: var(--bg-header-dark);
+                --bg-controls: var(--bg-controls-dark);
+                --bg-controls-stuck: var(--bg-controls-stuck-dark);
+                --bg-dropdown: var(--bg-dropdown-dark);
+                --bg-toggle-group: var(--bg-toggle-group-dark);
+                --bg-toggle-active: var(--bg-toggle-active-dark);
+                --bg-subtle-hover: var(--bg-subtle-hover-dark);
+                --bg-pill-neutral: var(--bg-pill-neutral-dark);
+                --bg-table-thead: var(--bg-table-thead-dark);
+                --bg-table-tfoot: var(--bg-table-tfoot-dark);
+                --bg-modal-backdrop: var(--bg-modal-backdrop-dark);
+                --bg-modal-header: var(--bg-modal-header-dark);
+                --bg-modal-section: var(--bg-modal-section-dark);
+                --bg-formula-box: var(--bg-formula-box-dark);
+
+                --border-color: var(--border-color-dark-mode);
+                --border-color-light: var(--border-color-strong-dark);
+                --border-modal: var(--border-modal-dark);
+                --border-subtle: var(--border-subtle-dark);
+
+                --text-main: var(--text-main-dark);
+                --text-secondary: var(--text-secondary-dark);
+                --text-muted: var(--text-muted-dark);
+                --text-dim: var(--text-dim-dark);
+
+                --accent-blue: var(--accent-blue-dark);
+                --accent-blue-text: var(--accent-blue-text-dark);
+                --accent-blue-strong: var(--accent-blue-strong-dark);
+                --accent-blue-pill-text: var(--accent-blue-pill-text-dark);
+                --accent-blue-glow: var(--accent-blue-glow-dark);
+                --accent-green: var(--accent-green-dark);
+                --accent-green-text: var(--accent-green-text-dark);
+                --accent-green-pill-text: var(--accent-green-pill-text-dark);
+                --accent-green-bg: var(--accent-green-bg-dark);
+                --accent-red: var(--accent-red-dark);
+                --accent-red-bg: var(--accent-red-bg-dark);
+                --accent-amber: var(--accent-amber-dark);
+                --accent-amber-pill-text: var(--accent-amber-pill-text-dark);
+                --accent-amber-bg: var(--accent-amber-bg-dark);
+                --accent-purple: var(--accent-purple-dark);
+                --accent-purple-bg: var(--accent-purple-bg-dark);
+                --accent-indigo-pill-text: var(--accent-indigo-pill-text-dark);
+
+                --shadow-card: var(--shadow-card-dark);
+                --shadow-controls: var(--shadow-controls-dark);
+                --shadow-controls-stuck: var(--shadow-controls-stuck-dark);
+                --shadow-dropdown: var(--shadow-dropdown-dark);
+                --shadow-modal: var(--shadow-modal-dark);
+                --ambient-glow-top: var(--ambient-glow-top-dark);
+                --ambient-glow-bottom: var(--ambient-glow-bottom-dark);
+                --shadow-toggle-active: var(--shadow-toggle-active-dark);
+            }
+
+            &:has(> head > meta[name="color-scheme"][content="dark"]) {
+                color-scheme: dark;
+                --color-scheme: dark;
+                --bg-canvas: var(--bg-canvas-dark);
+                --bg-card: var(--bg-card-dark);
+                --bg-card-hover: var(--bg-card-hover-dark);
+                --bg-surface: var(--bg-surface-dark);
+                --bg-header: var(--bg-header-dark);
+                --bg-controls: var(--bg-controls-dark);
+                --bg-controls-stuck: var(--bg-controls-stuck-dark);
+                --bg-dropdown: var(--bg-dropdown-dark);
+                --bg-toggle-group: var(--bg-toggle-group-dark);
+                --bg-toggle-active: var(--bg-toggle-active-dark);
+                --bg-subtle-hover: var(--bg-subtle-hover-dark);
+                --bg-pill-neutral: var(--bg-pill-neutral-dark);
+                --bg-table-thead: var(--bg-table-thead-dark);
+                --bg-table-tfoot: var(--bg-table-tfoot-dark);
+                --bg-modal-backdrop: var(--bg-modal-backdrop-dark);
+                --bg-modal-header: var(--bg-modal-header-dark);
+                --bg-modal-section: var(--bg-modal-section-dark);
+                --bg-formula-box: var(--bg-formula-box-dark);
+
+                --border-color: var(--border-color-dark-mode);
+                --border-color-light: var(--border-color-strong-dark);
+                --border-modal: var(--border-modal-dark);
+                --border-subtle: var(--border-subtle-dark);
+
+                --text-main: var(--text-main-dark);
+                --text-secondary: var(--text-secondary-dark);
+                --text-muted: var(--text-muted-dark);
+                --text-dim: var(--text-dim-dark);
+
+                --accent-blue: var(--accent-blue-dark);
+                --accent-blue-text: var(--accent-blue-text-dark);
+                --accent-blue-strong: var(--accent-blue-strong-dark);
+                --accent-blue-pill-text: var(--accent-blue-pill-text-dark);
+                --accent-blue-glow: var(--accent-blue-glow-dark);
+                --accent-green: var(--accent-green-dark);
+                --accent-green-text: var(--accent-green-text-dark);
+                --accent-green-pill-text: var(--accent-green-pill-text-dark);
+                --accent-green-bg: var(--accent-green-bg-dark);
+                --accent-red: var(--accent-red-dark);
+                --accent-red-bg: var(--accent-red-bg-dark);
+                --accent-amber: var(--accent-amber-dark);
+                --accent-amber-pill-text: var(--accent-amber-pill-text-dark);
+                --accent-amber-bg: var(--accent-amber-bg-dark);
+                --accent-purple: var(--accent-purple-dark);
+                --accent-purple-bg: var(--accent-purple-bg-dark);
+                --accent-indigo-pill-text: var(--accent-indigo-pill-text-dark);
+
+                --shadow-card: var(--shadow-card-dark);
+                --shadow-controls: var(--shadow-controls-dark);
+                --shadow-controls-stuck: var(--shadow-controls-stuck-dark);
+                --shadow-dropdown: var(--shadow-dropdown-dark);
+                --shadow-modal: var(--shadow-modal-dark);
+                --ambient-glow-top: var(--ambient-glow-top-dark);
+                --ambient-glow-bottom: var(--ambient-glow-bottom-dark);
+                --shadow-toggle-active: var(--shadow-toggle-active-dark);
+            }
+
+            &:has(> head > meta[name="color-scheme"][content="light"]) {
+                color-scheme: light;
+                --color-scheme: light;
+                --bg-canvas: var(--bg-canvas-light);
+                --bg-card: var(--bg-card-light);
+                --bg-card-hover: var(--bg-card-hover-light);
+                --bg-surface: var(--bg-surface-light);
+                --bg-header: var(--bg-header-light);
+                --bg-controls: var(--bg-controls-light);
+                --bg-controls-stuck: var(--bg-controls-stuck-light);
+                --bg-dropdown: var(--bg-dropdown-light);
+                --bg-toggle-group: var(--bg-toggle-group-light);
+                --bg-toggle-active: var(--bg-toggle-active-light);
+                --bg-subtle-hover: var(--bg-subtle-hover-light);
+                --bg-pill-neutral: var(--bg-pill-neutral-light);
+                --bg-table-thead: var(--bg-table-thead-light);
+                --bg-table-tfoot: var(--bg-table-tfoot-light);
+                --bg-modal-backdrop: var(--bg-modal-backdrop-light);
+                --bg-modal-header: var(--bg-modal-header-light);
+                --bg-modal-section: var(--bg-modal-section-light);
+                --bg-formula-box: var(--bg-formula-box-light);
+
+                --border-color: var(--border-color-light-mode);
+                --border-color-light: var(--border-color-strong-light);
+                --border-modal: var(--border-modal-light);
+                --border-subtle: var(--border-subtle-light);
+
+                --text-main: var(--text-main-light);
+                --text-secondary: var(--text-secondary-light);
+                --text-muted: var(--text-muted-light);
+                --text-dim: var(--text-dim-light);
+
+                --accent-blue: var(--accent-blue-light);
+                --accent-blue-text: var(--accent-blue-text-light);
+                --accent-blue-strong: var(--accent-blue-strong-light);
+                --accent-blue-pill-text: var(--accent-blue-pill-text-light);
+                --accent-blue-glow: var(--accent-blue-glow-light);
+                --accent-green: var(--accent-green-light);
+                --accent-green-text: var(--accent-green-text-light);
+                --accent-green-pill-text: var(--accent-green-pill-text-light);
+                --accent-green-bg: var(--accent-green-bg-light);
+                --accent-red: var(--accent-red-light);
+                --accent-red-bg: var(--accent-red-bg-light);
+                --accent-amber: var(--accent-amber-light);
+                --accent-amber-pill-text: var(--accent-amber-pill-text-light);
+                --accent-amber-bg: var(--accent-amber-bg-light);
+                --accent-purple: var(--accent-purple-light);
+                --accent-purple-bg: var(--accent-purple-bg-light);
+                --accent-indigo-pill-text: var(--accent-indigo-pill-text-light);
+
+                --shadow-card: var(--shadow-card-light);
+                --shadow-controls: var(--shadow-controls-light);
+                --shadow-controls-stuck: var(--shadow-controls-stuck-light);
+                --shadow-dropdown: var(--shadow-dropdown-light);
+                --shadow-modal: var(--shadow-modal-light);
+                --ambient-glow-top: var(--ambient-glow-top-light);
+                --ambient-glow-bottom: var(--ambient-glow-bottom-light);
+                --shadow-toggle-active: var(--shadow-toggle-active-light);
+            }
+
+            @supports (color: light-dark(white, black)) {
+                --bg-canvas: light-dark(var(--bg-canvas-light), var(--bg-canvas-dark));
+                --bg-card: light-dark(var(--bg-card-light), var(--bg-card-dark));
+                --bg-card-hover: light-dark(var(--bg-card-hover-light), var(--bg-card-hover-dark));
+                --bg-surface: light-dark(var(--bg-surface-light), var(--bg-surface-dark));
+                --bg-header: light-dark(var(--bg-header-light), var(--bg-header-dark));
+                --bg-controls: light-dark(var(--bg-controls-light), var(--bg-controls-dark));
+                --bg-controls-stuck: light-dark(var(--bg-controls-stuck-light), var(--bg-controls-stuck-dark));
+                --bg-dropdown: light-dark(var(--bg-dropdown-light), var(--bg-dropdown-dark));
+                --bg-toggle-group: light-dark(var(--bg-toggle-group-light), var(--bg-toggle-group-dark));
+                --bg-toggle-active: light-dark(var(--bg-toggle-active-light), var(--bg-toggle-active-dark));
+                --bg-subtle-hover: light-dark(var(--bg-subtle-hover-light), var(--bg-subtle-hover-dark));
+                --bg-pill-neutral: light-dark(var(--bg-pill-neutral-light), var(--bg-pill-neutral-dark));
+                --bg-table-thead: light-dark(var(--bg-table-thead-light), var(--bg-table-thead-dark));
+                --bg-table-tfoot: light-dark(var(--bg-table-tfoot-light), var(--bg-table-tfoot-dark));
+                --bg-modal-backdrop: light-dark(var(--bg-modal-backdrop-light), var(--bg-modal-backdrop-dark));
+                --bg-modal-header: light-dark(var(--bg-modal-header-light), var(--bg-modal-header-dark));
+                --bg-modal-section: light-dark(var(--bg-modal-section-light), var(--bg-modal-section-dark));
+                --bg-formula-box: light-dark(var(--bg-formula-box-light), var(--bg-formula-box-dark));
+
+                --border-color: light-dark(var(--border-color-light-mode), var(--border-color-dark-mode));
+                --border-color-light: light-dark(var(--border-color-strong-light), var(--border-color-strong-dark));
+                --border-modal: light-dark(var(--border-modal-light), var(--border-modal-dark));
+                --border-subtle: light-dark(var(--border-subtle-light), var(--border-subtle-dark));
+
+                --text-main: light-dark(var(--text-main-light), var(--text-main-dark));
+                --text-secondary: light-dark(var(--text-secondary-light), var(--text-secondary-dark));
+                --text-muted: light-dark(var(--text-muted-light), var(--text-muted-dark));
+                --text-dim: light-dark(var(--text-dim-light), var(--text-dim-dark));
+
+                --accent-blue: light-dark(var(--accent-blue-light), var(--accent-blue-dark));
+                --accent-blue-text: light-dark(var(--accent-blue-text-light), var(--accent-blue-text-dark));
+                --accent-blue-strong: light-dark(var(--accent-blue-strong-light), var(--accent-blue-strong-dark));
+                --accent-blue-pill-text: light-dark(var(--accent-blue-pill-text-light), var(--accent-blue-pill-text-dark));
+                --accent-blue-glow: light-dark(var(--accent-blue-glow-light), var(--accent-blue-glow-dark));
+                --accent-green: light-dark(var(--accent-green-light), var(--accent-green-dark));
+                --accent-green-text: light-dark(var(--accent-green-text-light), var(--accent-green-text-dark));
+                --accent-green-pill-text: light-dark(var(--accent-green-pill-text-light), var(--accent-green-pill-text-dark));
+                --accent-green-bg: light-dark(var(--accent-green-bg-light), var(--accent-green-bg-dark));
+                --accent-red: light-dark(var(--accent-red-light), var(--accent-red-dark));
+                --accent-red-bg: light-dark(var(--accent-red-bg-light), var(--accent-red-bg-dark));
+                --accent-amber: light-dark(var(--accent-amber-light), var(--accent-amber-dark));
+                --accent-amber-pill-text: light-dark(var(--accent-amber-pill-text-light), var(--accent-amber-pill-text-dark));
+                --accent-amber-bg: light-dark(var(--accent-amber-bg-light), var(--accent-amber-bg-dark));
+                --accent-purple: light-dark(var(--accent-purple-light), var(--accent-purple-dark));
+                --accent-purple-bg: light-dark(var(--accent-purple-bg-light), var(--accent-purple-bg-dark));
+                --accent-indigo-pill-text: light-dark(var(--accent-indigo-pill-text-light), var(--accent-indigo-pill-text-dark));
+            }
+
+            accent-color: var(--accent-blue);
+        }
+
+        @container not style(--color-scheme: dark) {
+            .if-dark {
+                display: none !important;
+            }
+        }
+
+        @container not style(--color-scheme: light) {
+            .if-light {
+                display: none !important;
+            }
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background: var(--bg-canvas);
+            color: var(--text-main);
+            font-family: var(--font-sans);
+            min-height: 100dvh;
+            margin: 0;
+            overflow-x: hidden;
+            overflow-x: clip;
+            position: relative;
+        }
+
+        body::before {
+            content: '';
+            position: fixed;
+            top: -200px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 800px;
+            height: 600px;
+            background: var(--ambient-glow-top);
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        body::after {
+            content: '';
+            position: fixed;
+            bottom: -30%;
+            right: -20%;
+            width: 70%;
+            height: 70%;
+            background: var(--ambient-glow-bottom);
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .sr-only {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            margin: -1px;
+            overflow: hidden;
+            clip: rect(0, 0, 0, 0);
+            white-space: nowrap;
+            border: 0;
+        }
+
+        /* Sticky Header */
+        .header {
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            padding: 0.85rem 0;
+            background: var(--bg-header);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .header-container {
+            max-width: 1400px;
+            width: 100%;
+            margin: 0 auto;
+            padding: 0 clamp(1rem, 0.8rem + 1vw, 2.5rem);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .back-btn {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color-light);
+            color: var(--text-muted);
+            text-decoration: none;
+            font-size: 1.1rem;
+            transition: all 0.2s ease;
+            flex-shrink: 0;
+        }
+
+        .back-btn:hover {
+            background: var(--bg-card-hover);
+            color: var(--text-main);
+            border-color: var(--accent-blue);
+        }
+
+        .header-title {
+            font-family: 'Sriracha', cursive;
+            font-size: 1.4rem;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: var(--text-main);
+        }
+
+        .header-title .header-icon {
+            -webkit-text-fill-color: initial;
+            background: none;
+            display: inline-block;
+        }
+
+        .header-title .header-text {
+            background: linear-gradient(135deg, var(--accent-green), var(--accent-green-text));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .header-right {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .theme-toggle-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 38px;
+            height: 38px;
+            border-radius: 10px;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            color: var(--text-main);
+            cursor: pointer;
+            transition: all 0.2s ease;
+            flex-shrink: 0;
+        }
+
+        .theme-toggle-btn:hover {
+            background: var(--bg-card-hover);
+            border-color: var(--accent-blue);
+        }
+
+        .theme-toggle-btn:focus-visible {
+            outline: 2px solid var(--accent-blue);
+            outline-offset: 2px;
+        }
+
+        .dashboard-container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: clamp(1rem, 0.8rem + 1vw, 2.5rem);
+            display: flex;
+            flex-direction: column;
+            gap: 1.75rem;
+            min-height: calc(100dvh - 70px);
+            position: relative;
+            z-index: 1;
+        }
+
+        /* Controls Bar */
+        .controls-bar {
+            position: sticky;
+            top: var(--header-actual-height, 62px);
+            z-index: 90;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 16px;
+            background: var(--bg-controls);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--border-color);
+            padding: 0.85rem 1.25rem;
+            border-radius: 12px;
+            box-shadow: var(--shadow-controls);
+            transition: box-shadow 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+        }
+
+        .controls-bar.is-stuck {
+            border-color: rgba(96, 165, 250, 0.35);
+            box-shadow: var(--shadow-controls-stuck);
+            background: var(--bg-controls-stuck);
+        }
+
+        .controls-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .action-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-left: auto;
+        }
+
+        .benchmark-toggle-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 0.35rem 0.75rem;
+            border-radius: 8px;
+            border: 1px solid var(--border-color-light);
+            background: var(--bg-surface);
+            color: var(--text-muted);
+            font-family: var(--font-sans);
+            font-size: 0.78rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+
+        .benchmark-toggle-btn[aria-pressed="true"] {
+            background: var(--accent-amber-bg);
+            border-color: rgba(245, 158, 11, 0.45);
+            color: var(--accent-amber-pill-text);
+        }
+
+        .benchmark-toggle-btn:hover {
+            border-color: var(--accent-amber);
+        }
+
+        .benchmark-toggle-btn:focus-visible {
+            outline: 2px solid var(--accent-blue);
+            outline-offset: 2px;
+        }
+
+        .freshness-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 14px;
+            border-radius: 999px;
+            font-size: 0.80rem;
+            font-weight: 500;
+            background: var(--bg-pill-neutral);
+            border: 1px solid var(--border-color);
+            color: var(--text-muted);
+            transition: all 0.2s;
+        }
+
+        .freshness-pill.fresh {
+            border-color: rgba(16, 185, 129, 0.35);
+            background: var(--accent-green-bg);
+            color: var(--accent-green-pill-text);
+        }
+
+        .freshness-pill.moderate {
+            border-color: rgba(96, 165, 250, 0.35);
+            background: rgba(59, 130, 246, 0.10);
+            color: var(--accent-blue-pill-text);
+        }
+
+        .freshness-pill.stale {
+            border-color: rgba(245, 158, 11, 0.35);
+            background: var(--accent-amber-bg);
+            color: var(--accent-amber-pill-text);
+        }
+
+        .freshness-pill.syncing {
+            border-color: rgba(99, 102, 241, 0.5);
+            background: rgba(99, 102, 241, 0.12);
+            color: var(--accent-indigo-pill-text);
+        }
+
+        .freshness-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+
+        .spinner {
+            display: inline-block;
+            width: 14px;
+            height: 14px;
+            border: 2px solid var(--border-color-light);
+            border-radius: 50%;
+            border-top-color: var(--accent-blue);
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        /* Hamburger Menu */
+        .hamburger-btn {
+            anchor-name: --nav-menu-trigger;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: 4px;
+            width: 38px;
+            height: 38px;
+            border-radius: 10px;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            color: var(--text-main);
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .hamburger-btn:hover,
+        .hamburger-btn[aria-expanded="true"] {
+            background: var(--bg-card-hover);
+            border-color: var(--accent-blue);
+        }
+
+        .hamburger-btn:focus-visible {
+            outline: 2px solid var(--accent-blue);
+            outline-offset: 2px;
+        }
+
+        .hamburger-bar {
+            width: 16px;
+            height: 2px;
+            background: var(--text-main);
+            border-radius: 2px;
+        }
+
+        .menu-dropdown[popover] {
+            min-width: 210px;
+            background: var(--bg-dropdown);
+            border: 1px solid var(--border-color-light);
+            border-radius: 12px;
+            box-shadow: var(--shadow-dropdown);
+            padding: 0.45rem;
+            color: var(--text-main);
+            opacity: 0;
+            transition-property: opacity, transform, display, overlay;
+            transition-duration: 0.15s;
+            transition-timing-function: ease;
+            transition-behavior: allow-discrete;
+        }
+
+        @media (prefers-reduced-motion: no-preference) {
+            .menu-dropdown[popover] {
+                transform: translateY(-4px);
+            }
+        }
+
+        .menu-dropdown[popover]:is(:popover-open, .\:popover-open, .show),
+        .menu-dropdown.show {
+            display: block;
+            opacity: 1;
+
+            @starting-style {
+                opacity: 0;
+            }
+
+            @media (prefers-reduced-motion: no-preference) {
+                transform: translateY(0);
+
+                @starting-style {
+                    transform: translateY(-4px);
+                }
+            }
+        }
+
+        @supports (position-area: block-end) {
+            .menu-dropdown[popover] {
+                position-anchor: --nav-menu-trigger;
+                position-area: block-end span-inline-start;
+                position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+                inset: auto;
+                margin: 8px 0 0 0;
+            }
+        }
+
+        @supports not (position-area: block-end) {
+            .menu-dropdown[popover] {
+                position: fixed;
+                inset: auto;
+                margin: 0;
+            }
+        }
+
+        @supports not selector(:popover-open) {
+            .menu-dropdown[popover]:not(.\:popover-open):not(.show) {
+                display: none;
+            }
+
+            .menu-dropdown[popover].show {
+                display: block;
+                position: fixed;
+                z-index: 501;
+            }
+        }
+
+        .menu-item {
+            display: flex;
+            align-items: center;
+            gap: 0.65rem;
+            width: 100%;
+            padding: 0.6rem 0.8rem;
+            border: none;
+            background: transparent;
+            color: var(--text-main);
+            font-family: var(--font-sans);
+            font-size: 0.875rem;
+            font-weight: 500;
+            text-decoration: none;
+            border-radius: 8px;
+            cursor: pointer;
+            text-align: left;
+            transition: background 0.15s ease;
+        }
+
+        .menu-item:hover {
+            background: var(--bg-surface);
+        }
+
+        .menu-item:focus-visible {
+            outline: 2px solid var(--accent-blue);
+            outline-offset: -2px;
+        }
+
+        button.menu-item {
+            width: 100%;
+            background: none;
+            border: none;
+            cursor: pointer;
+            text-align: left;
+            font-family: inherit;
+        }
+
+        button.menu-item.action-item {
+            color: var(--accent-green-text);
+            font-weight: 600;
+        }
+
+        button.menu-item.action-item:hover {
+            background: var(--accent-green-bg);
+            color: var(--accent-green-pill-text);
+        }
+
+        button.menu-item:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .menu-item.active-route {
+            background: var(--bg-toggle-active);
+            color: var(--accent-blue-text);
+            font-weight: 600;
+        }
+
+        .menu-divider {
+            border: none;
+            height: 1px;
+            background: var(--border-color-light);
+            margin: 0.35rem 0;
+        }
+
+        /* KPI Summary Cards */
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+            gap: 0.75rem;
+        }
+
+        .kpi-card {
+            position: relative;
+            overflow: hidden;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            padding: 0.85rem 1rem;
+            box-shadow: var(--shadow-card);
+            transition: transform 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+            display: flex;
+            flex-direction: column;
+            gap: 0.35rem;
+        }
+
+        .kpi-card:hover {
+            transform: translateY(-2px);
+            background: var(--bg-card-hover);
+        }
+
+        .kpi-card.accent-blue::after,
+        .kpi-card.accent-green::after,
+        .kpi-card.accent-purple::after,
+        .kpi-card.accent-emerald::after,
+        .kpi-card.accent-amber::after {
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            content: '';
+            position: absolute;
+        }
+
+        .kpi-card.accent-blue::after { background: var(--accent-blue); }
+        .kpi-card.accent-green::after { background: var(--accent-green); }
+        .kpi-card.accent-purple::after { background: var(--accent-purple); }
+        .kpi-card.accent-emerald::after { background: var(--accent-green); }
+        .kpi-card.accent-amber::after { background: var(--accent-amber); }
+
+        .kpi-header {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 0.35rem;
+            width: 100%;
+        }
+
+        .kpi-label {
+            font-size: 0.7rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-muted);
+            line-height: 1.2;
+        }
+
+        .kpi-info-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 20px;
+            height: 20px;
+            padding: 0;
+            margin: -2px -2px 0 0;
+            border-radius: 50%;
+            border: 1px solid transparent;
+            background: transparent;
+            color: var(--text-dim);
+            cursor: pointer;
+            flex-shrink: 0;
+            transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+        }
+
+        .kpi-info-btn:hover,
+        .kpi-info-btn:focus-visible {
+            color: var(--accent-blue-text);
+            background: rgba(59, 130, 246, 0.15);
+            border-color: rgba(96, 165, 250, 0.35);
+            box-shadow: 0 0 8px var(--accent-blue-glow);
+            outline: none;
+        }
+
+        /* KPI Info Modal (Native <dialog>) */
+        dialog.kpi-modal-dialog {
+            margin: auto;
+            padding: 0;
+            background: var(--bg-card);
+            border: 1px solid var(--border-modal);
+            border-radius: 14px;
+            color: inherit;
+            width: min(560px, calc(100vw - 2.5rem));
+            max-width: 560px;
+            max-height: 88dvh;
+            overflow: hidden;
+            box-shadow: var(--shadow-modal);
+            opacity: 0;
+            transition-property: opacity, transform, display, overlay;
+            transition-duration: 0.2s;
+            transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+            transition-behavior: allow-discrete;
+        }
+
+        @media (prefers-reduced-motion: no-preference) {
+            dialog.kpi-modal-dialog {
+                transform: translateY(10px) scale(0.98);
+            }
+        }
+
+        dialog.kpi-modal-dialog[open] {
+            display: flex;
+            flex-direction: column;
+            opacity: 1;
+
+            @starting-style { opacity: 0; }
+
+            @media (prefers-reduced-motion: no-preference) {
+                transform: translateY(0) scale(1);
+                @starting-style { transform: translateY(10px) scale(0.98); }
+            }
+        }
+
+        dialog.kpi-modal-dialog:modal { overscroll-behavior: contain; }
+
+        dialog.kpi-modal-dialog::backdrop {
+            background-color: transparent;
+            backdrop-filter: blur(0px);
+            -webkit-backdrop-filter: blur(0px);
+            overflow: hidden;
+            overscroll-behavior: contain;
+            transition-property: background-color, backdrop-filter, display, overlay;
+            transition-duration: 0.2s;
+            transition-timing-function: ease;
+            transition-behavior: allow-discrete;
+        }
+
+        dialog.kpi-modal-dialog[open]::backdrop {
+            background-color: var(--bg-modal-backdrop);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            @starting-style {
+                background-color: transparent;
+                backdrop-filter: blur(0px);
+                -webkit-backdrop-filter: blur(0px);
+            }
+        }
+
+        .kpi-modal-card {
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+            width: 100%;
+            max-height: 88dvh;
+            overflow: hidden;
+        }
+
+        .kpi-modal-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            padding: 1.1rem 1.35rem;
+            border-bottom: 1px solid var(--border-color);
+            background: var(--bg-modal-header);
+        }
+
+        .kpi-modal-title-wrap { display: flex; align-items: center; gap: 0.6rem; }
+        .kpi-modal-icon { font-size: 1.2rem; line-height: 1; }
+        .kpi-modal-title { font-size: 1.02rem; font-weight: 700; color: var(--text-main); margin: 0; }
+
+        .kpi-modal-close {
+            background: transparent;
+            border: 1px solid transparent;
+            color: var(--text-muted);
+            width: 30px;
+            height: 30px;
+            border-radius: 8px;
+            font-size: 1.3rem;
+            line-height: 1;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+
+        .kpi-modal-close:hover {
+            color: var(--text-main);
+            background: var(--bg-subtle-hover);
+            border-color: var(--border-color);
+        }
+
+        .kpi-modal-close:focus-visible,
+        .kpi-modal-gotit-btn:focus-visible {
+            outline: 2px solid var(--accent-blue);
+            outline-offset: 2px;
+        }
+
+        .kpi-modal-body {
+            flex: 1;
+            min-height: 0;
+            padding: 1.25rem 1.35rem;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            display: flex;
+            flex-direction: column;
+            gap: 1.1rem;
+        }
+
+        .kpi-modal-section {
+            background: var(--bg-modal-section);
+            border: 1px solid var(--border-color-light);
+            border-radius: 10px;
+            padding: 0.95rem 1.1rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.55rem;
+        }
+
+        .kpi-modal-section-title {
+            font-size: 0.76rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--accent-blue-text);
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+        }
+
+        .kpi-modal-section-content {
+            font-size: 0.86rem;
+            line-height: 1.55;
+            color: var(--text-secondary);
+        }
+
+        .kpi-modal-section-content p { margin: 0 0 0.5rem 0; }
+        .kpi-modal-section-content p:last-child { margin-bottom: 0; }
+        .kpi-modal-section-content ul {
+            margin: 0.35rem 0 0 1.15rem;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 0.35rem;
+        }
+
+        .kpi-formula-box {
+            font-family: var(--font-mono);
+            font-size: 0.78rem;
+            background: var(--bg-formula-box);
+            border: 1px solid var(--border-color-light);
+            border-radius: 6px;
+            padding: 0.5rem 0.7rem;
+            color: var(--accent-blue-strong);
+            margin: 0.35rem 0;
+            overflow-x: auto;
+        }
+
+        .kpi-modal-footer {
+            padding: 0.85rem 1.35rem;
+            border-top: 1px solid var(--border-color);
+            display: flex;
+            justify-content: flex-end;
+            background: var(--bg-modal-header);
+        }
+
+        .kpi-modal-gotit-btn {
+            background: #2563EB;
+            color: #FFFFFF;
+            border: 1px solid #3B82F6;
+            border-radius: 8px;
+            padding: 0.45rem 1.1rem;
+            font-size: 0.84rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.15s ease, transform 0.1s ease;
+        }
+
+        .kpi-modal-gotit-btn:hover { background: #1D4ED8; }
+
+        /* Skeleton Loading */
+        @keyframes kpiPulse {
+            0%, 100% { opacity: 0.45; }
+            50% { opacity: 0.9; }
+        }
+
+        .dashboard-container.is-loading .kpi-value {
+            position: relative;
+            color: transparent !important;
+            user-select: none;
+        }
+
+        .dashboard-container.is-loading .kpi-value::after {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 58%;
+            height: 0.92em;
+            border-radius: 6px;
+            background: var(--border-color);
+            animation: kpiPulse 1.35s ease-in-out infinite;
+        }
+
+        .dashboard-container.is-loading .kpi-subtext {
+            position: relative;
+            color: transparent !important;
+            user-select: none;
+        }
+
+        .dashboard-container.is-loading .kpi-subtext .trend-pill { opacity: 0; }
+
+        .dashboard-container.is-loading .kpi-subtext::after {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 72%;
+            height: 0.85em;
+            border-radius: 4px;
+            background: var(--border-subtle);
+            animation: kpiPulse 1.35s ease-in-out infinite;
+        }
+
+        .kpi-value {
+            font-size: clamp(1.15rem, 1rem + 0.35vw, 1.45rem);
+            font-weight: 800;
+            font-family: var(--font-mono);
+            color: var(--text-main);
+            line-height: 1.2;
+        }
+
+        .kpi-subtext {
+            font-size: 0.75rem;
+            color: var(--text-dim);
+            display: flex;
+            align-items: center;
+            gap: 0.35rem;
+            flex-wrap: wrap;
+            margin-top: auto;
+            line-height: 1.25;
+        }
+
+        .trend-pill {
+            display: inline-flex;
+            align-items: center;
+            padding: 0.12rem 0.45rem;
+            border-radius: 9999px;
+            font-family: var(--font-mono);
+            font-size: 0.72rem;
+            font-weight: 600;
+        }
+
+        .trend-positive { color: var(--accent-green); background: var(--accent-green-bg); }
+        .trend-negative { color: var(--accent-red); background: var(--accent-red-bg); }
+        .trend-warning { color: var(--accent-amber); background: var(--accent-amber-bg); }
+
+        .control-group { display: inline-flex; align-items: center; gap: 0.45rem; }
+
+        .control-label {
+            font-size: 0.72rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-muted);
+            white-space: nowrap;
+        }
+
+        /* Section Cards & Charts */
+        .charts-stack { display: flex; flex-direction: column; gap: 1.5rem; }
+
+        .section-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 14px;
+            padding: 1.5rem;
+            box-shadow: var(--shadow-card);
+            display: flex;
+            flex-direction: column;
+            gap: 1.15rem;
+        }
+
+        .section-header {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 0.75rem;
+        }
+
+        .section-title-group { display: flex; flex-direction: column; gap: 0.25rem; }
+        .section-title { font-size: 1.1rem; font-weight: 700; color: var(--text-main); }
+        .section-subtitle { font-size: 0.82rem; color: var(--text-muted); }
+
+        .section-badge {
+            border-radius: 9999px;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-color-light);
+            padding: 0.28rem 0.75rem;
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            white-space: nowrap;
+        }
+
+        .chart-controls { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+
+        .mode-toggle-group {
+            display: inline-flex;
+            align-items: center;
+            background: var(--bg-toggle-group);
+            border: 1px solid var(--border-color-light);
+            border-radius: 8px;
+            padding: 2px;
+            gap: 2px;
+        }
+
+        .mode-toggle-btn {
+            border: none;
+            background: transparent;
+            color: var(--text-muted);
+            font-family: var(--font-sans);
+            font-size: 0.74rem;
+            font-weight: 600;
+            padding: 0.28rem 0.65rem;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            white-space: nowrap;
+        }
+
+        .mode-toggle-btn:hover { color: var(--text-main); background: var(--bg-subtle-hover); }
+
+        .mode-toggle-btn[aria-pressed="true"],
+        .mode-toggle-btn.active {
+            background: var(--bg-toggle-active);
+            color: var(--accent-blue-strong);
+            box-shadow: var(--shadow-toggle-active);
+        }
+
+        .mode-toggle-btn:focus-visible { outline: 2px solid var(--accent-blue); outline-offset: 2px; }
+
+        .timeframe-select {
+            padding: 0.35rem 0.75rem;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-color-light);
+            border-radius: 8px;
+            color: var(--text-main);
+            font-size: 0.8rem;
+            font-weight: 600;
+            font-family: inherit;
+            cursor: pointer;
+            outline: none;
+            transition: all 0.2s ease;
+        }
+
+        .timeframe-select:hover { border-color: var(--accent-blue); background: var(--bg-card-hover); }
+        .timeframe-select:focus { border-color: var(--accent-blue); box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2); }
+        .timeframe-select option { background: var(--bg-card); color: var(--text-main); }
+        .timeframe-select[hidden] { display: none; }
+
+        .chart-wrapper { position: relative; width: 100%; height: 340px; }
+
+        .ttm-callout-strip {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+            gap: 10px;
+            margin-bottom: 4px;
+        }
+
+        .ttm-callout-strip[hidden] { display: none; }
+
+        .ttm-callout-item {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: 10px;
+            padding: 10px 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+
+        .ttm-callout-label {
+            font-size: 0.72rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--text-muted);
+        }
+
+        .ttm-callout-value {
+            font-family: var(--font-mono);
+            font-size: 1.02rem;
+            font-weight: 700;
+            color: var(--text-main);
+        }
+
+        .ttm-callout-value.positive { color: var(--accent-green); }
+        .ttm-callout-value.warning { color: var(--accent-amber); }
+        .ttm-callout-value.negative { color: var(--accent-red); }
+        .ttm-callout-value.info { color: var(--accent-blue-text); }
+        .ttm-callout-sub { font-size: 0.74rem; color: var(--text-dim); line-height: 1.3; }
+
+        .chart-tooltip-dismiss-btn {
+            position: absolute;
+            top: 6px;
+            right: 6px;
+            z-index: 10;
+            display: none;
+            align-items: center;
+            gap: 4px;
+            min-height: 30px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            border: 1px solid var(--border-color-light);
+            background: var(--bg-card);
+            color: var(--text-main);
+            font-family: var(--font-sans);
+            font-size: 0.72rem;
+            font-weight: 600;
+            line-height: 1.2;
+            box-shadow: var(--shadow-dropdown);
+            cursor: pointer;
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+            transform: translateY(-4px);
+            transition: opacity 0.15s ease, transform 0.15s ease, visibility 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+        }
+
+        @media (hover: none), (pointer: coarse) {
+            .chart-tooltip-dismiss-btn { display: inline-flex; }
+        }
+
+        .chart-tooltip-dismiss-btn.visible {
+            opacity: 1;
+            visibility: visible;
+            pointer-events: auto;
+            transform: translateY(0);
+        }
+
+        /* Account Scorecard Table */
+        .table-wrapper {
+            overflow-x: auto;
+            max-inline-size: 100%;
+            container-type: inline-size;
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+        }
+
+        .table-wrapper:focus-visible { outline: 2px solid var(--accent-blue); outline-offset: 2px; }
+
+        table.breakdown-table {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 0;
+            font-size: 0.85rem;
+            --label-2: "Balance";
+            --label-3: "1M %";
+            --label-4: "YTD %";
+            --label-5: "1Y %";
+            --label-6: "Period / CAGR";
+            --label-7: "Max DD %";
+            --label-8: "Vol σ %";
+            --label-9: "TTM Yield";
+        }
+
+        table.breakdown-table thead {
+            background: var(--bg-table-thead);
+        }
+
+        table.breakdown-table tfoot {
+            background: var(--bg-table-tfoot);
+        }
+
+        table.breakdown-table tfoot th,
+        table.breakdown-table tfoot td {
+            background: var(--bg-table-tfoot);
+            border-top: 1px solid var(--border-color-light);
+            border-bottom: none;
+            font-weight: 700;
+            font-family: var(--font-mono);
+            text-align: right;
+            color: var(--text-main);
+        }
+
+        table.breakdown-table tfoot tr:first-child th,
+        table.breakdown-table tfoot tr:first-child td {
+            border-top: 2px solid var(--border-color-light);
+        }
+
+        table.breakdown-table tfoot th[scope="row"] {
+            position: sticky;
+            inset-inline-start: 0;
+            z-index: 3;
+            text-align: left;
+            background: var(--bg-table-tfoot);
+            color: var(--accent-blue-strong);
+            font-family: var(--font-sans);
+        }
+
+        table.breakdown-table th,
+        table.breakdown-table td {
+            padding: 0.8rem 0.95rem;
+            border-bottom: 1px solid var(--border-color);
+            white-space: nowrap;
+        }
+
+        table.breakdown-table thead th {
+            font-size: 0.72rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-muted);
+            text-align: right;
+            background: var(--bg-table-thead);
+        }
+
+        table.breakdown-table thead th[data-sort] {
+            cursor: pointer;
+            user-select: none;
+            transition: color 0.15s ease;
+        }
+
+        table.breakdown-table thead th[data-sort]:hover {
+            color: var(--text-main);
+        }
+
+        table.breakdown-table thead th.sorted-asc::after { content: " ▲"; font-size: 0.65rem; }
+        table.breakdown-table thead th.sorted-desc::after { content: " ▼"; font-size: 0.65rem; }
+
+        table.breakdown-table thead th:first-child {
+            text-align: left;
+            position: sticky;
+            inset-inline-start: 0;
+            z-index: 3;
+        }
+
+        table.breakdown-table tbody tr {
+            cursor: pointer;
+            transition: background 0.15s ease;
+        }
+
+        table.breakdown-table tbody tr:hover { background: var(--bg-card-hover); }
+
+        table.breakdown-table tbody tr.is-selected {
+            background: var(--bg-toggle-active);
+        }
+
+        table.breakdown-table tbody th[scope="row"] {
+            position: sticky;
+            inset-inline-start: 0;
+            z-index: 1;
+            background: var(--bg-card);
+            text-align: left;
+            font-family: var(--font-sans);
+            font-weight: 600;
+            color: var(--text-main);
+        }
+
+        table.breakdown-table tbody tr:hover th[scope="row"] { background: var(--bg-card-hover); }
+        table.breakdown-table tbody tr.is-selected th[scope="row"] { background: var(--bg-toggle-active); }
+
+        table.breakdown-table tbody td {
+            text-align: right;
+            font-family: var(--font-mono);
+            color: var(--text-main);
+        }
+
+        .acc-cell-main {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .acc-cell-name {
+            font-weight: 700;
+            color: var(--text-main);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .acc-cell-meta {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 0.72rem;
+            color: var(--text-dim);
+        }
+
+        .tax-pill {
+            display: inline-flex;
+            align-items: center;
+            padding: 1px 6px;
+            border-radius: 999px;
+            font-size: 0.66rem;
+            font-weight: 700;
+            letter-spacing: 0.02em;
+        }
+
+        .tax-pill.taxable {
+            background: var(--accent-green-bg);
+            color: var(--accent-green-pill-text);
+        }
+
+        .tax-pill.retirement {
+            background: var(--accent-purple-bg);
+            color: var(--accent-purple);
+        }
+
+        .method-pill {
+            display: inline-flex;
+            align-items: center;
+            padding: 1px 5px;
+            border-radius: 4px;
+            font-family: var(--font-mono);
+            font-size: 0.64rem;
+            font-weight: 600;
+            background: var(--bg-pill-neutral);
+            color: var(--text-muted);
+            border: 1px solid var(--border-subtle);
+        }
+
+        .cell-sub {
+            display: block;
+            font-size: 0.7rem;
+            font-weight: 500;
+            color: var(--text-dim);
+        }
+
+        .val-positive { color: var(--accent-green) !important; font-weight: 700; }
+        .val-negative { color: var(--accent-red) !important; font-weight: 700; }
+        .val-amber { color: var(--accent-amber) !important; font-weight: 700; }
+
+        @container (width < 720px) {
+            table.breakdown-table,
+            table.breakdown-table thead,
+            table.breakdown-table tbody,
+            table.breakdown-table tfoot,
+            table.breakdown-table tr,
+            table.breakdown-table th,
+            table.breakdown-table td { display: block; }
+            table.breakdown-table thead { display: none; }
+            table.breakdown-table tfoot { position: static; }
+            table.breakdown-table tbody tr,
+            table.breakdown-table tfoot tr {
+                border: 1px solid var(--border-color-light);
+                border-radius: 8px;
+                padding: 0.75rem;
+                margin-block-end: 1rem;
+                background: var(--bg-card);
+            }
+            table.breakdown-table tfoot tr {
+                background: var(--bg-table-tfoot);
+                border-color: rgba(96, 165, 250, 0.4);
+            }
+            table.breakdown-table tbody th[scope="row"],
+            table.breakdown-table tfoot th[scope="row"] {
+                position: sticky;
+                inset-block-start: 0;
+                z-index: 2;
+                background: var(--bg-surface);
+                padding: 0.5rem 0.75rem;
+                border-radius: 6px;
+                margin-block-end: 0.5rem;
+                border-bottom: none;
+                border-top: none;
+            }
+            table.breakdown-table tbody td,
+            table.breakdown-table tfoot td {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                padding: 0.45rem 0.25rem;
+                border-bottom: 1px solid var(--border-subtle);
+                border-top: none;
+                text-align: right;
+            }
+            table.breakdown-table tbody td:last-child,
+            table.breakdown-table tfoot td:last-child { border-bottom: none; }
+            table.breakdown-table td:nth-child(2)::before { content: var(--label-2); font-family: var(--font-sans); font-size: 0.78rem; color: var(--text-muted); font-weight: 500; }
+            table.breakdown-table td:nth-child(3)::before { content: var(--label-3); font-family: var(--font-sans); font-size: 0.78rem; color: var(--text-muted); font-weight: 500; }
+            table.breakdown-table td:nth-child(4)::before { content: var(--label-4); font-family: var(--font-sans); font-size: 0.78rem; color: var(--text-muted); font-weight: 500; }
+            table.breakdown-table td:nth-child(5)::before { content: var(--label-5); font-family: var(--font-sans); font-size: 0.78rem; color: var(--text-muted); font-weight: 500; }
+            table.breakdown-table td:nth-child(6)::before { content: var(--label-6); font-family: var(--font-sans); font-size: 0.78rem; color: var(--text-muted); font-weight: 500; }
+            table.breakdown-table td:nth-child(7)::before { content: var(--label-7); font-family: var(--font-sans); font-size: 0.78rem; color: var(--text-muted); font-weight: 500; }
+            table.breakdown-table td:nth-child(8)::before { content: var(--label-8); font-family: var(--font-sans); font-size: 0.78rem; color: var(--text-muted); font-weight: 500; }
+            table.breakdown-table td:nth-child(9)::before { content: var(--label-9); font-family: var(--font-sans); font-size: 0.78rem; color: var(--text-muted); font-weight: 500; }
+        }
+
+        /* Status Banner & Toast */
+        .status-banner {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-color-light);
+            border-radius: 12px;
+            padding: 1rem 1.25rem;
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+            font-size: 0.9rem;
+            color: var(--text-main);
+        }
+
+        .status-banner.show { display: flex; flex-wrap: wrap; }
+        .status-banner-link { color: var(--accent-blue-text); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+        .status-banner-link:hover { color: var(--accent-blue-strong); }
+
+        .toast {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            background: var(--bg-surface);
+            color: var(--text-main);
+            border: 1px solid var(--border-color-light);
+            border-radius: 10px;
+            padding: 0.75rem 1.15rem;
+            font-size: 0.875rem;
+            font-weight: 600;
+            box-shadow: var(--shadow-dropdown);
+            opacity: 0;
+            transform: translateY(12px);
+            pointer-events: none;
+            transition: opacity 0.25s ease, transform 0.25s ease;
+            z-index: 1000;
+        }
+
+        .toast.show { opacity: 1; transform: translateY(0); }
+
+        /* Shared egodevnull Footer */
+        .app-footer {
+            margin-top: 3rem;
+            padding: 40px 0;
+            border-top: 1px solid var(--border-subtle);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 16px;
+            color: var(--text-muted);
+            flex-direction: row;
+        }
+
+        .footer-brand {
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            font-weight: 700;
+            font-size: 0.95rem;
+            color: var(--text-main);
+            letter-spacing: -0.01em;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            transition: opacity 0.2s ease;
+        }
+
+        .footer-brand span { color: var(--accent-green); }
+
+        .app-footer-links { display: flex; align-items: center; gap: 1.25rem; font-size: 0.85rem; }
+        .app-footer-links a { color: var(--text-muted); text-decoration: none; display: inline-flex; align-items: center; gap: 6px; opacity: 0.8; transition: opacity 0.2s ease, color 0.2s ease; }
+        .app-footer-links a:hover { opacity: 1; color: var(--text-main); }
+        .footer-copyright { font-size: 0.82rem; color: var(--text-dim, #64748b); display: flex; align-items: center; gap: 6px; }
+
+        @media (max-width: 600px) {
+            .dashboard-container { gap: 1.15rem; padding: 0.85rem; }
+            .controls-bar { padding: 0.65rem 0.85rem; gap: 8px; border-radius: 10px; }
+            .kpi-grid { grid-template-columns: repeat(2, 1fr); gap: 0.5rem; }
+            .kpi-grid>.kpi-card:last-child:nth-child(odd) { grid-column: span 2; }
+            .kpi-card { padding: 0.7rem 0.75rem; gap: 0.25rem; border-radius: 8px; }
+            .kpi-label { font-size: 0.65rem; }
+            .kpi-value { font-size: 1.15rem; }
+            .kpi-subtext { font-size: 0.7rem; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { scroll-behavior: auto !important; }
+            .kpi-card:hover { transform: none; }
+            .dashboard-container.is-loading .kpi-value::after,
+            .dashboard-container.is-loading .kpi-subtext::after { animation: none; opacity: 0.65; }
+            dialog.kpi-modal-dialog,
+            dialog.kpi-modal-dialog::backdrop,
+            .menu-dropdown[popover],
+            .toast,
+            .chart-tooltip-dismiss-btn {
+                transition-duration: 0.1s;
+                transform: none;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <!-- Sticky Header -->
+    <header class="header">
+        <div class="header-container">
+            <div class="header-left">
+                <a href="/" class="back-btn" title="Back to Home">←</a>
+                <h1 class="header-title">
+                    <span class="header-icon">💼</span>
+                    <span class="header-text">Investments</span>
+                </h1>
+            </div>
+            <div class="header-right">
+                <button type="button" class="theme-toggle-btn" id="themeToggleBtn" onclick="toggleColorScheme()"
+                    title="Toggle Light / Dark Theme">
+                    <span class="if-dark" style="display: inline-flex; align-items: center;">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="5"></circle>
+                            <line x1="12" y1="1" x2="12" y2="3"></line>
+                            <line x1="12" y1="21" x2="12" y2="23"></line>
+                            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+                            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+                            <line x1="1" y1="12" x2="3" y2="12"></line>
+                            <line x1="21" y1="12" x2="23" y2="12"></line>
+                            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+                            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+                        </svg>
+                        <span class="sr-only">Switch to light theme</span>
+                    </span>
+                    <span class="if-light" style="display: inline-flex; align-items: center;">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                        </svg>
+                        <span class="sr-only">Switch to dark theme</span>
+                    </span>
+                </button>
+                <div style="position: relative;">
+                    <button type="button" class="hamburger-btn" id="menuToggle" popovertarget="menuDropdown"
+                        aria-controls="menuDropdown" aria-expanded="false" aria-label="Open Menu">
+                        <span class="hamburger-bar"></span>
+                        <span class="hamburger-bar"></span>
+                        <span class="hamburger-bar"></span>
+                    </button>
+                    <nav class="menu-dropdown" id="menuDropdown" popover="auto" aria-label="Navigation Menu">
+                        <button type="button" class="menu-item action-item" id="menuRefreshBtn"
+                            onclick="triggerRefreshFromMenu(event)">
+                            <span id="menuRefreshIcon" aria-hidden="true">🔄</span>
+                            <span id="menuRefreshText">Refresh Data</span>
+                        </button>
+                        <hr class="menu-divider" aria-hidden="true">
+                        <a href="/" class="menu-item">
+                            <span aria-hidden="true">🏡</span>
+                            <span>Receipt Sync</span>
+                        </a>
+                        <a href="/spending" class="menu-item">
+                            <span aria-hidden="true">📊</span>
+                            <span>Spending Report</span>
+                        </a>
+                        <a href="/net-worth" class="menu-item">
+                            <span aria-hidden="true">📈</span>
+                            <span>Net Worth</span>
+                        </a>
+                        <a href="/investments" class="menu-item active-route" aria-current="page">
+                            <span aria-hidden="true">💼</span>
+                            <span>Investments</span>
+                        </a>
+                        <a href="/fire" class="menu-item">
+                            <span aria-hidden="true">🔥</span>
+                            <span>FIRE Dashboard</span>
+                        </a>
+                        <hr class="menu-divider" aria-hidden="true">
+                        <a href="#" id="updateAppLink" class="menu-item">
+                            <span aria-hidden="true">🔄</span>
+                            <span>Update App</span>
+                        </a>
+                    </nav>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Dashboard Container -->
+    <main class="dashboard-container is-loading" id="dashboardContainer" aria-busy="true">
+
+        <!-- Sticky Controls Bar -->
+        <div class="controls-bar" id="controlsBar">
+            <div class="controls-left">
+                <div class="control-group">
+                    <label for="scopeFilterSelect" class="control-label">Scope:</label>
+                    <select id="scopeFilterSelect" class="timeframe-select" onchange="onFilterChanged()">
+                        <option value="all" selected>All Investments</option>
+                        <option value="taxable">Taxable Only</option>
+                        <option value="retirement">Retirement Only</option>
+                    </select>
+                </div>
+
+                <div class="control-group">
+                    <label for="startPeriodSelect" class="control-label">Timeframe:</label>
+                    <select id="startPeriodSelect" class="timeframe-select" onchange="onFilterChanged()">
+                        <option value="all" selected>All-Time</option>
+                        <option value="trailing_12m">Trailing 12 Months</option>
+                        <option value="ytd">Year-to-Date (YTD)</option>
+                    </select>
+                </div>
+
+                <button type="button" class="benchmark-toggle-btn" id="benchmarkToggleBtn" aria-pressed="true"
+                    onclick="toggleBenchmark()" title="Show or hide S&amp;P 500 (SPY) benchmark">
+                    <span>📐</span>
+                    <span>S&amp;P 500 (SPY)</span>
+                </button>
+            </div>
+
+            <div class="action-group">
+                <div id="freshnessContainer" role="status" aria-live="polite" aria-atomic="true">
+                    <span class="freshness-pill">
+                        <span class="spinner"></span> Checking data...
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Status / Auth Banner -->
+        <div class="status-banner" id="statusBanner" role="status" aria-live="polite">
+            <span id="statusBannerText">No per-account investments data found yet. Click Refresh Data in the menu to sync.</span>
+        </div>
+
+        <!-- Executive KPI Summary Strip -->
+        <section aria-label="Portfolio Investment Summary KPIs">
+            <div class="kpi-grid">
+                <div class="kpi-card accent-blue">
+                    <div class="kpi-header">
+                        <span class="kpi-label">Total Investments</span>
+                        <button type="button" class="kpi-info-btn" onclick="openKpiModal('total_bal', event)"
+                            aria-label="Info about Total Investments">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                <circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line>
+                            </svg>
+                        </button>
+                    </div>
+                    <div class="kpi-value" id="kpiTotalBal">—</div>
+                    <div class="kpi-subtext" id="kpiTotalBalSub">Loading...</div>
+                </div>
+
+                <div class="kpi-card accent-emerald">
+                    <div class="kpi-header">
+                        <span class="kpi-label" id="kpiReturnLabel">Portfolio Return</span>
+                        <button type="button" class="kpi-info-btn" onclick="openKpiModal('port_return', event)"
+                            aria-label="Info about Portfolio Return">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                <circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line>
+                            </svg>
+                        </button>
+                    </div>
+                    <div class="kpi-value" id="kpiPortReturn">—</div>
+                    <div class="kpi-subtext" id="kpiPortReturnSub">Loading...</div>
+                </div>
+
+                <div class="kpi-card accent-green">
+                    <div class="kpi-header">
+                        <span class="kpi-label">TTM Passive Yield</span>
+                        <button type="button" class="kpi-info-btn" onclick="openKpiModal('ttm_yield', event)"
+                            aria-label="Info about TTM Passive Yield">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                <circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line>
+                            </svg>
+                        </button>
+                    </div>
+                    <div class="kpi-value" id="kpiTtmYield">—</div>
+                    <div class="kpi-subtext" id="kpiTtmYieldSub">Loading...</div>
+                </div>
+
+                <div class="kpi-card accent-purple">
+                    <div class="kpi-header">
+                        <span class="kpi-label">Spendable vs. Locked</span>
+                        <button type="button" class="kpi-info-btn" onclick="openKpiModal('spendable_locked', event)"
+                            aria-label="Info about Spendable vs Locked Yield">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                <circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line>
+                            </svg>
+                        </button>
+                    </div>
+                    <div class="kpi-value" id="kpiSpendable">—</div>
+                    <div class="kpi-subtext" id="kpiSpendableSub">Loading...</div>
+                </div>
+
+                <div class="kpi-card accent-amber">
+                    <div class="kpi-header">
+                        <span class="kpi-label">Leaders &amp; Risk</span>
+                        <button type="button" class="kpi-info-btn" onclick="openKpiModal('leaders', event)"
+                            aria-label="Info about Leaders and Risk">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                <circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line>
+                            </svg>
+                        </button>
+                    </div>
+                    <div class="kpi-value" id="kpiLeader">—</div>
+                    <div class="kpi-subtext" id="kpiLeaderSub">Loading...</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Section 1: All-Accounts Scorecard Table -->
+        <section class="section-card">
+            <div class="section-header">
+                <div class="section-title-group">
+                    <h2 class="section-title">📋 Investment Accounts Scorecard</h2>
+                    <p class="section-subtitle" id="scorecardSubtitle">Click any column header to sort · click an account row to inspect its monthly &amp; annual returns below</p>
+                </div>
+                <span class="section-badge" id="accountsCountBadge">0 Accounts</span>
+            </div>
+            <div class="table-wrapper" tabindex="0" aria-label="Per-Account Investment Scorecard Table">
+                <table class="breakdown-table" id="scorecardTable">
+                    <thead>
+                        <tr>
+                            <th scope="col" data-sort="name">Account</th>
+                            <th scope="col" data-sort="balance" class="sorted-desc">Balance</th>
+                            <th scope="col" data-sort="ret1m">1M %</th>
+                            <th scope="col" data-sort="retYtd">YTD %</th>
+                            <th scope="col" data-sort="ret1y">1Y %</th>
+                            <th scope="col" data-sort="retPeriod" id="thPeriodReturn">CAGR %</th>
+                            <th scope="col" data-sort="maxDd">Max DD %</th>
+                            <th scope="col" data-sort="vol">Vol σ %</th>
+                            <th scope="col" data-sort="yieldDollars">TTM Yield</th>
+                        </tr>
+                    </thead>
+                    <tbody id="scorecardTableBody"></tbody>
+                    <tfoot id="scorecardTableFoot"></tfoot>
+                </table>
+            </div>
+        </section>
+
+        <!-- Charts Stack -->
+        <div class="charts-stack">
+
+            <!-- Section 2: Multi-Account Performance Comparison -->
+            <section class="section-card">
+                <div class="section-header">
+                    <div class="section-title-group">
+                        <h2 class="section-title" id="comparisonChartTitle">📊 Multi-Account Annual Returns (%)</h2>
+                        <p class="section-subtitle" id="comparisonChartSubtitle">Calendar-year TWR comparison across investment accounts vs. S&amp;P 500 (SPY)</p>
+                    </div>
+                    <div class="chart-controls">
+                        <div class="mode-toggle-group" role="group" aria-label="Account Comparison Mode">
+                            <button type="button" class="mode-toggle-btn active" id="compViewAnnualBtn"
+                                aria-pressed="true" onclick="setComparisonChartMode('annual')">Annual Returns (%)</button>
+                            <button type="button" class="mode-toggle-btn" id="compViewGrowthBtn"
+                                aria-pressed="false" onclick="setComparisonChartMode('growth10k')">Growth of $10k</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="chart-wrapper">
+                    <canvas id="comparisonChart"></canvas>
+                </div>
+            </section>
+
+            <!-- Section 3: Single-Account Deep Dive -->
+            <section class="section-card" id="singleAccountSection">
+                <div class="section-header">
+                    <div class="section-title-group">
+                        <h2 class="section-title" id="detailChartTitle">🔍 Account Deep Dive: Monthly Returns</h2>
+                        <p class="section-subtitle" id="detailChartSubtitle">Monthly &amp; annual returns and drawdown compared against S&amp;P 500 (SPY)</p>
+                    </div>
+                    <div class="chart-controls">
+                        <select id="selectedAccountSelect" class="timeframe-select" aria-label="Select Account for Deep Dive"
+                            onchange="onSelectedAccountChanged()"></select>
+                        <div class="mode-toggle-group" role="group" aria-label="Account Detail Mode">
+                            <button type="button" class="mode-toggle-btn active" id="detailModeMonthlyBtn"
+                                aria-pressed="true" onclick="setDetailChartMode('monthly')">Monthly</button>
+                            <button type="button" class="mode-toggle-btn" id="detailModeAnnualBtn"
+                                aria-pressed="false" onclick="setDetailChartMode('annual')">Annual</button>
+                            <button type="button" class="mode-toggle-btn" id="detailModeDrawdownBtn"
+                                aria-pressed="false" onclick="setDetailChartMode('drawdown')">Drawdown</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="ttm-callout-strip" id="accountDetailCallout" aria-live="polite"></div>
+                <div class="chart-wrapper">
+                    <canvas id="accountDetailChart"></canvas>
+                </div>
+            </section>
+
+            <!-- Section 4: Per-Account Passive Income & Yield Engine -->
+            <section class="section-card">
+                <div class="section-header">
+                    <div class="section-title-group">
+                        <h2 class="section-title" id="yieldChartTitle">💵 Passive Income &amp; Yield Engine by Account</h2>
+                        <p class="section-subtitle" id="yieldChartSubtitle">Trailing-12M dividends, interest, and capital gains per account (excluding incomplete current month)</p>
+                    </div>
+                    <div class="chart-controls">
+                        <select id="yieldAccountSelect" class="timeframe-select" aria-label="Select Account for Monthly Passive Income"
+                            onchange="onYieldAccountChanged()" hidden></select>
+                        <div class="mode-toggle-group" role="group" aria-label="Yield Chart Display Mode">
+                            <button type="button" class="mode-toggle-btn active" id="yieldModeAllBtn"
+                                aria-pressed="true" onclick="setYieldChartMode('all')">All Accounts ($ &amp; %)</button>
+                            <button type="button" class="mode-toggle-btn" id="yieldModeMonthlyBtn"
+                                aria-pressed="false" onclick="setYieldChartMode('monthly')">Monthly by Account</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="ttm-callout-strip" id="yieldSummaryStrip" aria-live="polite"></div>
+                <div class="chart-wrapper">
+                    <canvas id="accountYieldChart"></canvas>
+                </div>
+            </section>
+
+            <!-- Section 5: Risk vs. Return Scatter Map -->
+            <section class="section-card">
+                <div class="section-header">
+                    <div class="section-title-group">
+                        <h2 class="section-title" id="riskChartTitle">⚖️ Risk vs. Return Map (Volatility vs. Return)</h2>
+                        <p class="section-subtitle" id="riskChartSubtitle">Annualized volatility vs. return per account (bubble size = current balance) vs. S&amp;P 500 (SPY)</p>
+                    </div>
+                </div>
+                <div class="chart-wrapper">
+                    <canvas id="riskReturnChart"></canvas>
+                </div>
+            </section>
+        </div>
+
+        <!-- Standard egodevnull Footer -->
+        <!-- APP_FOOTER -->
+    </main>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+
+    <!-- KPI Educational Info Modal -->
+    <dialog id="kpiInfoModal" class="kpi-modal-dialog" closedby="any" aria-labelledby="kpiModalTitle">
+        <div class="kpi-modal-card">
+            <div class="kpi-modal-header">
+                <div class="kpi-modal-title-wrap">
+                    <span class="kpi-modal-icon" id="kpiModalIcon" aria-hidden="true">💼</span>
+                    <h2 class="kpi-modal-title" id="kpiModalTitle">Metric Info</h2>
+                </div>
+                <form method="dialog">
+                    <button type="submit" class="kpi-modal-close" aria-label="Close modal">&times;</button>
+                </form>
+            </div>
+            <div class="kpi-modal-body">
+                <div class="kpi-modal-section">
+                    <div class="kpi-modal-section-title">📐 How It Is Calculated</div>
+                    <div class="kpi-modal-section-content" id="kpiModalCalc"></div>
+                </div>
+                <div class="kpi-modal-section">
+                    <div class="kpi-modal-section-title">💡 How to Use It</div>
+                    <div class="kpi-modal-section-content" id="kpiModalUsage"></div>
+                </div>
+            </div>
+            <div class="kpi-modal-footer">
+                <form method="dialog">
+                    <button type="submit" class="kpi-modal-gotit-btn" autofocus>Got it</button>
+                </form>
+            </div>
+        </div>
+    </dialog>
+
+    <script>
+        let rawPayload = null;
+        let currentView = null;
+        let pollTimer = null;
+        let lastUpdatedAt = null;
+        let showBenchmark = true;
+        let comparisonChartMode = 'annual';
+        let detailChartMode = 'monthly';
+        let yieldChartMode = 'all';
+        let selectedAccountId = null;
+        let selectedYieldAccountId = null;
+        let sortColumn = 'balance';
+        let sortDirection = 'desc';
+
+        let comparisonChartInstance = null;
+        let accountDetailChartInstance = null;
+        let accountYieldChartInstance = null;
+        let riskReturnChartInstance = null;
+
+        const STORAGE_KEY_SCOPE = 'monarch_inv_scope';
+        const STORAGE_KEY_PERIOD = 'monarch_inv_period';
+        const STORAGE_KEY_BENCHMARK = 'monarch_inv_benchmark';
+        const SESSION_KEY_AUTOSYNC = 'mm_inv_autosync_attempted';
+        const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+        const KPI_EXPLANATIONS = {
+            total_bal: {
+                icon: '💼',
+                title: 'Total Investments',
+                calc: '<p>Sum of month-end balances across all active investment accounts (excluding depository cash, liabilities, hidden, or excluded accounts).</p><div class="kpi-formula-box">Total = Taxable Brokerage + Retirement (Traditional, Roth, HSA, 529)</div>',
+                usage: '<p>Shows total invested capital and how much sits in immediately accessible <strong>Taxable</strong> accounts vs. tax-advantaged <strong>Retirement</strong> accounts.</p>'
+            },
+            port_return: {
+                icon: '📈',
+                title: 'Portfolio Return (Modified Dietz TWR)',
+                calc: '<p>Balance-weighted monthly Time-Weighted Return (TWR) across active accounts, chained over the chosen timeframe. Uses <strong>CAGR</strong> when ≥ 12 months are covered, and un-annualized <strong>Period Return</strong> on shorter windows.</p><div class="kpi-formula-box">Monthly TWR = (End − Start − Net Flow) ÷ (Start + 0.5 × Net Flow)</div>',
+                usage: '<p>Measures true investment performance net of deposits and withdrawals, then compares directly against the <strong>S&amp;P 500 (SPY Total Return)</strong> benchmark over identical calendar months.</p>'
+            },
+            ttm_yield: {
+                icon: '💵',
+                title: 'TTM Passive Yield',
+                calc: '<p>Sum of Dividends, Interest, and Capital Gains across the last 12 <em>completed</em> calendar months per account (excluding an incomplete current month like mid-December).</p><div class="kpi-formula-box">Effective Yield % = TTM Passive Income ÷ Avg TTM Balance</div>',
+                usage: '<p>Highlights how much steady cash yield your investments produce annually and monthly, separated cleanly from market price fluctuations.</p>'
+            },
+            spendable_locked: {
+                icon: '🏦',
+                title: 'Spendable vs. Locked Yield',
+                calc: '<p>Splits TTM investment yield by account tax classification: <strong>Taxable Brokerage</strong> yield is immediately spendable without retirement withdrawal rules, while <strong>Retirement</strong> yield remains tax-sheltered.</p>',
+                usage: '<p>Critical when living off dividends and interest before 59½ (or managing RMD/Roth conversion buffers): shows which portion of investment income can directly fund everyday living expenses.</p>'
+            },
+            leaders: {
+                icon: '🏆',
+                title: 'Leaders & Risk Metrics',
+                calc: '<p>Identifies the top-returning account (period TWR / CAGR) and top-yielding account ($ and %) within your current Scope &amp; Timeframe filter.</p><div class="kpi-formula-box">Vol (σ) = Sample StDev(Monthly TWR) × √12 · Max DD = Min TWR Peak-to-Trough %</div>',
+                usage: '<p>Use the Scorecard table and Risk vs. Return map to spot accounts delivering strong yield/return with controlled drawdowns vs. concentrated volatile sleeves.</p>'
+            }
+        };
+
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function formatMonthHuman(monthStr) {
+            if (!monthStr || typeof monthStr !== 'string') return '';
+            const parts = monthStr.split('-');
+            if (parts.length < 2) return monthStr;
+            const yr = parts[0];
+            const mIdx = parseInt(parts[1], 10) - 1;
+            if (mIdx >= 0 && mIdx < 12) return `${SHORT_MONTHS[mIdx]} ${yr}`;
+            return monthStr;
+        }
+
+        function formatCurrency0(val) {
+            const num = Number(val) || 0;
+            const sign = num < 0 ? '-' : '';
+            return sign + '$' + Math.round(Math.abs(num)).toLocaleString('en-US');
+        }
+
+        function formatSignedCurrency0(val) {
+            const num = Number(val) || 0;
+            const sign = num >= 0 ? '+' : '-';
+            return sign + '$' + Math.round(Math.abs(num)).toLocaleString('en-US');
+        }
+
+        function formatCurrency2(val) {
+            const num = Number(val) || 0;
+            const sign = num < 0 ? '-' : '';
+            return sign + '$' + Math.abs(num).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+
+        function formatSignedCurrency2(val) {
+            const num = Number(val) || 0;
+            const sign = num >= 0 ? '+' : '-';
+            return sign + '$' + Math.abs(num).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+
+        function formatSignedPct(val, decimals = 2) {
+            if (val === null || val === undefined || Number.isNaN(Number(val))) return '—';
+            const num = Number(val);
+            const sign = num >= 0 ? '+' : '';
+            return sign + num.toFixed(decimals) + '%';
+        }
+
+        function formatPctOrDash(val, decimals = 2) {
+            if (val === null || val === undefined || Number.isNaN(Number(val))) return '—';
+            return Number(val).toFixed(decimals) + '%';
+        }
+
+        function formatCompactAxisDollar(value) {
+            const sign = value < 0 ? '-' : '';
+            const absVal = Math.abs(value);
+            if (absVal >= 1e6) return sign + '$' + (absVal / 1e6).toFixed(2) + 'M';
+            if (absVal >= 1e3) return sign + '$' + (absVal / 1e3).toFixed(0) + 'k';
+            return sign + '$' + Math.round(absVal).toLocaleString('en-US');
+        }
+
+        let toastTimeout = null;
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            if (!toast) return;
+            if (toastTimeout) clearTimeout(toastTimeout);
+            toast.textContent = message;
+            toast.classList.add('show');
+            toastTimeout = setTimeout(() => toast.classList.remove('show'), 3200);
+        }
+
+        function openKpiModal(metricKey, event) {
+            if (event) event.stopPropagation();
+            const info = KPI_EXPLANATIONS[metricKey];
+            const modal = document.getElementById('kpiInfoModal');
+            if (!info || !modal) return;
+            const iconEl = document.getElementById('kpiModalIcon');
+            const titleEl = document.getElementById('kpiModalTitle');
+            const calcEl = document.getElementById('kpiModalCalc');
+            const usageEl = document.getElementById('kpiModalUsage');
+            if (iconEl) iconEl.textContent = info.icon;
+            if (titleEl) titleEl.textContent = info.title;
+            if (calcEl) calcEl.innerHTML = info.calc;
+            if (usageEl) usageEl.innerHTML = info.usage;
+            if (typeof modal.showModal === 'function') {
+                modal.showModal();
+            } else {
+                modal.setAttribute('open', '');
+            }
+        }
+
+        function setupKpiDialogFallback() {
+            const modal = document.getElementById('kpiInfoModal');
+            if (!modal) return;
+            modal.addEventListener('click', (e) => {
+                if (e.target === modal) modal.close();
+            });
+        }
+
+        function computeCoveredMonths(rows) {
+            if (!Array.isArray(rows) || rows.length === 0) return 0;
+            const last = rows[rows.length - 1];
+            const mStr = String(last.month || '');
+            const yr = parseInt(mStr.slice(0, 4), 10);
+            const mo = parseInt(mStr.slice(5, 7), 10);
+            if (!yr || !mo) return rows.length;
+            const daysInMo = new Date(Date.UTC(yr, mo, 0)).getUTCDate();
+            let frac = 1;
+            const ed = String(last.end_date || '');
+            if (ed.slice(0, 7) === mStr) {
+                const d = parseInt(ed.slice(8, 10), 10);
+                if (d > 0) frac = Math.min(1, d / daysInMo);
+            }
+            return (rows.length - 1) + frac;
+        }
+
+        function computeSliceStats(rows, returnKey = 'twr_percent') {
+            if (!Array.isArray(rows) || rows.length === 0) {
+                return {
+                    rows: [],
+                    annualReturns: {},
+                    ret1m: 0,
+                    retYtd: 0,
+                    ret1y: null,
+                    totalReturn: 0,
+                    periodReturn: 0,
+                    isAnnualized: false,
+                    vol: null,
+                    maxDd: 0
+                };
+            }
+            let cumFactor = 1.0;
+            let peak10k = 10000.0;
+            let maxDd = 0.0;
+            const byYear = {};
+            const returns = [];
+
+            const reChained = rows.map(r => {
+                const ret = Number(r[returnKey] ?? r.twr_percent ?? r.return_percent ?? 0);
+                returns.push(ret);
+                cumFactor *= (1 + ret / 100);
+                const g10k = Number((10000 * cumFactor).toFixed(2));
+                if (g10k > peak10k) peak10k = g10k;
+                const dd = peak10k > 0 ? Number((((g10k - peak10k) / peak10k) * 100).toFixed(2)) : 0;
+                if (dd < maxDd) maxDd = dd;
+
+                const yr = String(r.month || '').slice(0, 4);
+                if (yr.length === 4) {
+                    if (!byYear[yr]) byYear[yr] = [];
+                    byYear[yr].push({ ret, row: r });
+                }
+                return {
+                    ...r,
+                    slice_return_percent: Number(ret.toFixed(2)),
+                    slice_growth_10k: g10k,
+                    slice_drawdown_percent: dd
+                };
+            });
+
+            const annualReturns = {};
+            Object.keys(byYear).sort().forEach(yr => {
+                const list = byYear[yr];
+                let yf = 1.0;
+                let inc = 0;
+                for (const item of list) {
+                    yf *= (1 + item.ret / 100);
+                    inc += Number(item.row.passive_income || 0);
+                }
+                annualReturns[yr] = {
+                    return_percent: Number(((yf - 1) * 100).toFixed(2)),
+                    passive_income: Number(inc.toFixed(2)),
+                    months_count: list.length,
+                    is_ytd: list.length < 12
+                };
+            });
+
+            const ret1m = Number(returns[returns.length - 1].toFixed(2));
+            const latestYr = String(rows[rows.length - 1].month || '').slice(0, 4);
+            const retYtd = annualReturns[latestYr] ? annualReturns[latestYr].return_percent : ret1m;
+
+            let ret1y = null;
+            if (rows.length >= 12) {
+                let f1y = 1.0;
+                for (const r of returns.slice(-12)) f1y *= (1 + r / 100);
+                ret1y = Number(((f1y - 1) * 100).toFixed(2));
+            }
+
+            const totalReturn = Number(((cumFactor - 1) * 100).toFixed(2));
+            const covered = computeCoveredMonths(rows);
+            const isAnnualized = covered >= 11.95;
+            const periodReturn = (isAnnualized && covered > 0 && cumFactor > 0)
+                ? Number(((Math.pow(cumFactor, 12 / covered) - 1) * 100).toFixed(2))
+                : totalReturn;
+
+            let vol = null;
+            if (returns.length >= 3) {
+                const mean = returns.reduce((s, x) => s + x, 0) / returns.length;
+                const variance = returns.reduce((s, x) => s + Math.pow(x - mean, 2), 0) / (returns.length - 1);
+                vol = Number((Math.sqrt(Math.max(0, variance)) * Math.sqrt(12)).toFixed(2));
+            }
+
+            return {
+                rows: reChained,
+                annualReturns,
+                ret1m,
+                retYtd,
+                ret1y,
+                totalReturn,
+                periodReturn,
+                isAnnualized,
+                vol,
+                maxDd: Number(maxDd.toFixed(2))
+            };
+        }
+
+        function filterRowsByPeriod(rows, startPeriod) {
+            if (!Array.isArray(rows) || rows.length === 0) return [];
+            if (!startPeriod || startPeriod === 'all') return rows;
+            if (startPeriod === 'trailing_12m') return rows.slice(-12);
+            if (startPeriod === 'ytd') {
+                const latestYr = String(rows[rows.length - 1].month || '').slice(0, 4);
+                return rows.filter(r => String(r.month || '') >= `${latestYr}-01`);
+            }
+            if (startPeriod.startsWith('year:')) {
+                const yr = startPeriod.slice(5);
+                return rows.filter(r => String(r.month || '').startsWith(yr));
+            }
+            return rows.filter(r => String(r.month || '') >= startPeriod);
+        }
+
+        function populateTimeframeOptions(allMonths) {
+            const select = document.getElementById('startPeriodSelect');
+            if (!select || !Array.isArray(allMonths) || allMonths.length === 0) return;
+            const currentVal = select.value || 'all';
+            const firstMonth = allMonths[0];
+            const years = Array.from(new Set(allMonths.map(m => String(m).slice(0, 4)).filter(Boolean))).sort().reverse();
+
+            const opts = [
+                { val: 'all', label: `All-Time (since ${formatMonthHuman(firstMonth) || firstMonth})` },
+                { val: 'trailing_12m', label: 'Trailing 12 Months' },
+                { val: 'ytd', label: 'Year-to-Date (YTD)' }
+            ];
+            for (const yr of years) {
+                opts.push({ val: `year:${yr}`, label: `${yr} Calendar Year` });
+            }
+
+            select.innerHTML = '';
+            for (const o of opts) {
+                const el = document.createElement('option');
+                el.value = o.val;
+                el.textContent = o.label;
+                select.appendChild(el);
+            }
+            select.value = opts.some(o => o.val === currentVal) ? currentVal : 'all';
+        }
+
+        function computeFilteredInvestmentsView(payload, scope = 'all', startPeriod = 'all') {
+            const rawAccounts = Array.isArray(payload?.accounts) ? payload.accounts : [];
+            const scopedAccounts = rawAccounts.filter(acc => {
+                if (scope === 'taxable') return acc.tax_bucket === 'taxable';
+                if (scope === 'retirement') return acc.tax_bucket === 'retirement';
+                return true;
+            });
+
+            const monthSet = new Set();
+            scopedAccounts.forEach(acc => {
+                (acc.monthly_history || []).forEach(r => {
+                    if (r && r.month) monthSet.add(r.month);
+                });
+            });
+            const allMonths = Array.from(monthSet).sort();
+            const targetMonths = filterRowsByPeriod(allMonths.map(m => ({ month: m })), startPeriod).map(x => x.month);
+            const targetMonthSet = new Set(targetMonths);
+
+            const processedAccounts = scopedAccounts.map(acc => {
+                const sliced = (acc.monthly_history || []).filter(r => targetMonthSet.has(r.month));
+                const stats = computeSliceStats(sliced, 'twr_percent');
+                const periodPassiveIncome = Number(sliced.reduce((s, r) => s + Number(r.passive_income || 0), 0).toFixed(2));
+                return {
+                    ...acc,
+                    slice_monthly: stats.rows,
+                    slice_annual: stats.annualReturns,
+                    slice_1m: sliced.length ? stats.ret1m : acc.return_1m_percent,
+                    slice_ytd: sliced.length ? stats.retYtd : acc.return_ytd_percent,
+                    slice_1y: sliced.length >= 12 ? stats.ret1y : (startPeriod === 'all' ? acc.return_1y_percent : null),
+                    slice_period_return: stats.periodReturn,
+                    slice_total_return: stats.totalReturn,
+                    slice_is_annualized: stats.isAnnualized,
+                    slice_vol: stats.vol,
+                    slice_max_dd: stats.maxDd,
+                    slice_passive_income: periodPassiveIncome
+                };
+            }).filter(acc => acc.slice_monthly.length > 0 || startPeriod === 'all');
+
+            const totalBal = Number(processedAccounts.reduce((s, a) => s + Number(a.current_balance || 0), 0).toFixed(2));
+            const taxableBal = Number(processedAccounts.filter(a => a.tax_bucket === 'taxable').reduce((s, a) => s + Number(a.current_balance || 0), 0).toFixed(2));
+            const retirementBal = Number(processedAccounts.filter(a => a.tax_bucket === 'retirement').reduce((s, a) => s + Number(a.current_balance || 0), 0).toFixed(2));
+            const totalTtmIncome = Number(processedAccounts.reduce((s, a) => s + Number(a.ttm_passive_income || 0), 0).toFixed(2));
+            const spendableTtm = Number(processedAccounts.filter(a => a.tax_bucket === 'taxable').reduce((s, a) => s + Number(a.ttm_passive_income || 0), 0).toFixed(2));
+            const lockedTtm = Number(processedAccounts.filter(a => a.tax_bucket === 'retirement').reduce((s, a) => s + Number(a.ttm_passive_income || 0), 0).toFixed(2));
+
+            processedAccounts.forEach(a => {
+                a.scope_balance_share = totalBal > 0 ? Number(((a.current_balance / totalBal) * 100).toFixed(1)) : 0;
+                a.scope_income_share = totalTtmIncome > 0 ? Number(((a.ttm_passive_income / totalTtmIncome) * 100).toFixed(1)) : 0;
+            });
+
+            // Reconstruct balance-weighted portfolio curve over targetMonths for the scoped accounts
+            const accLookup = new Map();
+            processedAccounts.forEach(a => {
+                const mMap = new Map();
+                (a.slice_monthly || []).forEach(r => mMap.set(r.month, r));
+                accLookup.set(a.id, mMap);
+            });
+
+            const portMonthlyRaw = [];
+            for (const mKey of targetMonths) {
+                let wSum = 0;
+                let wRetSum = 0;
+                let endDate = `${mKey}-28`;
+                let pInc = 0;
+                for (const a of processedAccounts) {
+                    const row = accLookup.get(a.id)?.get(mKey);
+                    if (!row) continue;
+                    if (row.end_date && row.end_date > endDate) endDate = row.end_date;
+                    pInc += Number(row.passive_income || 0);
+                    const w = Number(row.start_balance || 0);
+                    if (w > 0 && !row.is_funding_month) {
+                        wSum += w;
+                        wRetSum += w * Number(row.twr_percent || 0);
+                    }
+                }
+                const twrPct = wSum > 0 ? Number((wRetSum / wSum).toFixed(2)) : 0;
+                portMonthlyRaw.push({ month: mKey, end_date: endDate, twr_percent: twrPct, passive_income: Number(pInc.toFixed(2)) });
+            }
+            const portfolioStats = computeSliceStats(portMonthlyRaw, 'twr_percent');
+
+            // Align S&P 500 benchmark strictly to targetMonths
+            const rawBenchRows = Array.isArray(payload?.benchmark?.monthly_history) ? payload.benchmark.monthly_history : [];
+            const benchSliced = rawBenchRows.filter(r => targetMonthSet.has(r.month));
+            const benchStats = computeSliceStats(benchSliced, 'return_percent');
+
+            // Compute weighted average TTM portfolio yield
+            const weightedYieldDenom = processedAccounts.reduce((s, a) => s + (a.ttm_yield_percent > 0 || a.current_balance > 0 ? Number(a.current_balance || 0) : 0), 0);
+            const portfolioTtmYieldPct = weightedYieldDenom > 0 ? Number(((totalTtmIncome / weightedYieldDenom) * 100).toFixed(2)) : 0;
+
+            return {
+                scope,
+                startPeriod,
+                allMonths,
+                targetMonths,
+                accounts: processedAccounts,
+                totalBal,
+                taxableBal,
+                retirementBal,
+                totalTtmIncome,
+                spendableTtm,
+                lockedTtm,
+                portfolioTtmYieldPct,
+                portfolioStats,
+                benchmark: {
+                    name: payload?.benchmark?.name || 'S&P 500 (SPY)',
+                    source: payload?.benchmark?.source || 'S&P 500 Total Return',
+                    stats: benchStats
+                }
+            };
+        }
+
+        function sortAccountsList(accounts) {
+            const list = [...accounts];
+            const dir = sortDirection === 'asc' ? 1 : -1;
+            const getSortVal = (a) => {
+                switch (sortColumn) {
+                    case 'name': return String(a.name || '').toLowerCase();
+                    case 'balance': return Number(a.current_balance || 0);
+                    case 'ret1m': return Number(a.slice_1m ?? -9999);
+                    case 'retYtd': return Number(a.slice_ytd ?? -9999);
+                    case 'ret1y': return Number(a.slice_1y ?? -9999);
+                    case 'retPeriod': return Number(a.slice_period_return ?? -9999);
+                    case 'maxDd': return Number(a.slice_max_dd ?? -9999);
+                    case 'vol': return Number(a.slice_vol ?? -9999);
+                    case 'yieldDollars': return Number(a.ttm_passive_income || 0);
+                    default: return Number(a.current_balance || 0);
+                }
+            };
+            list.sort((a, b) => {
+                const va = getSortVal(a);
+                const vb = getSortVal(b);
+                if (typeof va === 'string' && typeof vb === 'string') return va.localeCompare(vb) * dir;
+                return (va - vb) * dir;
+            });
+            return list;
+        }
+
+        function renderKpis(view) {
+            const accounts = view.accounts;
+            const portStats = view.portfolioStats;
+            const benchStats = view.benchmark.stats;
+
+            document.getElementById('kpiTotalBal').textContent = formatCurrency0(view.totalBal);
+            document.getElementById('kpiTotalBalSub').textContent = view.scope === 'all'
+                ? `${formatCurrency0(view.taxableBal)} Taxable · ${formatCurrency0(view.retirementBal)} Retirement`
+                : `${accounts.length} ${view.scope === 'taxable' ? 'Taxable' : 'Retirement'} account${accounts.length === 1 ? '' : 's'}`;
+
+            const retLabelEl = document.getElementById('kpiReturnLabel');
+            if (retLabelEl) {
+                retLabelEl.textContent = portStats.isAnnualized ? 'Portfolio CAGR' : 'Period Return';
+            }
+            const retEl = document.getElementById('kpiPortReturn');
+            retEl.textContent = formatSignedPct(portStats.periodReturn, 2);
+            retEl.className = 'kpi-value ' + (portStats.periodReturn >= 0 ? 'val-positive' : 'val-negative');
+
+            const retSubEl = document.getElementById('kpiPortReturnSub');
+            if (benchStats.rows.length > 0) {
+                const alpha = portStats.periodReturn - benchStats.periodReturn;
+                const pillCls = alpha >= 0 ? 'trend-positive' : 'trend-negative';
+                retSubEl.innerHTML = `<span class="trend-pill ${pillCls}">${formatSignedPct(alpha, 1)} vs S&amp;P</span><span>S&amp;P: ${formatSignedPct(benchStats.periodReturn, 1)}</span>`;
+            } else {
+                retSubEl.textContent = `${portStats.isAnnualized ? 'Annualized TWR' : 'Un-annualized TWR'} · Total ${formatSignedPct(portStats.totalReturn, 1)}`;
+            }
+
+            document.getElementById('kpiTtmYield').textContent = `${formatCurrency0(view.totalTtmIncome)}/yr`;
+            document.getElementById('kpiTtmYieldSub').innerHTML = `<span class="trend-pill trend-positive">${view.portfolioTtmYieldPct.toFixed(2)}% yield</span><span>${formatCurrency0(view.totalTtmIncome / 12)}/mo avg</span>`;
+
+            if (view.scope === 'taxable') {
+                document.getElementById('kpiSpendable').textContent = `${formatCurrency0(view.spendableTtm)}/yr`;
+                document.getElementById('kpiSpendableSub').textContent = '100% spendable from Taxable accounts';
+            } else if (view.scope === 'retirement') {
+                document.getElementById('kpiSpendable').textContent = `${formatCurrency0(view.lockedTtm)}/yr`;
+                document.getElementById('kpiSpendableSub').textContent = '100% sheltered in Retirement accounts';
+            } else {
+                const spendShare = view.totalTtmIncome > 0 ? Math.round((view.spendableTtm / view.totalTtmIncome) * 100) : 0;
+                document.getElementById('kpiSpendable').textContent = `${formatCurrency0(view.spendableTtm)} Spendable`;
+                document.getElementById('kpiSpendableSub').textContent = `${spendShare}% of yield (${formatCurrency0(view.lockedTtm)} in Retirement)`;
+            }
+
+            const topRet = [...accounts].sort((a, b) => (b.slice_period_return ?? -999) - (a.slice_period_return ?? -999))[0];
+            const topYield = [...accounts].sort((a, b) => (b.ttm_passive_income || 0) - (a.ttm_passive_income || 0))[0];
+            const leaderEl = document.getElementById('kpiLeader');
+            const leaderSubEl = document.getElementById('kpiLeaderSub');
+            if (topRet) {
+                leaderEl.textContent = topRet.name;
+                const yNote = topYield ? `Top yield: ${escapeHtml(topYield.name)} (${formatCurrency0(topYield.ttm_passive_income)})` : '';
+                leaderSubEl.innerHTML = `<span class="trend-pill trend-positive">${formatSignedPct(topRet.slice_period_return, 1)}</span><span>${yNote}</span>`;
+            } else {
+                leaderEl.textContent = '—';
+                leaderSubEl.textContent = 'No accounts match filter';
+            }
+        }
+
+        function syncSelectedAccountSelect(accounts) {
+            const sel = document.getElementById('selectedAccountSelect');
+            if (!sel) return;
+            if (!accounts.length) {
+                selectedAccountId = null;
+                sel.innerHTML = '<option value="">No accounts</option>';
+                return;
+            }
+            if (!selectedAccountId || !accounts.some(a => a.id === selectedAccountId)) {
+                selectedAccountId = accounts[0].id;
+            }
+            sel.innerHTML = '';
+            accounts.forEach(a => {
+                const opt = document.createElement('option');
+                opt.value = a.id;
+                opt.textContent = `${a.name} (${formatCurrency0(a.current_balance)})`;
+                sel.appendChild(opt);
+            });
+            sel.value = selectedAccountId;
+        }
+
+        function syncYieldAccountSelect(accounts) {
+            const sel = document.getElementById('yieldAccountSelect');
+            if (!sel) return;
+            if (!accounts.length) {
+                selectedYieldAccountId = null;
+                sel.innerHTML = '<option value="">No accounts</option>';
+                return;
+            }
+            const sortedByYield = [...accounts].sort((a, b) => (b.ttm_passive_income || 0) - (a.ttm_passive_income || 0));
+            if (!selectedYieldAccountId || !accounts.some(a => a.id === selectedYieldAccountId)) {
+                selectedYieldAccountId = sortedByYield[0].id;
+            }
+            sel.innerHTML = '';
+            sortedByYield.forEach(a => {
+                const opt = document.createElement('option');
+                opt.value = a.id;
+                opt.textContent = `${a.name} (${formatCurrency0(a.ttm_passive_income || 0)}/yr)`;
+                sel.appendChild(opt);
+            });
+            sel.value = selectedYieldAccountId;
+        }
+
+        function onYieldAccountChanged() {
+            const sel = document.getElementById('yieldAccountSelect');
+            if (!sel || !sel.value) return;
+            selectedYieldAccountId = sel.value;
+            if (currentView) renderAccountYieldChart(currentView);
+        }
+
+        function onSelectedAccountChanged() {
+            const sel = document.getElementById('selectedAccountSelect');
+            if (!sel || !sel.value) return;
+            selectedAccountId = sel.value;
+            if (currentView) {
+                renderScorecardTable(currentView);
+                renderAccountDetailChart(currentView);
+            }
+        }
+
+        function selectAccountFromRow(accId) {
+            selectedAccountId = accId;
+            const sel = document.getElementById('selectedAccountSelect');
+            if (sel) sel.value = accId;
+            if (currentView) {
+                renderScorecardTable(currentView);
+                renderAccountDetailChart(currentView);
+            }
+            const detailSection = document.getElementById('singleAccountSection');
+            if (detailSection && typeof detailSection.scrollIntoView === 'function') {
+                detailSection.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+        }
+
+        function renderScorecardTable(view) {
+            const tbody = document.getElementById('scorecardTableBody');
+            const tfoot = document.getElementById('scorecardTableFoot');
+            const badge = document.getElementById('accountsCountBadge');
+            const thPeriod = document.getElementById('thPeriodReturn');
+            if (!tbody || !tfoot) return;
+
+            if (badge) {
+                badge.textContent = `${view.accounts.length} Account${view.accounts.length === 1 ? '' : 's'}`;
+            }
+            if (thPeriod) {
+                thPeriod.textContent = view.portfolioStats.isAnnualized ? 'CAGR %' : 'Period %';
+            }
+
+            document.querySelectorAll('#scorecardTable thead th[data-sort]').forEach(th => {
+                th.classList.remove('sorted-asc', 'sorted-desc');
+                if (th.getAttribute('data-sort') === sortColumn) {
+                    th.classList.add(sortDirection === 'asc' ? 'sorted-asc' : 'sorted-desc');
+                }
+            });
+
+            const sorted = sortAccountsList(view.accounts);
+            const pctClass = (v) => v === null || v === undefined ? '' : (v > 0 ? 'val-positive' : (v < 0 ? 'val-negative' : ''));
+
+            tbody.innerHTML = sorted.map(acc => {
+                const isSel = acc.id === selectedAccountId;
+                const taxClass = acc.tax_bucket === 'taxable' ? 'taxable' : 'retirement';
+                const instText = acc.institution ? `${escapeHtml(acc.institution)} · ` : '';
+                return `
+                <tr class="${isSel ? 'is-selected' : ''}" onclick="selectAccountFromRow('${escapeHtml(acc.id)}')">
+                    <th scope="row">
+                        <div class="acc-cell-main">
+                            <span class="acc-cell-name">${escapeHtml(acc.name)}</span>
+                            <span class="acc-cell-meta">
+                                <span class="tax-pill ${taxClass}">${escapeHtml(acc.tax_bucket_label)}</span>
+                                <span class="method-pill">${escapeHtml(acc.return_method_badge)}</span>
+                                <span>${instText}${acc.ttm_months_count}M history</span>
+                            </span>
+                        </div>
+                    </th>
+                    <td>${formatCurrency0(acc.current_balance)}<span class="cell-sub">${acc.scope_balance_share.toFixed(1)}% of view</span></td>
+                    <td class="${pctClass(acc.slice_1m)}">${formatSignedPct(acc.slice_1m, 2)}</td>
+                    <td class="${pctClass(acc.slice_ytd)}">${formatSignedPct(acc.slice_ytd, 2)}</td>
+                    <td class="${pctClass(acc.slice_1y)}">${formatSignedPct(acc.slice_1y, 2)}</td>
+                    <td class="${pctClass(acc.slice_period_return)}">${formatSignedPct(acc.slice_period_return, 2)}</td>
+                    <td class="${acc.slice_max_dd < -10 ? 'val-negative' : ''}">${formatPctOrDash(acc.slice_max_dd, 1)}</td>
+                    <td>${formatPctOrDash(acc.slice_vol, 1)}</td>
+                    <td class="${acc.ttm_passive_income > 0 ? 'val-positive' : ''}">${formatCurrency0(acc.ttm_passive_income)}/yr<span class="cell-sub">${acc.ttm_yield_percent.toFixed(2)}% yield</span></td>
+                </tr>`;
+            }).join('');
+
+            const ps = view.portfolioStats;
+            const bs = view.benchmark.stats;
+            const footRows = [
+                `<tr>
+                    <th scope="row">Portfolio Total (Weighted)</th>
+                    <td>${formatCurrency0(view.totalBal)}<span class="cell-sub">100.0%</span></td>
+                    <td class="${pctClass(ps.ret1m)}">${formatSignedPct(ps.ret1m, 2)}</td>
+                    <td class="${pctClass(ps.retYtd)}">${formatSignedPct(ps.retYtd, 2)}</td>
+                    <td class="${pctClass(ps.ret1y)}">${formatSignedPct(ps.ret1y, 2)}</td>
+                    <td class="${pctClass(ps.periodReturn)}">${formatSignedPct(ps.periodReturn, 2)}</td>
+                    <td class="${ps.maxDd < -10 ? 'val-negative' : ''}">${formatPctOrDash(ps.maxDd, 1)}</td>
+                    <td>${formatPctOrDash(ps.vol, 1)}</td>
+                    <td class="val-positive">${formatCurrency0(view.totalTtmIncome)}/yr<span class="cell-sub">${view.portfolioTtmYieldPct.toFixed(2)}%</span></td>
+                </tr>`
+            ];
+            if (showBenchmark && bs.rows.length > 0) {
+                footRows.push(`<tr>
+                    <th scope="row" style="color: var(--accent-amber);">📐 ${escapeHtml(view.benchmark.name)}</th>
+                    <td>—</td>
+                    <td class="${pctClass(bs.ret1m)}">${formatSignedPct(bs.ret1m, 2)}</td>
+                    <td class="${pctClass(bs.retYtd)}">${formatSignedPct(bs.retYtd, 2)}</td>
+                    <td class="${pctClass(bs.ret1y)}">${formatSignedPct(bs.ret1y, 2)}</td>
+                    <td class="${pctClass(bs.periodReturn)}">${formatSignedPct(bs.periodReturn, 2)}</td>
+                    <td class="${bs.maxDd < -10 ? 'val-negative' : ''}">${formatPctOrDash(bs.maxDd, 1)}</td>
+                    <td>${formatPctOrDash(bs.vol, 1)}</td>
+                    <td>—</td>
+                </tr>`);
+            }
+            tfoot.innerHTML = footRows.join('');
+        }
+
+        function setComparisonChartMode(mode) {
+            comparisonChartMode = mode === 'growth10k' ? 'growth10k' : 'annual';
+            const aBtn = document.getElementById('compViewAnnualBtn');
+            const gBtn = document.getElementById('compViewGrowthBtn');
+            if (aBtn && gBtn) {
+                const isGrowth = comparisonChartMode === 'growth10k';
+                aBtn.classList.toggle('active', !isGrowth);
+                aBtn.setAttribute('aria-pressed', String(!isGrowth));
+                gBtn.classList.toggle('active', isGrowth);
+                gBtn.setAttribute('aria-pressed', String(isGrowth));
+            }
+            if (currentView) renderComparisonChart(currentView);
+        }
+
+        function setDetailChartMode(mode) {
+            detailChartMode = (mode === 'annual' || mode === 'drawdown') ? mode : 'monthly';
+            const mBtn = document.getElementById('detailModeMonthlyBtn');
+            const aBtn = document.getElementById('detailModeAnnualBtn');
+            const dBtn = document.getElementById('detailModeDrawdownBtn');
+            if (mBtn) { mBtn.classList.toggle('active', detailChartMode === 'monthly'); mBtn.setAttribute('aria-pressed', String(detailChartMode === 'monthly')); }
+            if (aBtn) { aBtn.classList.toggle('active', detailChartMode === 'annual'); aBtn.setAttribute('aria-pressed', String(detailChartMode === 'annual')); }
+            if (dBtn) { dBtn.classList.toggle('active', detailChartMode === 'drawdown'); dBtn.setAttribute('aria-pressed', String(detailChartMode === 'drawdown')); }
+            if (currentView) renderAccountDetailChart(currentView);
+        }
+
+        function setYieldChartMode(mode) {
+            yieldChartMode = mode === 'monthly' ? 'monthly' : 'all';
+            const aBtn = document.getElementById('yieldModeAllBtn');
+            const mBtn = document.getElementById('yieldModeMonthlyBtn');
+            const ySel = document.getElementById('yieldAccountSelect');
+            const isMonthly = yieldChartMode === 'monthly';
+            if (aBtn && mBtn) {
+                aBtn.classList.toggle('active', !isMonthly);
+                aBtn.setAttribute('aria-pressed', String(!isMonthly));
+                mBtn.classList.toggle('active', isMonthly);
+                mBtn.setAttribute('aria-pressed', String(isMonthly));
+            }
+            if (ySel) {
+                ySel.hidden = !isMonthly;
+            }
+            if (currentView) renderAccountYieldChart(currentView);
+        }
+
+        function toggleBenchmark() {
+            showBenchmark = !showBenchmark;
+            const btn = document.getElementById('benchmarkToggleBtn');
+            if (btn) btn.setAttribute('aria-pressed', String(showBenchmark));
+            try { localStorage.setItem(STORAGE_KEY_BENCHMARK, showBenchmark ? '1' : '0'); } catch (_) { }
+            if (currentView) {
+                renderKpis(currentView);
+                renderScorecardTable(currentView);
+                renderAllCharts(currentView);
+            }
+        }
+
+        function getAccountPalette(ct) {
+            return [ct.green, ct.skyLine, ct.purpleBright, ct.blue, ct.rose, ct.orange, '#14B8A6', '#84CC16'];
+        }
+
+        function renderComparisonChart(view) {
+            if (typeof Chart === 'undefined') return;
+            const canvas = document.getElementById('comparisonChart');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            if (comparisonChartInstance) { comparisonChartInstance.destroy(); comparisonChartInstance = null; }
+
+            const ct = getChartThemeColors();
+            const titleEl = document.getElementById('comparisonChartTitle');
+            const subEl = document.getElementById('comparisonChartSubtitle');
+            const topAccounts = view.accounts.slice(0, 8);
+            const palette = getAccountPalette(ct);
+
+            if (comparisonChartMode === 'growth10k') {
+                if (titleEl) titleEl.textContent = '📈 Normalized Growth of $10,000';
+                if (subEl) subEl.textContent = `Hypothetical $10,000 invested at start of selected window across accounts${showBenchmark ? ' vs. S&P 500 (SPY)' : ''}`;
+                const labels = view.targetMonths.map(m => formatMonthHuman(m) || m);
+                const datasets = topAccounts.map((acc, idx) => {
+                    const rowMap = new Map((acc.slice_monthly || []).map(r => [r.month, r.slice_growth_10k]));
+                    return {
+                        label: acc.name,
+                        data: view.targetMonths.map(m => rowMap.has(m) ? rowMap.get(m) : null),
+                        borderColor: palette[idx % palette.length],
+                        backgroundColor: 'transparent',
+                        borderWidth: acc.id === selectedAccountId ? 3 : 2,
+                        tension: 0.25,
+                        pointRadius: 1.5,
+                        pointHoverRadius: 5,
+                        spanGaps: true
+                    };
+                });
+                if (showBenchmark && view.benchmark.stats.rows.length > 0) {
+                    const bMap = new Map(view.benchmark.stats.rows.map(r => [r.month, r.slice_growth_10k]));
+                    datasets.push({
+                        label: 'S&P 500 (SPY)',
+                        data: view.targetMonths.map(m => bMap.has(m) ? bMap.get(m) : null),
+                        borderColor: ct.amberLine,
+                        backgroundColor: 'transparent',
+                        borderDash: [6, 4],
+                        borderWidth: 2.5,
+                        tension: 0.25,
+                        pointRadius: 0,
+                        pointHoverRadius: 5,
+                        spanGaps: true
+                    });
+                }
+
+                comparisonChartInstance = new Chart(ctx, {
+                    type: 'line',
+                    data: { labels, datasets },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        animation: getChartAnimationOption(),
+                        interaction: { mode: 'index', intersect: false },
+                        plugins: {
+                            legend: { display: true, labels: { color: ct.legendColor, font: { size: 11 } } },
+                            tooltip: {
+                                backgroundColor: ct.tooltipBg, titleColor: ct.tooltipTitle, bodyColor: ct.tooltipBody,
+                                borderColor: ct.tooltipBorder, borderWidth: 1, padding: 12,
+                                callbacks: {
+                                    label: (c) => c.parsed.y !== null ? `${c.dataset.label}: ${formatCurrency0(c.parsed.y)}` : null
+                                }
+                            }
+                        },
+                        scales: {
+                            x: { ticks: { color: ct.tickColor, maxRotation: 45, minRotation: 0, font: { family: "'JetBrains Mono', monospace", size: 10 } }, grid: { color: ct.gridXColor } },
+                            y: {
+                                ticks: { color: ct.tickColor, font: { family: "'JetBrains Mono', monospace", size: 11 }, callback: v => formatCompactAxisDollar(v) },
+                                grid: { color: ct.gridYColor }
+                            }
+                        }
+                    }
+                });
+                return;
+            }
+
+            if (titleEl) titleEl.textContent = '📊 Multi-Account Annual Returns (%)';
+            if (subEl) subEl.textContent = `Calendar-year Time-Weighted Return (TWR %) per account${showBenchmark ? ' vs. S&P 500 (SPY)' : ''}`;
+            const yearsSet = new Set();
+            topAccounts.forEach(a => Object.keys(a.slice_annual || {}).forEach(y => yearsSet.add(y)));
+            if (showBenchmark) Object.keys(view.benchmark.stats.annualReturns || {}).forEach(y => yearsSet.add(y));
+            const years = Array.from(yearsSet).sort();
+
+            const datasets = topAccounts.map((acc, idx) => ({
+                label: acc.name,
+                data: years.map(y => acc.slice_annual?.[y]?.return_percent ?? null),
+                backgroundColor: palette[idx % palette.length],
+                borderRadius: 4
+            }));
+            if (showBenchmark && years.length > 0) {
+                datasets.push({
+                    label: 'S&P 500 (SPY)',
+                    data: years.map(y => view.benchmark.stats.annualReturns?.[y]?.return_percent ?? null),
+                    backgroundColor: ct.amberLine,
+                    borderRadius: 4
+                });
+            }
+
+            comparisonChartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: { labels: years, datasets },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: getChartAnimationOption(),
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: { display: true, labels: { color: ct.legendColor, font: { size: 11 } } },
+                        tooltip: {
+                            backgroundColor: ct.tooltipBg, titleColor: ct.tooltipTitle, bodyColor: ct.tooltipBody,
+                            borderColor: ct.tooltipBorder, borderWidth: 1, padding: 12,
+                            callbacks: {
+                                label: (c) => c.parsed.y !== null ? `${c.dataset.label}: ${formatSignedPct(c.parsed.y, 2)}` : null
+                            }
+                        }
+                    },
+                    scales: {
+                        x: { ticks: { color: ct.tickColor, font: { family: "'JetBrains Mono', monospace", size: 11 } }, grid: { color: ct.gridXColor } },
+                        y: {
+                            ticks: { color: ct.tickColor, font: { family: "'JetBrains Mono', monospace", size: 11 }, callback: v => `${v}%` },
+                            grid: { color: ct.gridYColor }
+                        }
+                    }
+                }
+            });
+        }
+
+        function renderAccountDetailChart(view) {
+            if (typeof Chart === 'undefined') return;
+            const canvas = document.getElementById('accountDetailChart');
+            const calloutEl = document.getElementById('accountDetailCallout');
+            const titleEl = document.getElementById('detailChartTitle');
+            const subEl = document.getElementById('detailChartSubtitle');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            if (accountDetailChartInstance) { accountDetailChartInstance.destroy(); accountDetailChartInstance = null; }
+
+            const acc = view.accounts.find(a => a.id === selectedAccountId) || view.accounts[0];
+            if (!acc) {
+                if (calloutEl) calloutEl.innerHTML = '';
+                return;
+            }
+
+            const ct = getChartThemeColors();
+            const benchMap = new Map((view.benchmark.stats.rows || []).map(r => [r.month, r]));
+            const alignedBenchRows = (acc.slice_monthly || []).map(r => benchMap.get(r.month)).filter(Boolean);
+            const alignedBenchStats = computeSliceStats(alignedBenchRows, 'return_percent');
+
+            if (calloutEl) {
+                const alpha = alignedBenchRows.length > 0 ? acc.slice_period_return - alignedBenchStats.periodReturn : null;
+                const renderCard = (label, value, sub, cls = '') => `
+                    <div class="ttm-callout-item">
+                        <span class="ttm-callout-label">${label}</span>
+                        <span class="ttm-callout-value ${cls}">${value}</span>
+                        <span class="ttm-callout-sub">${sub}</span>
+                    </div>`;
+                const retCls = acc.slice_period_return >= 0 ? 'positive' : 'negative';
+                const alphaSub = alpha !== null
+                    ? `${formatSignedPct(alpha, 1)} vs. S&P 500 (${formatSignedPct(alignedBenchStats.periodReturn, 1)})`
+                    : `${acc.return_method_badge} calculation`;
+                calloutEl.innerHTML = [
+                    renderCard('Account Balance', formatCurrency0(acc.current_balance), `${acc.scope_balance_share.toFixed(1)}% of view · ${escapeHtml(acc.tax_bucket_label)}`, 'info'),
+                    renderCard(acc.slice_is_annualized ? 'Annualized CAGR' : 'Period Return', formatSignedPct(acc.slice_period_return, 2), alphaSub, retCls),
+                    renderCard('TTM Passive Income', `${formatCurrency0(acc.ttm_passive_income)}/yr`, `${acc.ttm_yield_percent.toFixed(2)}% yield · ${formatCurrency0(acc.ttm_passive_income / 12)}/mo`, 'positive'),
+                    renderCard('Max DD / Volatility', formatPctOrDash(acc.slice_max_dd, 1), `Annualized vol: ${formatPctOrDash(acc.slice_vol, 1)}`, acc.slice_max_dd < -10 ? 'negative' : 'warning')
+                ].join('');
+            }
+
+            if (detailChartMode === 'annual') {
+                if (titleEl) titleEl.textContent = `🔍 ${acc.name}: Annual Returns (%)`;
+                if (subEl) subEl.textContent = `Calendar-year TWR performance${showBenchmark ? ' vs. S&P 500 (SPY)' : ''}`;
+                const years = Object.keys(acc.slice_annual || {}).sort();
+                const datasets = [{
+                    label: acc.name,
+                    data: years.map(y => acc.slice_annual[y].return_percent),
+                    backgroundColor: years.map(y => acc.slice_annual[y].return_percent >= 0 ? ct.greenBar : ct.redBar),
+                    borderColor: years.map(y => acc.slice_annual[y].return_percent >= 0 ? ct.green : ct.red),
+                    borderWidth: 1,
+                    borderRadius: 4
+                }];
+                if (showBenchmark && years.length > 0) {
+                    datasets.push({
+                        label: 'S&P 500 (SPY)',
+                        data: years.map(y => alignedBenchStats.annualReturns?.[y]?.return_percent ?? null),
+                        backgroundColor: ct.amberLine,
+                        borderRadius: 4
+                    });
+                }
+                accountDetailChartInstance = new Chart(ctx, {
+                    type: 'bar',
+                    data: { labels: years, datasets },
+                    options: {
+                        responsive: true, maintainAspectRatio: false, animation: getChartAnimationOption(),
+                        interaction: { mode: 'index', intersect: false },
+                        plugins: {
+                            legend: { display: true, labels: { color: ct.legendColor, font: { size: 11 } } },
+                            tooltip: {
+                                backgroundColor: ct.tooltipBg, titleColor: ct.tooltipTitle, bodyColor: ct.tooltipBody,
+                                borderColor: ct.tooltipBorder, borderWidth: 1, padding: 12,
+                                callbacks: { label: c => c.parsed.y !== null ? `${c.dataset.label}: ${formatSignedPct(c.parsed.y, 2)}` : null }
+                            }
+                        },
+                        scales: {
+                            x: { ticks: { color: ct.tickColor, font: { family: "'JetBrains Mono', monospace", size: 11 } }, grid: { color: ct.gridXColor } },
+                            y: { ticks: { color: ct.tickColor, font: { family: "'JetBrains Mono', monospace", size: 11 }, callback: v => `${v}%` }, grid: { color: ct.gridYColor } }
+                        }
+                    }
+                });
+                return;
+            }
+
+            if (detailChartMode === 'drawdown') {
+                if (titleEl) titleEl.textContent = `📉 ${acc.name}: TWR Drawdown (%)`;
+                if (subEl) subEl.textContent = `Peak-to-trough decline on TWR growth curve (excludes withdrawals)${showBenchmark ? ' vs. S&P 500 (SPY)' : ''}`;
+                const rows = acc.slice_monthly || [];
+                const datasets = [{
+                    label: `${acc.name} Drawdown (%)`,
+                    data: rows.map(r => r.slice_drawdown_percent),
+                    borderColor: ct.red,
+                    backgroundColor: ct.redFill,
+                    borderWidth: 2.3,
+                    fill: true,
+                    tension: 0.25,
+                    pointRadius: 2.5
+                }];
+                if (showBenchmark && alignedBenchStats.rows.length > 0) {
+                    const abMap = new Map(alignedBenchStats.rows.map(r => [r.month, r.slice_drawdown_percent]));
+                    datasets.push({
+                        label: 'S&P 500 (SPY) Drawdown (%)',
+                        data: rows.map(r => abMap.has(r.month) ? abMap.get(r.month) : null),
+                        borderColor: ct.amberLine,
+                        backgroundColor: 'transparent',
+                        borderDash: [5, 4],
+                        borderWidth: 2,
+                        fill: false,
+                        tension: 0.25,
+                        pointRadius: 0
+                    });
+                }
+                accountDetailChartInstance = new Chart(ctx, {
+                    type: 'line',
+                    data: { labels: rows.map(r => r.month), datasets },
+                    options: {
+                        responsive: true, maintainAspectRatio: false, animation: getChartAnimationOption(),
+                        interaction: { mode: 'index', intersect: false },
+                        plugins: {
+                            legend: { display: true, labels: { color: ct.legendColor, font: { size: 11 } } },
+                            tooltip: {
+                                backgroundColor: ct.tooltipBg, titleColor: ct.tooltipTitle, bodyColor: ct.tooltipBody,
+                                borderColor: ct.tooltipBorder, borderWidth: 1, padding: 12,
+                                callbacks: {
+                                    title: items => formatMonthHuman(items[0]?.label || '') || items[0]?.label || '',
+                                    label: c => c.parsed.y !== null ? `${c.dataset.label}: ${Number(c.parsed.y).toFixed(2)}%` : null
+                                }
+                            }
+                        },
+                        scales: {
+                            x: { ticks: { color: ct.tickColor, maxRotation: 45, minRotation: 0, font: { family: "'JetBrains Mono', monospace", size: 10 } }, grid: { color: ct.gridXColor } },
+                            y: { max: 0, ticks: { color: ct.tickColor, font: { family: "'JetBrains Mono', monospace", size: 11 }, callback: v => `${v}%` }, grid: { color: ct.gridYColor } }
+                        }
+                    }
+                });
+                return;
+            }
+
+            // Monthly Returns Mode
+            if (titleEl) titleEl.textContent = `🔍 ${acc.name}: Monthly Returns (%)`;
+            if (subEl) subEl.textContent = `Month-by-month ${acc.return_method_badge} returns${showBenchmark ? ' vs. S&P 500 (SPY)' : ''}`;
+            const rows = acc.slice_monthly || [];
+            const datasets = [{
+                label: `${acc.name} Monthly %`,
+                data: rows.map(r => r.slice_return_percent),
+                backgroundColor: rows.map(r => r.slice_return_percent >= 0 ? ct.greenBar : ct.redBar),
+                borderColor: rows.map(r => r.slice_return_percent >= 0 ? ct.green : ct.red),
+                borderWidth: 1,
+                borderRadius: 4,
+                order: 1
+            }];
+            if (showBenchmark) {
+                datasets.push({
+                    type: 'line',
+                    label: 'S&P 500 (SPY) %',
+                    data: rows.map(r => benchMap.has(r.month) ? benchMap.get(r.month).return_percent : null),
+                    borderColor: ct.amberLine,
+                    backgroundColor: 'transparent',
+                    borderDash: [5, 4],
+                    borderWidth: 2,
+                    tension: 0.25,
+                    pointRadius: 0,
+                    pointHoverRadius: 4,
+                    order: 0
+                });
+            }
+            accountDetailChartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: { labels: rows.map(r => r.month), datasets },
+                options: {
+                    responsive: true, maintainAspectRatio: false, animation: getChartAnimationOption(),
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: { display: true, labels: { color: ct.legendColor, font: { size: 11 } } },
+                        tooltip: {
+                            backgroundColor: ct.tooltipBg, titleColor: ct.tooltipTitle, bodyColor: ct.tooltipBody,
+                            borderColor: ct.tooltipBorder, borderWidth: 1, padding: 12,
+                            callbacks: {
+                                title: items => formatMonthHuman(items[0]?.label || '') || items[0]?.label || '',
+                                label: c => c.parsed.y !== null ? `${c.dataset.label}: ${formatSignedPct(c.parsed.y, 2)}` : null,
+                                afterBody: (items) => {
+                                    const row = rows[items[0]?.dataIndex];
+                                    if (!row) return [];
+                                    return [
+                                        '────────────────────────',
+                                        `End Balance: ${formatCurrency0(row.end_balance)}`,
+                                        `Investment Gain ($): ${formatSignedCurrency2(row.twr_return_dollars)}`,
+                                        `Net Deposit/Withdraw: ${formatSignedCurrency2(row.net_external_flow)}`,
+                                        `Passive Yield: ${formatCurrency2(row.passive_income)}`
+                                    ];
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: { ticks: { color: ct.tickColor, maxRotation: 45, minRotation: 0, font: { family: "'JetBrains Mono', monospace", size: 10 } }, grid: { color: ct.gridXColor } },
+                        y: { ticks: { color: ct.tickColor, font: { family: "'JetBrains Mono', monospace", size: 11 }, callback: v => `${v}%` }, grid: { color: ct.gridYColor } }
+                    }
+                }
+            });
+        }
+
+        function renderAccountYieldChart(view) {
+            if (typeof Chart === 'undefined') return;
+            const canvas = document.getElementById('accountYieldChart');
+            const stripEl = document.getElementById('yieldSummaryStrip');
+            const titleEl = document.getElementById('yieldChartTitle');
+            const subEl = document.getElementById('yieldChartSubtitle');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            if (accountYieldChartInstance) { accountYieldChartInstance.destroy(); accountYieldChartInstance = null; }
+
+            const ct = getChartThemeColors();
+            const ySel = document.getElementById('yieldAccountSelect');
+            if (ySel) ySel.hidden = (yieldChartMode !== 'monthly');
+            if (stripEl) {
+                const renderCard = (label, value, sub, cls = '') => `
+                    <div class="ttm-callout-item">
+                        <span class="ttm-callout-label">${label}</span>
+                        <span class="ttm-callout-value ${cls}">${value}</span>
+                        <span class="ttm-callout-sub">${sub}</span>
+                    </div>`;
+                stripEl.innerHTML = [
+                    renderCard('Total TTM Yield', `${formatCurrency0(view.totalTtmIncome)}/yr`, `${view.portfolioTtmYieldPct.toFixed(2)}% portfolio yield`, 'positive'),
+                    renderCard('Spendable (Taxable)', `${formatCurrency0(view.spendableTtm)}/yr`, `${formatCurrency0(view.spendableTtm / 12)}/mo accessible`, 'info'),
+                    renderCard('Locked (Retirement)', `${formatCurrency0(view.lockedTtm)}/yr`, `${formatCurrency0(view.lockedTtm / 12)}/mo tax-sheltered`, '')
+                ].join('');
+            }
+
+            if (yieldChartMode === 'monthly') {
+                const acc = view.accounts.find(a => a.id === selectedYieldAccountId) || view.accounts[0];
+                if (!acc) return;
+                if (titleEl) titleEl.textContent = `💵 ${acc.name}: Monthly Passive Income ($)`;
+                if (subEl) subEl.textContent = 'Monthly Dividends, Interest, and Capital Gains paid inside selected account';
+                const rows = acc.slice_monthly || [];
+                accountYieldChartInstance = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: rows.map(r => r.month),
+                        datasets: [
+                            { label: 'Dividends', data: rows.map(r => r.dividends || 0), backgroundColor: ct.green, stack: 'inc' },
+                            { label: 'Interest', data: rows.map(r => r.interest || 0), backgroundColor: ct.skyLine, stack: 'inc' },
+                            { label: 'Capital Gains', data: rows.map(r => r.capital_gains || 0), backgroundColor: ct.purpleBright, stack: 'inc' }
+                        ]
+                    },
+                    options: {
+                        responsive: true, maintainAspectRatio: false, animation: getChartAnimationOption(),
+                        interaction: { mode: 'index', intersect: false },
+                        plugins: {
+                            legend: { display: true, labels: { color: ct.legendColor, font: { size: 11 } } },
+                            tooltip: {
+                                backgroundColor: ct.tooltipBg, titleColor: ct.tooltipTitle, bodyColor: ct.tooltipBody,
+                                borderColor: ct.tooltipBorder, borderWidth: 1, padding: 12,
+                                callbacks: { title: items => formatMonthHuman(items[0]?.label || '') || items[0]?.label || '' }
+                            }
+                        },
+                        scales: {
+                            x: { stacked: true, ticks: { color: ct.tickColor, maxRotation: 45, minRotation: 0, font: { family: "'JetBrains Mono', monospace", size: 10 } }, grid: { color: ct.gridXColor } },
+                            y: { stacked: true, beginAtZero: true, ticks: { color: ct.tickColor, font: { family: "'JetBrains Mono', monospace", size: 11 }, callback: v => formatCompactAxisDollar(v) }, grid: { color: ct.gridYColor } }
+                        }
+                    }
+                });
+                return;
+            }
+
+            if (titleEl) titleEl.textContent = '💵 Passive Income & Yield Engine by Account';
+            if (subEl) subEl.textContent = 'Trailing-12M dividends, interest, and capital gains per account (excluding incomplete current month)';
+            const sortedIncome = [...view.accounts].sort((a, b) => (b.ttm_passive_income || 0) - (a.ttm_passive_income || 0));
+            accountYieldChartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: sortedIncome.map(a => a.name),
+                    datasets: [
+                        {
+                            type: 'line',
+                            label: 'Yield %',
+                            data: sortedIncome.map(a => a.ttm_yield_percent || 0),
+                            borderColor: ct.amberLine,
+                            backgroundColor: ct.amberLine,
+                            borderWidth: 2.2,
+                            pointRadius: 4,
+                            yAxisID: 'y1',
+                            order: 0
+                        },
+                        { label: 'Dividends ($)', data: sortedIncome.map(a => a.ttm_dividends || 0), backgroundColor: ct.green, stack: 'y', yAxisID: 'y', order: 1 },
+                        { label: 'Interest ($)', data: sortedIncome.map(a => a.ttm_interest || 0), backgroundColor: ct.skyLine, stack: 'y', yAxisID: 'y', order: 1 },
+                        { label: 'Cap Gains ($)', data: sortedIncome.map(a => a.ttm_capital_gains || 0), backgroundColor: ct.purpleBright, stack: 'y', yAxisID: 'y', order: 1 }
+                    ]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false, animation: getChartAnimationOption(),
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: { display: true, labels: { color: ct.legendColor, font: { size: 11 } } },
+                        tooltip: {
+                            backgroundColor: ct.tooltipBg, titleColor: ct.tooltipTitle, bodyColor: ct.tooltipBody,
+                            borderColor: ct.tooltipBorder, borderWidth: 1, padding: 12,
+                            callbacks: {
+                                label: c => c.dataset.yAxisID === 'y1'
+                                    ? `${c.dataset.label}: ${Number(c.parsed.y || 0).toFixed(2)}%`
+                                    : `${c.dataset.label}: ${formatCurrency0(c.parsed.y)}/yr`
+                            }
+                        }
+                    },
+                    scales: {
+                        x: { stacked: true, ticks: { color: ct.tickColor, font: { family: "'Plus Jakarta Sans', sans-serif", size: 11 } }, grid: { color: ct.gridXColor } },
+                        y: { stacked: true, beginAtZero: true, position: 'left', ticks: { color: ct.tickColor, font: { family: "'JetBrains Mono', monospace", size: 11 }, callback: v => formatCompactAxisDollar(v) }, grid: { color: ct.gridYColor } },
+                        y1: { beginAtZero: true, position: 'right', ticks: { color: ct.amberLine, font: { family: "'JetBrains Mono', monospace", size: 11 }, callback: v => `${v}%` }, grid: { drawOnChartArea: false } }
+                    }
+                }
+            });
+        }
+
+        function renderRiskReturnChart(view) {
+            if (typeof Chart === 'undefined') return;
+            const canvas = document.getElementById('riskReturnChart');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            if (riskReturnChartInstance) { riskReturnChartInstance.destroy(); riskReturnChartInstance = null; }
+
+            const ct = getChartThemeColors();
+            const eligible = view.accounts.filter(a => a.slice_vol !== null && a.slice_vol !== undefined);
+            const maxBal = Math.max(1, ...eligible.map(a => Number(a.current_balance || 0)));
+            const radiusFor = (bal) => 7 + Math.round(Math.sqrt(Math.max(0, bal) / maxBal) * 18);
+
+            const taxablePts = eligible.filter(a => a.tax_bucket === 'taxable').map(a => ({
+                x: a.slice_vol, y: a.slice_period_return, r: radiusFor(a.current_balance),
+                accName: a.name, bal: a.current_balance, maxDd: a.slice_max_dd, bucket: a.tax_bucket_label
+            }));
+            const retPts = eligible.filter(a => a.tax_bucket !== 'taxable').map(a => ({
+                x: a.slice_vol, y: a.slice_period_return, r: radiusFor(a.current_balance),
+                accName: a.name, bal: a.current_balance, maxDd: a.slice_max_dd, bucket: a.tax_bucket_label
+            }));
+
+            const datasets = [];
+            if (taxablePts.length) {
+                datasets.push({ label: 'Taxable Accounts', data: taxablePts, backgroundColor: ct.greenBar, borderColor: ct.green, borderWidth: 1.5 });
+            }
+            if (retPts.length) {
+                datasets.push({ label: 'Retirement Accounts', data: retPts, backgroundColor: 'rgba(167, 139, 250, 0.72)', borderColor: ct.purpleBright, borderWidth: 1.5 });
+            }
+            if (showBenchmark && view.benchmark.stats.vol !== null) {
+                datasets.push({
+                    label: 'S&P 500 (SPY)',
+                    data: [{
+                        x: view.benchmark.stats.vol,
+                        y: view.benchmark.stats.periodReturn,
+                        r: 10,
+                        accName: 'S&P 500 (SPY)',
+                        bal: null,
+                        maxDd: view.benchmark.stats.maxDd,
+                        bucket: 'Benchmark'
+                    }],
+                    backgroundColor: ct.amberLine,
+                    borderColor: ct.pointBorder,
+                    borderWidth: 2
+                });
+            }
+
+            riskReturnChartInstance = new Chart(ctx, {
+                type: 'bubble',
+                data: { datasets },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: getChartAnimationOption(),
+                    plugins: {
+                        legend: { display: true, labels: { color: ct.legendColor, font: { size: 11 } } },
+                        tooltip: {
+                            backgroundColor: ct.tooltipBg, titleColor: ct.tooltipTitle, bodyColor: ct.tooltipBody,
+                            borderColor: ct.tooltipBorder, borderWidth: 1, padding: 12,
+                            callbacks: {
+                                label: (c) => {
+                                    const raw = c.raw || {};
+                                    const lines = [
+                                        `${raw.accName} (${raw.bucket || ''})`,
+                                        `Return: ${formatSignedPct(raw.y, 2)} · Vol (σ): ${Number(raw.x).toFixed(1)}%`,
+                                        `Max Drawdown: ${formatPctOrDash(raw.maxDd, 1)}`
+                                    ];
+                                    if (raw.bal !== null && raw.bal !== undefined) lines.push(`Balance: ${formatCurrency0(raw.bal)}`);
+                                    return lines;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            title: { display: true, text: 'Annualized Volatility (σ %)', color: ct.legendColor, font: { size: 11, weight: '600' } },
+                            ticks: { color: ct.tickColor, font: { family: "'JetBrains Mono', monospace", size: 11 }, callback: v => `${v}%` },
+                            grid: { color: ct.gridXColor }
+                        },
+                        y: {
+                            title: { display: true, text: view.portfolioStats.isAnnualized ? 'Annualized Return (CAGR %)' : 'Period Return (%)', color: ct.legendColor, font: { size: 11, weight: '600' } },
+                            ticks: { color: ct.tickColor, font: { family: "'JetBrains Mono', monospace", size: 11 }, callback: v => `${v}%` },
+                            grid: { color: ct.gridYColor }
+                        }
+                    }
+                }
+            });
+        }
+
+        function renderAllCharts(view) {
+            renderComparisonChart(view);
+            renderAccountDetailChart(view);
+            renderAccountYieldChart(view);
+            renderRiskReturnChart(view);
+        }
+
+        function onFilterChanged() {
+            const scope = document.getElementById('scopeFilterSelect')?.value || 'all';
+            const period = document.getElementById('startPeriodSelect')?.value || 'all';
+            try {
+                localStorage.setItem(STORAGE_KEY_SCOPE, scope);
+                localStorage.setItem(STORAGE_KEY_PERIOD, period);
+            } catch (_) { }
+            if (!rawPayload) return;
+            currentView = computeFilteredInvestmentsView(rawPayload, scope, period);
+            syncSelectedAccountSelect(currentView.accounts);
+            syncYieldAccountSelect(currentView.accounts);
+            renderKpis(currentView);
+            renderScorecardTable(currentView);
+            renderAllCharts(currentView);
+        }
+
+        function setupSortableHeaders() {
+            document.querySelectorAll('#scorecardTable thead th[data-sort]').forEach(th => {
+                th.addEventListener('click', () => {
+                    const col = th.getAttribute('data-sort');
+                    if (sortColumn === col) {
+                        sortDirection = sortDirection === 'asc' ? 'desc' : 'asc';
+                    } else {
+                        sortColumn = col;
+                        sortDirection = col === 'name' ? 'asc' : 'desc';
+                    }
+                    if (currentView) renderScorecardTable(currentView);
+                });
+            });
+        }
+
+        function setDashboardLoading(loading) {
+            const container = document.getElementById('dashboardContainer');
+            if (!container) return;
+            container.classList.toggle('is-loading', Boolean(loading));
+            container.setAttribute('aria-busy', loading ? 'true' : 'false');
+        }
+
+        function showAuthRequiredBanner() {
+            const fContainer = document.getElementById('freshnessContainer');
+            if (fContainer) fContainer.innerHTML = `<span class="freshness-pill stale">🔒 Sign in required</span>`;
+            const banner = document.getElementById('statusBanner');
+            const bannerText = document.getElementById('statusBannerText');
+            if (banner && bannerText) {
+                bannerText.textContent = 'Sign in on the home page to view and refresh your Investment Accounts analytics. ';
+                const link = document.createElement('a');
+                link.href = '/';
+                link.className = 'status-banner-link';
+                link.textContent = 'Go to Sign In →';
+                bannerText.appendChild(link);
+                banner.classList.add('show');
+            }
+        }
+
+        function getFreshnessDetails(isoTimestamp) {
+            if (!isoTimestamp) return { cls: '', pillHtml: `<span class="freshness-pill">⚪ Unknown sync time</span>` };
+            const diffMin = Math.max(0, Math.round((Date.now() - new Date(isoTimestamp).getTime()) / 60000));
+            const label = diffMin < 2 ? 'Just synced' : (diffMin < 60 ? `${diffMin}m ago` : (diffMin < 1440 ? `${Math.round(diffMin / 60)}h ago` : `${Math.round(diffMin / 1440)}d ago`));
+            const cls = diffMin < 180 ? 'fresh' : (diffMin < 1440 ? 'moderate' : 'stale');
+            return { cls, pillHtml: `<span class="freshness-pill ${cls}"><span class="freshness-dot" style="background:currentColor;"></span>Synced ${label}</span>` };
+        }
+
+        function setSyncingUiState(syncing) {
+            const fContainer = document.getElementById('freshnessContainer');
+            const menuBtn = document.getElementById('menuRefreshBtn');
+            const menuText = document.getElementById('menuRefreshText');
+            if (syncing) {
+                if (fContainer) fContainer.innerHTML = `<span class="freshness-pill syncing"><span class="spinner"></span> Syncing accounts...</span>`;
+                if (menuBtn) menuBtn.disabled = true;
+                if (menuText) menuText.textContent = 'Syncing...';
+            } else {
+                if (menuBtn) menuBtn.disabled = false;
+                if (menuText) menuText.textContent = 'Refresh Data';
+                if (lastUpdatedAt && fContainer) fContainer.innerHTML = getFreshnessDetails(lastUpdatedAt).pillHtml;
+            }
+        }
+
+        async function loadInvestmentsReport({ skipAutoSync = false } = {}) {
+            if (window.IS_AUTHENTICATED === false) {
+                setDashboardLoading(false);
+                showAuthRequiredBanner();
+                return;
+            }
+            try {
+                const res = await fetch('/api/investments');
+                if (res.status === 401 || res.status === 404) {
+                    setDashboardLoading(false);
+                    showAuthRequiredBanner();
+                    return;
+                }
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const payload = await res.json();
+                rawPayload = payload;
+                lastUpdatedAt = payload.updated_at || null;
+
+                if (payload.sync_status === 'syncing' || payload.status === 'syncing') {
+                    setSyncingUiState(true);
+                    startStatusPolling();
+                } else {
+                    setSyncingUiState(false);
+                }
+
+                if (payload.status === 'not_found') {
+                    setDashboardLoading(false);
+                    document.getElementById('statusBanner')?.classList.add('show');
+                    return;
+                }
+
+                const allMonthsSet = new Set();
+                (payload.accounts || []).forEach(a => (a.monthly_history || []).forEach(r => { if (r?.month) allMonthsSet.add(r.month); }));
+                populateTimeframeOptions(Array.from(allMonthsSet).sort());
+
+                const scope = document.getElementById('scopeFilterSelect')?.value || 'all';
+                const period = document.getElementById('startPeriodSelect')?.value || 'all';
+                currentView = computeFilteredInvestmentsView(payload, scope, period);
+                syncSelectedAccountSelect(currentView.accounts);
+                syncYieldAccountSelect(currentView.accounts);
+                renderKpis(currentView);
+                renderScorecardTable(currentView);
+                renderAllCharts(currentView);
+                setDashboardLoading(false);
+
+                if (!skipAutoSync && (!payload.accounts || payload.accounts.length === 0) && payload.sync_status !== 'syncing') {
+                    let attempted = false;
+                    try { attempted = sessionStorage.getItem(SESSION_KEY_AUTOSYNC) === '1'; } catch (_) { }
+                    if (!attempted) {
+                        try { sessionStorage.setItem(SESSION_KEY_AUTOSYNC, '1'); } catch (_) { }
+                        triggerRefresh();
+                    }
+                }
+            } catch (err) {
+                console.error('Failed to load Investments report:', err);
+                setDashboardLoading(false);
+                const fContainer = document.getElementById('freshnessContainer');
+                if (fContainer) fContainer.innerHTML = `<span class="freshness-pill">⚠️ Error loading data</span>`;
+            }
+        }
+
+        function startStatusPolling() {
+            if (pollTimer) clearInterval(pollTimer);
+            let pollAttempts = 0;
+            let pollErrors = 0;
+            pollTimer = setInterval(async () => {
+                pollAttempts += 1;
+                if (pollAttempts > 90) {
+                    clearInterval(pollTimer); pollTimer = null; setSyncingUiState(false);
+                    showToast('⏱️ Refresh is taking longer than expected.');
+                    return;
+                }
+                try {
+                    const res = await fetch('/api/investments/status');
+                    if (res.status === 401 || res.status === 404) {
+                        clearInterval(pollTimer); pollTimer = null; setSyncingUiState(false); showAuthRequiredBanner(); return;
+                    }
+                    if (!res.ok) {
+                        if (++pollErrors >= 5) { clearInterval(pollTimer); pollTimer = null; setSyncingUiState(false); }
+                        return;
+                    }
+                    pollErrors = 0;
+                    const st = await res.json();
+                    if (st.sync_status === 'ready') {
+                        clearInterval(pollTimer); pollTimer = null; setSyncingUiState(false);
+                        showToast('✅ Investment accounts updated!');
+                        await loadInvestmentsReport({ skipAutoSync: true });
+                    } else if (st.sync_status === 'error') {
+                        clearInterval(pollTimer); pollTimer = null; setSyncingUiState(false);
+                        showToast(`⚠️ Sync error: ${st.error_message || 'Unknown error'}`);
+                    }
+                } catch (_) {
+                    if (++pollErrors >= 5) { clearInterval(pollTimer); pollTimer = null; setSyncingUiState(false); }
+                }
+            }, 2200);
+        }
+
+        async function triggerRefresh() {
+            if (window.IS_AUTHENTICATED === false) { showAuthRequiredBanner(); return; }
+            setSyncingUiState(true);
+            try {
+                const res = await fetch('/api/investments/recalculate?background=true', { method: 'POST' });
+                if (res.status === 401 || res.status === 404) { setSyncingUiState(false); showAuthRequiredBanner(); return; }
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                if (data.sync_status === 'ready' || (Array.isArray(data.accounts) && data.status === 'ok')) {
+                    setSyncingUiState(false);
+                    showToast('✅ Investment accounts refreshed!');
+                    await loadInvestmentsReport({ skipAutoSync: true });
+                } else {
+                    startStatusPolling();
+                }
+            } catch (_) {
+                setSyncingUiState(false);
+                showToast('⚠️ Could not start refresh.');
+            }
+        }
+
+        function closeMenuPopover() {
+            const dropdown = document.getElementById('menuDropdown');
+            const toggle = document.getElementById('menuToggle');
+            if (!dropdown) return;
+            if (Object.hasOwn(HTMLElement.prototype, 'popover')) {
+                try { if (dropdown.matches(':popover-open')) dropdown.hidePopover(); } catch (_) { dropdown.classList.remove('show'); }
+            } else {
+                dropdown.classList.remove('show');
+                if (toggle) toggle.setAttribute('aria-expanded', 'false');
+            }
+        }
+
+        function setupMenuPopover() {
+            const toggle = document.getElementById('menuToggle');
+            const dropdown = document.getElementById('menuDropdown');
+            if (!toggle || !dropdown) return;
+            const supportsPopover = Object.hasOwn(HTMLElement.prototype, 'popover');
+            const supportsAnchor = typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('position-area', 'block-end');
+            const posFallback = () => {
+                if (supportsAnchor) return;
+                const r = toggle.getBoundingClientRect();
+                dropdown.style.top = `${Math.round(r.bottom + 8)}px`;
+                dropdown.style.right = `${Math.max(12, Math.round(window.innerWidth - r.right))}px`;
+                dropdown.style.left = 'auto';
+            };
+            if (supportsPopover) {
+                dropdown.addEventListener('toggle', (e) => {
+                    const isOpen = e.newState === 'open';
+                    toggle.setAttribute('aria-expanded', String(isOpen));
+                    if (isOpen && !supportsAnchor) posFallback();
+                });
+            } else {
+                dropdown.removeAttribute('popover');
+                toggle.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const open = !dropdown.classList.contains('show');
+                    dropdown.classList.toggle('show', open);
+                    toggle.setAttribute('aria-expanded', String(open));
+                    if (open) posFallback();
+                });
+                document.addEventListener('click', (e) => { if (!dropdown.contains(e.target) && e.target !== toggle) closeMenuPopover(); });
+            }
+        }
+
+        function triggerRefreshFromMenu(event) {
+            if (event) event.stopPropagation();
+            closeMenuPopover();
+            triggerRefresh();
+        }
+
+        function getResolvedColorScheme() {
+            const meta = document.querySelector('meta[name="color-scheme"]');
+            const c = meta ? meta.content : 'light dark';
+            if (c === 'dark' || c === 'light') return c;
+            return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+
+        function getChartAnimationOption() {
+            return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? false : undefined;
+        }
+
+        function getChartThemeColors() {
+            const isLight = getResolvedColorScheme() === 'light';
+            return {
+                isLight,
+                legendColor: isLight ? '#2B3D33' : '#CCD8D0',
+                tickColor: isLight ? '#4A5D52' : '#99ACA0',
+                gridXColor: isLight ? 'rgba(20, 34, 27, 0.07)' : 'rgba(237, 243, 239, 0.06)',
+                gridYColor: isLight ? 'rgba(20, 34, 27, 0.11)' : 'rgba(237, 243, 239, 0.09)',
+                tooltipBg: isLight ? '#14221B' : '#151C19',
+                tooltipTitle: isLight ? '#F7FAF8' : '#EDF3EF',
+                tooltipBody: isLight ? '#DCE4DD' : '#CCD8D0',
+                tooltipBorder: isLight ? '#2F463A' : '#465A51',
+                pointBorder: isLight ? '#F7FAF8' : '#232E29',
+                pointBorderCard: isLight ? '#F7FAF8' : '#232E29',
+                skyLine: isLight ? '#0369A1' : '#38BDF8',
+                amberLine: isLight ? '#B45309' : '#FBBF24',
+                green: isLight ? '#047857' : '#34D399',
+                greenBar: isLight ? 'rgba(4, 120, 87, 0.80)' : 'rgba(52, 211, 153, 0.76)',
+                red: isLight ? '#DC2626' : '#F87171',
+                redFill: isLight ? 'rgba(220, 38, 38, 0.15)' : 'rgba(248, 113, 113, 0.18)',
+                redBar: isLight ? 'rgba(220, 38, 38, 0.78)' : 'rgba(248, 113, 113, 0.76)',
+                blue: isLight ? '#1D4ED8' : '#60A5FA',
+                purpleBright: isLight ? '#7C3AED' : '#C084FC',
+                orange: isLight ? '#C2410C' : '#FB923C',
+                rose: isLight ? '#BE185D' : '#F472B6'
+            };
+        }
+
+        function onColorSchemeChanged() {
+            if (currentView) renderAllCharts(currentView);
+        }
+
+        function toggleColorScheme() {
+            const meta = document.querySelector('meta[name="color-scheme"]');
+            const current = getResolvedColorScheme();
+            const target = current === 'dark' ? 'light' : 'dark';
+            const sysScheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+            try {
+                if (target !== sysScheme) {
+                    localStorage.setItem('color-scheme', target);
+                    if (meta) meta.content = target;
+                } else {
+                    localStorage.removeItem('color-scheme');
+                    if (meta) meta.content = 'light dark';
+                }
+            } catch (_) {
+                if (meta) meta.content = target !== sysScheme ? target : 'light dark';
+            }
+            onColorSchemeChanged();
+        }
+
+        function setupColorSchemeListeners() {
+            window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => onColorSchemeChanged());
+            window.addEventListener('storage', (e) => {
+                if (e.key === 'color-scheme') {
+                    const meta = document.querySelector('meta[name="color-scheme"]');
+                    if (meta) meta.content = e.newValue ?? 'light dark';
+                    onColorSchemeChanged();
+                }
+            });
+        }
+
+        function setupStickyControlsShadow() {
+            const header = document.querySelector('.header');
+            const bar = document.getElementById('controlsBar');
+            if (!bar) return;
+            const syncHeight = () => {
+                const h = header ? Math.round(header.getBoundingClientRect().height) : 62;
+                document.documentElement.style.setProperty('--header-actual-height', `${h}px`);
+            };
+            syncHeight();
+            window.addEventListener('resize', syncHeight, { passive: true });
+            window.addEventListener('scroll', () => {
+                const topPx = header ? header.getBoundingClientRect().height : 62;
+                bar.classList.toggle('is-stuck', bar.getBoundingClientRect().top <= topPx + 2);
+            }, { passive: true });
+        }
+
+        function setupUpdateAppLink() {
+            const link = document.getElementById('updateAppLink');
+            if (!link) return;
+            link.addEventListener('click', (e) => {
+                e.preventDefault();
+                closeMenuPopover();
+                if ('serviceWorker' in navigator) {
+                    navigator.serviceWorker.getRegistrations().then(regs => Promise.all(regs.map(r => r.unregister()))).finally(() => location.reload());
+                } else {
+                    location.reload();
+                }
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            setupColorSchemeListeners();
+            setupStickyControlsShadow();
+            setupMenuPopover();
+            setupKpiDialogFallback();
+            setupSortableHeaders();
+            setupUpdateAppLink();
+
+            try {
+                const savedScope = localStorage.getItem(STORAGE_KEY_SCOPE);
+                if (savedScope && ['all', 'taxable', 'retirement'].includes(savedScope)) {
+                    document.getElementById('scopeFilterSelect').value = savedScope;
+                }
+                const savedBench = localStorage.getItem(STORAGE_KEY_BENCHMARK);
+                if (savedBench === '0') {
+                    showBenchmark = false;
+                    document.getElementById('benchmarkToggleBtn')?.setAttribute('aria-pressed', 'false');
+                }
+            } catch (_) { }
+
+            loadInvestmentsReport();
+        });
+    </script>
+</body>
+
+</html>

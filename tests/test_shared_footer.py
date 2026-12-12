@@ -5,7 +5,7 @@ import pytest
 from bridge_app.main import APP_FOOTER_PLACEHOLDER, _get_shared_footer, _inject_shared_footer
 
 STATIC = pathlib.Path("bridge_app/static")
-DASHBOARD_PAGES = ["spending.html", "net_worth.html", "fire.html"]
+DASHBOARD_PAGES = ["spending.html", "net_worth.html", "investments.html", "fire.html"]
 
 
 def test_canonical_footer_is_extracted_from_index():
