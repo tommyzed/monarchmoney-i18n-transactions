@@ -1540,6 +1540,88 @@
             height: 340px;
         }
 
+        .ttm-callout-strip {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+            gap: 10px;
+            margin-bottom: 16px;
+        }
+
+        .ttm-callout-item {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: 10px;
+            padding: 10px 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+
+        .ttm-callout-label {
+            font-size: 0.72rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--text-muted);
+        }
+
+        .ttm-callout-value {
+            font-family: var(--font-mono);
+            font-size: 1.02rem;
+            font-weight: 700;
+            color: var(--text-main);
+        }
+
+        .ttm-callout-value.positive {
+            color: var(--accent-green);
+        }
+
+        .ttm-callout-value.warning {
+            color: var(--accent-amber);
+        }
+
+        .ttm-callout-value.negative {
+            color: var(--accent-red);
+        }
+
+        .ttm-callout-value.info {
+            color: var(--accent-blue-text);
+        }
+
+        .ttm-callout-sub {
+            font-size: 0.74rem;
+            color: var(--text-dim);
+            line-height: 1.3;
+        }
+
+        .calendar-subcontrols {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 14px;
+        }
+
+        .calendar-subcontrols[hidden] {
+            display: none;
+        }
+
+        .calendar-meta-pill {
+            font-size: 0.76rem;
+            color: var(--text-muted);
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: 999px;
+            padding: 5px 12px;
+            font-family: var(--font-sans);
+        }
+
+        .calendar-meta-pill strong {
+            color: var(--text-main);
+            font-family: var(--font-mono);
+        }
+
         .chart-tooltip-dismiss-btn {
             position: absolute;
             top: 6px;
@@ -2607,11 +2689,48 @@
                                 onclick="setInvestmentIncomeChartMode('breakdown')">Breakdown</button>
                             <button type="button" class="mode-toggle-btn" id="incomeModeRollingBtn" aria-pressed="false"
                                 onclick="setInvestmentIncomeChartMode('rolling')">Rolling Avg &amp; Net</button>
+                            <button type="button" class="mode-toggle-btn" id="incomeModeCalendarBtn" aria-pressed="false"
+                                onclick="setInvestmentIncomeChartMode('calendar')">YoY Calendar</button>
                         </div>
                     </div>
                 </div>
+                <div class="calendar-subcontrols" id="incomeCalendarSubcontrols" hidden>
+                    <div class="mode-toggle-group" role="group" aria-label="Calendar Income Source Filter">
+                        <button type="button" class="mode-toggle-btn active" id="calMetricTotalBtn"
+                            aria-pressed="true" onclick="setIncomeCalendarMetric('total')">Total Yield</button>
+                        <button type="button" class="mode-toggle-btn" id="calMetricDivBtn"
+                            aria-pressed="false" onclick="setIncomeCalendarMetric('dividends')">Dividends</button>
+                        <button type="button" class="mode-toggle-btn" id="calMetricIntBtn"
+                            aria-pressed="false" onclick="setIncomeCalendarMetric('interest')">Interest</button>
+                    </div>
+                    <div class="calendar-meta-pill" id="incomeCalendarMeta" aria-live="polite"></div>
+                </div>
                 <div class="chart-wrapper">
                     <canvas id="investmentIncomeChart"></canvas>
+                </div>
+            </section>
+
+            <!-- Chart B2: Trailing-12M Passive Paycheck & Mix / Rate Sensitivity -->
+            <section class="section-card">
+                <div class="section-header">
+                    <div class="section-title-group">
+                        <h2 class="section-title" id="ttmPaycheckTitle">📅 Trailing-12M Passive Paycheck &amp; Real Yield</h2>
+                        <p class="section-subtitle" id="ttmPaycheckSubtitle">Smoothed 12-month passive income in nominal vs. today's inflation-adjusted dollars, compared with annual living spending</p>
+                    </div>
+                    <div class="chart-controls">
+                        <div class="mode-toggle-group" role="group" aria-label="Passive Paycheck Analysis Mode">
+                            <button type="button" class="mode-toggle-btn active" id="ttmPaycheckModePaycheckBtn"
+                                aria-pressed="true"
+                                onclick="setTtmPaycheckChartMode('paycheck')">TTM Paycheck</button>
+                            <button type="button" class="mode-toggle-btn" id="ttmPaycheckModeMixBtn"
+                                aria-pressed="false"
+                                onclick="setTtmPaycheckChartMode('mix')">Div vs. Int Mix</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="ttm-callout-strip" id="ttmPaycheckCallout" aria-live="polite"></div>
+                <div class="chart-wrapper">
+                    <canvas id="ttmPaycheckChart"></canvas>
                 </div>
             </section>
 
@@ -2751,6 +2870,7 @@
         let netWorthDollarChartInstance = null;
         let monthlyBarChartInstance = null;
         let investmentIncomeChartInstance = null;
+        let ttmPaycheckChartInstance = null;
         let cumulativeAreaChartInstance = null;
         let drawdownChartInstance = null;
         let compositionChartInstance = null;
@@ -2759,6 +2879,8 @@
         let currentFilteredView = null;
         let monthlyChartMode = 'pct';
         let investmentIncomeChartMode = 'breakdown';
+        let incomeCalendarMetric = 'total';
+        let ttmPaycheckChartMode = 'paycheck';
         let compositionChartMode = 'dollar';
 
         function setMonthlyChartMode(mode) {
@@ -2778,18 +2900,73 @@
         }
 
         function setInvestmentIncomeChartMode(mode) {
-            investmentIncomeChartMode = mode === 'rolling' ? 'rolling' : 'breakdown';
+            investmentIncomeChartMode = (mode === 'rolling' || mode === 'calendar') ? mode : 'breakdown';
             const breakdownBtn = document.getElementById('incomeModeBreakdownBtn');
             const rollingBtn = document.getElementById('incomeModeRollingBtn');
-            if (breakdownBtn && rollingBtn) {
-                const isRolling = investmentIncomeChartMode === 'rolling';
-                breakdownBtn.classList.toggle('active', !isRolling);
-                breakdownBtn.setAttribute('aria-pressed', String(!isRolling));
+            const calendarBtn = document.getElementById('incomeModeCalendarBtn');
+            const subBar = document.getElementById('incomeCalendarSubcontrols');
+            const isBreakdown = investmentIncomeChartMode === 'breakdown';
+            const isRolling = investmentIncomeChartMode === 'rolling';
+            const isCalendar = investmentIncomeChartMode === 'calendar';
+
+            if (breakdownBtn) {
+                breakdownBtn.classList.toggle('active', isBreakdown);
+                breakdownBtn.setAttribute('aria-pressed', String(isBreakdown));
+            }
+            if (rollingBtn) {
                 rollingBtn.classList.toggle('active', isRolling);
                 rollingBtn.setAttribute('aria-pressed', String(isRolling));
             }
+            if (calendarBtn) {
+                calendarBtn.classList.toggle('active', isCalendar);
+                calendarBtn.setAttribute('aria-pressed', String(isCalendar));
+            }
+            if (subBar) {
+                subBar.hidden = !isCalendar;
+            }
             if (currentFilteredView) {
                 renderInvestmentIncomeChart(currentFilteredView.history);
+            }
+        }
+
+        function setIncomeCalendarMetric(metric) {
+            incomeCalendarMetric = (metric === 'dividends' || metric === 'interest') ? metric : 'total';
+            const totalBtn = document.getElementById('calMetricTotalBtn');
+            const divBtn = document.getElementById('calMetricDivBtn');
+            const intBtn = document.getElementById('calMetricIntBtn');
+            if (totalBtn) {
+                const active = incomeCalendarMetric === 'total';
+                totalBtn.classList.toggle('active', active);
+                totalBtn.setAttribute('aria-pressed', String(active));
+            }
+            if (divBtn) {
+                const active = incomeCalendarMetric === 'dividends';
+                divBtn.classList.toggle('active', active);
+                divBtn.setAttribute('aria-pressed', String(active));
+            }
+            if (intBtn) {
+                const active = incomeCalendarMetric === 'interest';
+                intBtn.classList.toggle('active', active);
+                intBtn.setAttribute('aria-pressed', String(active));
+            }
+            if (currentFilteredView && investmentIncomeChartMode === 'calendar') {
+                renderInvestmentIncomeChart(currentFilteredView.history);
+            }
+        }
+
+        function setTtmPaycheckChartMode(mode) {
+            ttmPaycheckChartMode = mode === 'mix' ? 'mix' : 'paycheck';
+            const paycheckBtn = document.getElementById('ttmPaycheckModePaycheckBtn');
+            const mixBtn = document.getElementById('ttmPaycheckModeMixBtn');
+            if (paycheckBtn && mixBtn) {
+                const isMix = ttmPaycheckChartMode === 'mix';
+                paycheckBtn.classList.toggle('active', !isMix);
+                paycheckBtn.setAttribute('aria-pressed', String(!isMix));
+                mixBtn.classList.toggle('active', isMix);
+                mixBtn.setAttribute('aria-pressed', String(isMix));
+            }
+            if (currentFilteredView) {
+                renderTtmPaycheckChart(currentFilteredView.history);
             }
         }
 
@@ -4041,6 +4218,7 @@
                         drawdown_percent: lastM.ath_change_percent,
                         balances_by_type: lastM.balances_by_type || {},
                         end_date: lastM.end_date || '',
+                        end_month: lastM.month,
                         months_count: group.length
                     });
                 });
@@ -5472,11 +5650,183 @@
             }
         }
 
+        /**
+         * Group monthly passive income into Jan–Dec calendar columns by year so dividend spikes
+         * and YoY income growth are immediately visible. Excludes an incomplete trailing month
+         * from completed averages and YoY comparisons.
+         */
+        function computeYoYCalendarData(scopedMonths, scope, metric) {
+            const normScope = scope || 'total';
+            const normMetric = (metric === 'dividends' || metric === 'interest') ? metric : 'total';
+            const monthlyRows = (Array.isArray(scopedMonths) ? scopedMonths : [])
+                .filter(m => m && /^\d{4}-\d{2}$/.test(String(m.month || '')))
+                .slice()
+                .sort((a, b) => String(a.month).localeCompare(String(b.month)));
+
+            if (monthlyRows.length === 0) {
+                return {
+                    years: [],
+                    seriesByYear: [],
+                    monthStats: Array.from({ length: 12 }, () => ({ completedEntries: [], avgCompleted: null, yoy: null })),
+                    partialInfo: null,
+                    peakMonthIdx: null,
+                    peakMonthName: null,
+                    peakMonthAvg: 0,
+                    quarterEndSharePct: null,
+                    metric: normMetric
+                };
+            }
+
+            let partialInfo = null;
+            if (monthlyRows.length > 1) {
+                const lastRow = monthlyRows[monthlyRows.length - 1];
+                const check = isIncompleteTrailingMonth(lastRow);
+                if (check.incomplete) {
+                    const [yr, moStr] = String(lastRow.month).split('-');
+                    const monthIdx = Math.max(0, Math.min(11, (parseInt(moStr, 10) || 1) - 1));
+                    partialInfo = {
+                        month: lastRow.month,
+                        year: yr,
+                        monthIdx,
+                        day: check.day,
+                        daysInMonth: check.daysInMonth
+                    };
+                }
+            }
+
+            const getMetricVal = (row) => {
+                const divs = Number(row.dividends || 0);
+                const intr = normScope === 'retirement' ? 0 : Number(row.scoped_interest ?? row.interest ?? 0);
+                const caps = Number(row.capital_gains || 0);
+                if (normMetric === 'dividends') return Number(divs.toFixed(2));
+                if (normMetric === 'interest') return Number(intr.toFixed(2));
+                return Number((divs + intr + caps).toFixed(2));
+            };
+
+            const byYearMap = new Map();
+            for (const row of monthlyRows) {
+                const [yr, moStr] = String(row.month).split('-');
+                const mIdx = (parseInt(moStr, 10) || 1) - 1;
+                if (mIdx < 0 || mIdx > 11) continue;
+                if (!byYearMap.has(yr)) {
+                    byYearMap.set(yr, Array(12).fill(null));
+                }
+                byYearMap.get(yr)[mIdx] = getMetricVal(row);
+            }
+
+            const allYears = Array.from(byYearMap.keys()).sort();
+            const years = allYears.slice(-5);
+
+            const seriesByYear = years.map((yr) => {
+                const values = byYearMap.get(yr) || Array(12).fill(null);
+                let annualTotal = 0;
+                let completedTotal = 0;
+                let hasPartial = false;
+                values.forEach((v, mIdx) => {
+                    if (v === null) return;
+                    annualTotal += v;
+                    if (partialInfo && partialInfo.year === yr && partialInfo.monthIdx === mIdx) {
+                        hasPartial = true;
+                    } else {
+                        completedTotal += v;
+                    }
+                });
+                return {
+                    year: yr,
+                    values,
+                    annualTotal: Number(annualTotal.toFixed(2)),
+                    completedTotal: Number(completedTotal.toFixed(2)),
+                    hasPartial
+                };
+            });
+
+            const monthStats = Array.from({ length: 12 }, (_, mIdx) => {
+                const completedEntries = [];
+                for (const ys of seriesByYear) {
+                    const val = ys.values[mIdx];
+                    if (val === null) continue;
+                    if (partialInfo && partialInfo.year === ys.year && partialInfo.monthIdx === mIdx) {
+                        continue;
+                    }
+                    completedEntries.push({ year: ys.year, val });
+                }
+                const avgCompleted = completedEntries.length > 0
+                    ? Number((completedEntries.reduce((s, e) => s + e.val, 0) / completedEntries.length).toFixed(2))
+                    : null;
+
+                let yoy = null;
+                if (completedEntries.length >= 2) {
+                    const prev = completedEntries[completedEntries.length - 2];
+                    const curr = completedEntries[completedEntries.length - 1];
+                    const deltaDollars = Number((curr.val - prev.val).toFixed(2));
+                    const deltaPct = prev.val > 0
+                        ? Number((((curr.val - prev.val) / prev.val) * 100).toFixed(1))
+                        : null;
+                    yoy = {
+                        fromYear: prev.year,
+                        toYear: curr.year,
+                        prevVal: prev.val,
+                        currVal: curr.val,
+                        deltaDollars,
+                        deltaPct
+                    };
+                }
+                return { completedEntries, avgCompleted, yoy };
+            });
+
+            let peakMonthIdx = null;
+            let peakMonthAvg = 0;
+            let totalAvgSum = 0;
+            let qEndAvgSum = 0;
+            monthStats.forEach((st, mIdx) => {
+                if (st.avgCompleted === null) return;
+                totalAvgSum += st.avgCompleted;
+                if (mIdx === 2 || mIdx === 5 || mIdx === 8 || mIdx === 11) {
+                    qEndAvgSum += st.avgCompleted;
+                }
+                if (st.avgCompleted > peakMonthAvg) {
+                    peakMonthAvg = st.avgCompleted;
+                    peakMonthIdx = mIdx;
+                }
+            });
+
+            const peakMonthName = peakMonthIdx !== null ? SHORT_MONTHS[peakMonthIdx] : null;
+            const quarterEndSharePct = totalAvgSum > 0
+                ? Number(((qEndAvgSum / totalAvgSum) * 100).toFixed(1))
+                : null;
+
+            return {
+                years,
+                seriesByYear,
+                monthStats,
+                partialInfo,
+                peakMonthIdx,
+                peakMonthName,
+                peakMonthAvg: Number(peakMonthAvg.toFixed(2)),
+                quarterEndSharePct,
+                metric: normMetric
+            };
+        }
+
+        function colorWithAlpha(colorStr, alpha) {
+            const hexMatch = /^#([0-9a-f]{6})$/i.exec(String(colorStr || '').trim());
+            if (hexMatch) {
+                const hex = hexMatch[1];
+                const r = parseInt(hex.slice(0, 2), 16);
+                const g = parseInt(hex.slice(2, 4), 16);
+                const b = parseInt(hex.slice(4, 6), 16);
+                return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+            }
+            return colorStr;
+        }
+
+        const FULL_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
         function renderInvestmentIncomeChart(history) {
             if (typeof Chart === 'undefined' || !Array.isArray(history)) return;
             const ct = getChartThemeColors();
             const labels = history.map(h => h.period || h.month);
-            const { granularity } = getChartContextMeta();
+            const { scope, granularity } = getChartContextMeta();
             const incCanvas = document.getElementById('investmentIncomeChart');
             if (!incCanvas) return;
             const incCtx = incCanvas.getContext('2d');
@@ -5484,13 +5834,168 @@
                 investmentIncomeChartInstance.destroy();
             }
 
+            const subBar = document.getElementById('incomeCalendarSubcontrols');
+            const isCalendarMode = investmentIncomeChartMode === 'calendar';
+            if (subBar) {
+                subBar.hidden = !isCalendarMode;
+            }
+
+            const incTitleEl = document.getElementById('investmentIncomeTitle');
+            const incSubEl = document.getElementById('investmentIncomeSubtitle');
+
+            if (isCalendarMode) {
+                const calSource = (Array.isArray(currentFilteredView?.scopedMonths) && currentFilteredView.scopedMonths.length > 0)
+                    ? currentFilteredView.scopedMonths
+                    : history;
+                const cal = computeYoYCalendarData(calSource, scope, incomeCalendarMetric);
+
+                const titleMap = {
+                    total: '🗓️ Passive Income Calendar Seasonality (YoY)',
+                    dividends: '🗓️ Dividend Calendar Seasonality (YoY)',
+                    interest: '🗓️ Interest Income Calendar Seasonality (YoY)'
+                };
+                if (incTitleEl) {
+                    incTitleEl.textContent = titleMap[cal.metric] || titleMap.total;
+                }
+                if (incSubEl) {
+                    const yearsText = cal.years.length > 0 ? cal.years.join(' vs. ') : 'All Years';
+                    const retNote = (scope === 'retirement' && cal.metric === 'interest')
+                        ? ' · Depository interest excluded in Retirement scope'
+                        : '';
+                    const partialNote = cal.partialInfo
+                        ? ` · ${formatMonthHuman(cal.partialInfo.month)} is MTD (${cal.partialInfo.day}/${cal.partialInfo.daysInMonth} days)`
+                        : '';
+                    incSubEl.textContent = `Jan–Dec side-by-side comparison across ${yearsText}${retNote}${partialNote}`;
+                }
+
+                const metaEl = document.getElementById('incomeCalendarMeta');
+                if (metaEl) {
+                    if (cal.peakMonthName !== null && cal.peakMonthAvg > 0) {
+                        const qText = cal.quarterEndSharePct !== null
+                            ? ` · Quarter-Ends (Mar/Jun/Sep/Dec): <strong>${cal.quarterEndSharePct.toFixed(0)}%</strong> of annual`
+                            : '';
+                        metaEl.innerHTML = `Peak: <strong>${cal.peakMonthName}</strong> (avg ${formatCurrency0(cal.peakMonthAvg)})${qText}`;
+                    } else {
+                        metaEl.textContent = 'No completed passive income data for selected filter';
+                    }
+                }
+
+                const paletteNewestFirst = cal.metric === 'interest'
+                    ? [ct.skyLine, ct.blue, ct.purpleBright, ct.amberLine, ct.orange]
+                    : [ct.green, ct.skyLine, ct.purpleBright, ct.amberLine, ct.orange];
+                const totalYrs = cal.seriesByYear.length;
+
+                const calDatasets = cal.seriesByYear.map((ys, idx) => {
+                    const ageIdx = totalYrs - 1 - idx;
+                    const baseColor = paletteNewestFirst[ageIdx % paletteNewestFirst.length];
+                    const isPartialYr = Boolean(cal.partialInfo && cal.partialInfo.year === ys.year);
+                    const bg = isPartialYr
+                        ? ys.values.map((_, mIdx) => (mIdx === cal.partialInfo.monthIdx ? colorWithAlpha(baseColor, 0.32) : baseColor))
+                        : baseColor;
+                    const bw = isPartialYr
+                        ? ys.values.map((_, mIdx) => (mIdx === cal.partialInfo.monthIdx ? 1.5 : 0))
+                        : 0;
+
+                    return {
+                        label: ys.year,
+                        data: ys.values,
+                        backgroundColor: bg,
+                        borderColor: baseColor,
+                        borderWidth: bw,
+                        borderRadius: 4,
+                        borderSkipped: false
+                    };
+                });
+
+                investmentIncomeChartInstance = new Chart(incCtx, {
+                    type: 'bar',
+                    data: {
+                        labels: SHORT_MONTHS,
+                        datasets: calDatasets
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        animation: getChartAnimationOption(),
+                        interaction: { mode: 'index', intersect: false },
+                        plugins: {
+                            legend: {
+                                display: true,
+                                labels: { color: ct.legendColor, font: { size: 11 } }
+                            },
+                            tooltip: {
+                                backgroundColor: ct.tooltipBg,
+                                titleColor: ct.tooltipTitle,
+                                bodyColor: ct.tooltipBody,
+                                borderColor: ct.tooltipBorder,
+                                borderWidth: 1,
+                                padding: 12,
+                                callbacks: {
+                                    title: function (tooltipItems) {
+                                        const mIdx = tooltipItems[0]?.dataIndex;
+                                        return (mIdx !== undefined && FULL_MONTHS[mIdx]) ? FULL_MONTHS[mIdx] : '';
+                                    },
+                                    label: function (context) {
+                                        const val = context.parsed.y;
+                                        if (val === null || val === undefined) return null;
+                                        const yr = context.dataset.label;
+                                        const mIdx = context.dataIndex;
+                                        const isMtd = Boolean(cal.partialInfo && cal.partialInfo.year === yr && cal.partialInfo.monthIdx === mIdx);
+                                        const mtdTag = isMtd ? ` (MTD · ${cal.partialInfo.day}/${cal.partialInfo.daysInMonth}d)` : '';
+                                        return `${yr}: ${formatCurrency2(val)}${mtdTag}`;
+                                    },
+                                    afterBody: function (tooltipItems) {
+                                        const mIdx = tooltipItems[0]?.dataIndex;
+                                        if (mIdx === undefined || !cal.monthStats[mIdx]) return [];
+                                        const st = cal.monthStats[mIdx];
+                                        const lines = [];
+                                        if (st.yoy) {
+                                            const pctText = st.yoy.deltaPct !== null ? formatSignedPct(st.yoy.deltaPct, 1) : 'N/A';
+                                            lines.push(`YoY (${st.yoy.toYear} vs. ${st.yoy.fromYear}): ${pctText} (${formatSignedCurrency2(st.yoy.deltaDollars)})`);
+                                        }
+                                        if (cal.partialInfo && cal.partialInfo.monthIdx === mIdx) {
+                                            lines.push(`${cal.partialInfo.year} ${SHORT_MONTHS[mIdx]} in progress (${cal.partialInfo.day}/${cal.partialInfo.daysInMonth}d) — excluded from YoY`);
+                                        }
+                                        if (st.avgCompleted !== null) {
+                                            lines.push(`Completed Avg: ${formatCurrency2(st.avgCompleted)}`);
+                                        }
+                                        return lines.length ? ['────────────────────────', ...lines] : [];
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            x: {
+                                stacked: false,
+                                ticks: {
+                                    color: ct.tickColor,
+                                    font: { family: "'JetBrains Mono', monospace", size: 11 }
+                                },
+                                grid: { color: ct.gridXColor }
+                            },
+                            y: {
+                                stacked: false,
+                                beginAtZero: true,
+                                ticks: {
+                                    color: ct.tickColor,
+                                    font: { family: "'JetBrains Mono', monospace", size: 11 },
+                                    callback: function (value) {
+                                        return formatCompactAxisDollar(value);
+                                    }
+                                },
+                                grid: { color: ct.gridYColor }
+                            }
+                        }
+                    }
+                });
+                return;
+            }
+
             const isRollingIncomeMode = investmentIncomeChartMode === 'rolling';
             const shortWinLen = granularity === 'quarterly' ? 2 : (granularity === 'yearly' ? 2 : 3);
             const longWinLen = granularity === 'quarterly' ? 4 : (granularity === 'yearly' ? 3 : 12);
             const shortRollingDesc = granularity === 'quarterly' ? '2Q' : (granularity === 'yearly' ? '2Y' : '3M');
             const longRollingDesc = granularity === 'quarterly' ? '4Q' : (granularity === 'yearly' ? '3Y' : '12M');
-            const incTitleEl = document.getElementById('investmentIncomeTitle');
-            const incSubEl = document.getElementById('investmentIncomeSubtitle');
             if (incTitleEl) {
                 incTitleEl.textContent = isRollingIncomeMode
                     ? `💵 Net Passive Income − Spending (${shortRollingDesc} & ${longRollingDesc} Rolling)`
@@ -5704,6 +6209,709 @@
                                 }
                             },
                             grid: { color: ct.gridYColor }
+                        }
+                    }
+                }
+            });
+        }
+
+        /**
+         * Detect if the trailing monthly record ends prior to the last calendar day of its month.
+         */
+        function isIncompleteTrailingMonth(monthItem) {
+            const mStr = String(monthItem?.month || '');
+            const endDate = String(monthItem?.end_date || '');
+            if (/^\d{4}-\d{2}$/.test(mStr) && endDate.slice(0, 7) === mStr) {
+                const [yr, mo] = mStr.split('-').map(Number);
+                const daysInMonth = new Date(Date.UTC(yr, mo, 0)).getUTCDate();
+                const day = parseInt(endDate.slice(8, 10), 10);
+                if (day > 0 && day < daysInMonth) {
+                    return { incomplete: true, day, daysInMonth };
+                }
+            }
+            return { incomplete: false, day: 0, daysInMonth: 0 };
+        }
+
+        /**
+         * Compute trailing-12-month (or annualized partial) passive income, CPI-adjusted real purchasing
+         * power in latest-month dollars, non-overlapping Prior 12M baseline, portfolio yield, expense
+         * coverage, and dividend/interest mix. Automatically excludes an incomplete trailing month so
+         * mid-month data never skews TTM comparisons.
+         */
+        function computeTtmPaycheckSeries(history, scopedMonths, scope) {
+            const normScope = scope || 'total';
+            const safeHistory = Array.isArray(history) ? history : [];
+            const safeScoped = Array.isArray(scopedMonths) && scopedMonths.length > 0 ? scopedMonths : safeHistory;
+
+            if (safeHistory.length === 0) {
+                return {
+                    points: [],
+                    latestEndMonth: '2026-12',
+                    latestCpiEstimated: false,
+                    excludedPartialMonth: null,
+                    priorPeriod: null,
+                    realChangePct: null,
+                    nominalChangePct: null,
+                    cpiChangePct: null,
+                    realBaselineLabel: '—'
+                };
+            }
+
+            const resolveEndMonth = (item) => {
+                if (item && item.end_month) return String(item.end_month);
+                const rawM = String(item?.month || '');
+                if (/^\d{4}-\d{2}$/.test(rawM)) return rawM;
+                const ed = String(item?.end_date || '').slice(0, 7);
+                if (/^\d{4}-\d{2}$/.test(ed)) return ed;
+                return rawM;
+            };
+
+            let excludedPartialMonth = null;
+            let completedScoped = safeScoped;
+            if (safeScoped.length > 1) {
+                const lastScoped = safeScoped[safeScoped.length - 1];
+                const check = isIncompleteTrailingMonth(lastScoped);
+                if (check.incomplete) {
+                    const mtdIncome = Number(lastScoped.dividends || 0)
+                        + (normScope === 'retirement' ? 0 : Number(lastScoped.scoped_interest ?? lastScoped.interest ?? 0))
+                        + Number(lastScoped.capital_gains || 0);
+                    excludedPartialMonth = {
+                        month: lastScoped.month,
+                        endDate: lastScoped.end_date,
+                        day: check.day,
+                        daysInMonth: check.daysInMonth,
+                        mtdIncome: Number(mtdIncome.toFixed(2))
+                    };
+                    completedScoped = safeScoped.slice(0, -1);
+                }
+            }
+
+            const scopedIndexMap = new Map();
+            completedScoped.forEach((m, i) => {
+                if (m && m.month) scopedIndexMap.set(m.month, i);
+            });
+
+            const lastCompletedMonth = completedScoped[completedScoped.length - 1]?.month || '';
+            let effectiveHistory = safeHistory;
+            if (excludedPartialMonth) {
+                const mapped = [];
+                for (const item of safeHistory) {
+                    const resolvedEnd = resolveEndMonth(item);
+                    if (resolvedEnd === excludedPartialMonth.month) {
+                        if (/^\d{4}-\d{2}$/.test(String(item?.month || ''))) {
+                            continue;
+                        }
+                        if (Number(item?.months_count || 0) === 1) {
+                            continue;
+                        }
+                        const baseLabel = String(item?.period || item?.month || '');
+                        mapped.push({
+                            ...item,
+                            end_month: lastCompletedMonth,
+                            period: baseLabel.endsWith('*') ? baseLabel : `${baseLabel}*`
+                        });
+                    } else {
+                        mapped.push(item);
+                    }
+                }
+                effectiveHistory = mapped.length > 0 ? mapped : [completedScoped[completedScoped.length - 1]];
+            }
+
+            const lastHist = effectiveHistory[effectiveHistory.length - 1];
+            const lastScopedCompleted = completedScoped[completedScoped.length - 1];
+            const latestEndMonth = resolveEndMonth(lastHist || lastScopedCompleted) || '2026-12';
+            const latestCpi = getUsCpiForMonth(latestEndMonth);
+            const latestCpiEstimated = isUsCpiEstimated(latestEndMonth);
+
+            const points = effectiveHistory.map((item, idx) => {
+                const endMonth = resolveEndMonth(item);
+                const useScoped = scopedIndexMap.has(endMonth);
+                const source = useScoped ? completedScoped : effectiveHistory;
+                const endIdx = useScoped ? scopedIndexMap.get(endMonth) : idx;
+                const startIdx = Math.max(0, endIdx - 11);
+                const win = source.slice(startIdx, endIdx + 1);
+
+                const winLen = Math.max(1, win.length);
+                const isFullTtm = winLen === 12;
+                const annFactor = 12 / winLen;
+                const startMonth = win[0]?.month || endMonth;
+
+                let rawDiv = 0;
+                let rawInt = 0;
+                let rawCap = 0;
+                let rawSpend = 0;
+                let sumPortfolio = 0;
+                let sumCash = 0;
+
+                for (const m of win) {
+                    rawDiv += Number(m.dividends || 0);
+                    rawInt += normScope === 'retirement' ? 0 : Number(m.scoped_interest ?? m.interest ?? 0);
+                    rawCap += Number(m.capital_gains || 0);
+                    rawSpend += normScope === 'retirement' ? 0 : Number(m.spending || 0);
+                    sumPortfolio += Number(m.end_nw || 0);
+                    sumCash += Number(m.balances_by_type?.depository || 0);
+                }
+
+                const rawTotal = rawDiv + rawInt + rawCap;
+                const avgPortfolio = sumPortfolio / winLen;
+                const avgCash = sumCash / winLen;
+
+                const ttmDiv = Number((rawDiv * annFactor).toFixed(2));
+                const ttmInt = Number((rawInt * annFactor).toFixed(2));
+                const ttmCap = Number((rawCap * annFactor).toFixed(2));
+                const ttmNominal = Number((rawTotal * annFactor).toFixed(2));
+                const ttmSpend = Number((rawSpend * annFactor).toFixed(2));
+
+                const ptCpi = getUsCpiForMonth(endMonth);
+                const cpiScale = ptCpi > 0 ? (latestCpi / ptCpi) : 1;
+                const ttmReal = Number((ttmNominal * cpiScale).toFixed(2));
+
+                const ttmYieldPct = avgPortfolio > 0 ? Number(((ttmNominal / avgPortfolio) * 100).toFixed(2)) : 0;
+                const ttmCoveragePct = (normScope !== 'retirement' && ttmSpend > 0)
+                    ? Number(((ttmNominal / ttmSpend) * 100).toFixed(1))
+                    : null;
+
+                const divSharePct = rawTotal > 0 ? Number(((rawDiv / rawTotal) * 100).toFixed(1)) : 0;
+                const intSharePct = rawTotal > 0 ? Number(((rawInt / rawTotal) * 100).toFixed(1)) : 0;
+                const capSharePct = rawTotal > 0 ? Number(((rawCap / rawTotal) * 100).toFixed(1)) : 0;
+
+                return {
+                    label: item.period || item.month,
+                    startMonth,
+                    endMonth,
+                    winLen,
+                    isFullTtm,
+                    ttmDiv,
+                    ttmInt,
+                    ttmCap,
+                    ttmNominal,
+                    ttmReal,
+                    ttmSpend,
+                    ttmYieldPct,
+                    ttmCoveragePct,
+                    divSharePct,
+                    intSharePct,
+                    capSharePct,
+                    avgPortfolio,
+                    avgCash
+                };
+            });
+
+            let priorPeriod = null;
+            let realChangePct = null;
+            let nominalChangePct = null;
+            let cpiChangePct = null;
+            let realBaselineLabel = '—';
+
+            const latestPt = points[points.length - 1];
+            const latestIdx = scopedIndexMap.get(latestPt?.endMonth);
+            let priorWin = null;
+            let isYoY = false;
+
+            if (latestPt && latestPt.isFullTtm && latestIdx !== undefined) {
+                if (latestIdx >= 23) {
+                    priorWin = completedScoped.slice(latestIdx - 23, latestIdx - 11);
+                    isYoY = true;
+                } else if (latestIdx >= 12) {
+                    priorWin = completedScoped.slice(0, 12);
+                    isYoY = false;
+                }
+            }
+
+            if (priorWin && priorWin.length === 12) {
+                let priorNominal = 0;
+                for (const m of priorWin) {
+                    priorNominal += Number(m.dividends || 0)
+                        + (normScope === 'retirement' ? 0 : Number(m.scoped_interest ?? m.interest ?? 0))
+                        + Number(m.capital_gains || 0);
+                }
+                const priorStartMonth = priorWin[0].month;
+                const priorEndMonth = priorWin[priorWin.length - 1].month;
+                const priorCpi = getUsCpiForMonth(priorEndMonth);
+                const priorReal = Number((priorCpi > 0 ? priorNominal * (latestCpi / priorCpi) : priorNominal).toFixed(2));
+                priorPeriod = {
+                    startMonth: priorStartMonth,
+                    endMonth: priorEndMonth,
+                    nominal: Number(priorNominal.toFixed(2)),
+                    real: priorReal,
+                    isYoY
+                };
+                if (priorNominal > 0) {
+                    nominalChangePct = Number((((latestPt.ttmNominal - priorNominal) / priorNominal) * 100).toFixed(1));
+                }
+                if (priorReal > 0) {
+                    realChangePct = Number((((latestPt.ttmReal - priorReal) / priorReal) * 100).toFixed(1));
+                }
+                if (priorCpi > 0) {
+                    cpiChangePct = Number((((latestCpi - priorCpi) / priorCpi) * 100).toFixed(1));
+                }
+                realBaselineLabel = formatMonthHuman(priorEndMonth) || priorEndMonth;
+            }
+
+            return {
+                points,
+                latestEndMonth,
+                latestCpiEstimated,
+                excludedPartialMonth,
+                priorPeriod,
+                realChangePct,
+                nominalChangePct,
+                cpiChangePct,
+                realBaselineLabel
+            };
+        }
+
+        /**
+         * Estimate annual passive-income impact of -100 bps and -200 bps interest rate cuts.
+         */
+        function computeRateSensitivitySummary(latestPoint, scope) {
+            if (scope === 'retirement' || !latestPoint || Number(latestPoint.ttmInt || 0) <= 0) {
+                return {
+                    cut100Annual: 0,
+                    cut200Annual: 0,
+                    cut100PctOfTotal: 0,
+                    cut200PctOfTotal: 0,
+                    basisNote: scope === 'retirement'
+                        ? 'Depository interest excluded in Retirement scope'
+                        : 'No interest income in window',
+                    method: 'none'
+                };
+            }
+
+            const ttmInt = Number(latestPoint.ttmInt || 0);
+            const ttmNominal = Number(latestPoint.ttmNominal || 0);
+            const avgCash = Number(latestPoint.avgCash || 0);
+            const impliedRate = avgCash > 0 ? (ttmInt / avgCash) : null;
+
+            let cut100Annual = 0;
+            let cut200Annual = 0;
+            let basisNote = '';
+            let method = 'benchmark_4pct';
+
+            if (impliedRate !== null && impliedRate >= 0.005 && impliedRate <= 0.08) {
+                cut100Annual = Math.min(ttmInt, avgCash * 0.01);
+                cut200Annual = Math.min(ttmInt, avgCash * 0.02);
+                basisNote = `at ${(impliedRate * 100).toFixed(2)}% avg cash yield`;
+                method = 'cash_balance';
+            } else {
+                cut100Annual = ttmInt * 0.25;
+                cut200Annual = ttmInt * 0.50;
+                basisNote = 'est. vs. 4.0% base rate (incl. MMF/bonds)';
+                method = 'benchmark_4pct';
+            }
+
+            const cut100PctOfTotal = ttmNominal > 0 ? (cut100Annual / ttmNominal) * 100 : 0;
+            const cut200PctOfTotal = ttmNominal > 0 ? (cut200Annual / ttmNominal) * 100 : 0;
+
+            return {
+                cut100Annual: Number(cut100Annual.toFixed(2)),
+                cut200Annual: Number(cut200Annual.toFixed(2)),
+                cut100PctOfTotal: Number(cut100PctOfTotal.toFixed(1)),
+                cut200PctOfTotal: Number(cut200PctOfTotal.toFixed(1)),
+                basisNote,
+                method
+            };
+        }
+
+        function renderTtmPaycheckChart(history) {
+            if (typeof Chart === 'undefined' || !Array.isArray(history)) return;
+            const ct = getChartThemeColors();
+            const { scope } = getChartContextMeta();
+            const scopedMonths = Array.isArray(currentFilteredView?.scopedMonths) && currentFilteredView.scopedMonths.length > 0
+                ? currentFilteredView.scopedMonths
+                : history;
+
+            const titleEl = document.getElementById('ttmPaycheckTitle');
+            const subEl = document.getElementById('ttmPaycheckSubtitle');
+            const calloutEl = document.getElementById('ttmPaycheckCallout');
+            const canvas = document.getElementById('ttmPaycheckChart');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+
+            if (ttmPaycheckChartInstance) {
+                ttmPaycheckChartInstance.destroy();
+                ttmPaycheckChartInstance = null;
+            }
+
+            const series = computeTtmPaycheckSeries(history, scopedMonths, scope);
+            const points = series.points;
+            if (!points.length) {
+                if (calloutEl) calloutEl.innerHTML = '';
+                return;
+            }
+
+            const latest = points[points.length - 1];
+            const labels = points.map(p => p.label);
+            const latestMonthHuman = formatMonthHuman(series.latestEndMonth) || series.latestEndMonth;
+            const cpiEstTag = series.latestCpiEstimated ? ' (Est.)' : '';
+            const isMixMode = ttmPaycheckChartMode === 'mix';
+            const isRetirementScope = scope === 'retirement';
+            const partialNote = series.excludedPartialMonth
+                ? ` · Thru ${latestMonthHuman} (excl. partial ${formatMonthHuman(series.excludedPartialMonth.month)}: ${formatCurrency0(series.excludedPartialMonth.mtdIncome)} MTD)`
+                : '';
+            const fmtRange = (s, e) => (s && e && s !== e)
+                ? `${formatMonthHuman(s)} – ${formatMonthHuman(e)}`
+                : (formatMonthHuman(e) || e);
+
+            const renderCalloutCard = (label, value, sub, valClass = '') => `
+                <div class="ttm-callout-item">
+                    <span class="ttm-callout-label">${label}</span>
+                    <span class="ttm-callout-value ${valClass}">${value}</span>
+                    <span class="ttm-callout-sub">${sub}</span>
+                </div>`;
+
+            if (isMixMode) {
+                const sens = computeRateSensitivitySummary(latest, scope);
+                if (titleEl) {
+                    titleEl.textContent = '⚖️ Passive Income Mix (Dividends vs. Interest) & Rate Risk';
+                }
+                if (subEl) {
+                    subEl.textContent = `Trailing 12-month share of passive income from dividends vs. interest — highlights exposure to interest-rate cuts${partialNote}`;
+                }
+                if (calloutEl) {
+                    const capNote = latest.ttmCap > 0 ? ` · +${formatCurrency0(latest.ttmCap)} cap gains` : '';
+                    const intValClass = latest.intSharePct >= 50 ? 'warning' : 'info';
+                    const cut100Text = sens.cut100Annual > 0 ? `-${formatCurrency0(sens.cut100Annual)}/yr` : '$0/yr';
+                    const cut200Text = sens.cut200Annual > 0 ? `-${formatCurrency0(sens.cut200Annual)}/yr` : '$0/yr';
+                    const cut100Sub = sens.cut100Annual > 0
+                        ? `-${formatCurrency0(sens.cut100Annual / 12)}/mo (−${sens.cut100PctOfTotal.toFixed(1)}% yield · ${sens.basisNote})`
+                        : sens.basisNote;
+                    const cut200Sub = sens.cut200Annual > 0
+                        ? `-${formatCurrency0(sens.cut200Annual / 12)}/mo (−${sens.cut200PctOfTotal.toFixed(1)}% yield)`
+                        : sens.basisNote;
+
+                    calloutEl.innerHTML = [
+                        renderCalloutCard('Dividend Share', `${latest.divSharePct.toFixed(1)}%`, `${formatCurrency0(latest.ttmDiv)}/yr${capNote}`, 'positive'),
+                        renderCalloutCard('Interest Share', `${latest.intSharePct.toFixed(1)}%`, `${formatCurrency0(latest.ttmInt)}/yr`, intValClass),
+                        renderCalloutCard('−100 bps Rate Cut', cut100Text, cut100Sub, sens.cut100Annual > 0 ? 'warning' : ''),
+                        renderCalloutCard('−200 bps Rate Cut', cut200Text, cut200Sub, sens.cut200Annual > 0 ? 'negative' : '')
+                    ].join('');
+                }
+
+                const hasCapGains = points.some(p => p.ttmCap > 0);
+                const mixDatasets = [
+                    {
+                        label: 'Dividends (%)',
+                        data: points.map(p => p.divSharePct),
+                        backgroundColor: ct.green,
+                        stack: 'mix'
+                    },
+                    {
+                        label: 'Interest (%)',
+                        data: points.map(p => p.intSharePct),
+                        backgroundColor: ct.skyLine,
+                        stack: 'mix'
+                    }
+                ];
+                if (hasCapGains) {
+                    mixDatasets.push({
+                        label: 'Capital Gains (%)',
+                        data: points.map(p => p.capSharePct),
+                        backgroundColor: ct.purpleBright,
+                        stack: 'mix'
+                    });
+                }
+
+                ttmPaycheckChartInstance = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels,
+                        datasets: mixDatasets
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        animation: getChartAnimationOption(),
+                        interaction: { mode: 'index', intersect: false },
+                        plugins: {
+                            legend: {
+                                display: true,
+                                labels: { color: ct.legendColor, font: { size: 11 } }
+                            },
+                            tooltip: {
+                                backgroundColor: ct.tooltipBg,
+                                titleColor: ct.tooltipTitle,
+                                bodyColor: ct.tooltipBody,
+                                borderColor: ct.tooltipBorder,
+                                borderWidth: 1,
+                                padding: 12,
+                                callbacks: {
+                                    title: function (tooltipItems) {
+                                        const raw = tooltipItems[0]?.label || '';
+                                        return formatMonthHuman(raw) || raw;
+                                    },
+                                    label: function (context) {
+                                        const p = points[context.dataIndex];
+                                        if (!p) return '';
+                                        const dsLabel = context.dataset.label || '';
+                                        let dollarVal = 0;
+                                        if (dsLabel.startsWith('Dividends')) dollarVal = p.ttmDiv;
+                                        else if (dsLabel.startsWith('Interest')) dollarVal = p.ttmInt;
+                                        else if (dsLabel.startsWith('Capital Gains')) dollarVal = p.ttmCap;
+                                        return `${dsLabel}: ${Number(context.parsed.y || 0).toFixed(1)}% (${formatCurrency0(dollarVal)}/yr)`;
+                                    },
+                                    afterBody: function (tooltipItems) {
+                                        const p = points[tooltipItems[0]?.dataIndex];
+                                        if (!p) return [];
+                                        const winText = p.isFullTtm ? 'Trailing 12M' : `Annualized (${p.winLen}M)`;
+                                        return [
+                                            `────────────────────────`,
+                                            `Window: ${winText}`,
+                                            `Total TTM Passive Income: ${formatCurrency0(p.ttmNominal)}/yr`,
+                                            `Monthly Avg Paycheck: ${formatCurrency0(p.ttmNominal / 12)}/mo`
+                                        ];
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            x: {
+                                stacked: true,
+                                ticks: {
+                                    color: ct.tickColor,
+                                    maxRotation: 45,
+                                    minRotation: 0,
+                                    font: { family: "'JetBrains Mono', monospace", size: 10 }
+                                },
+                                grid: { color: ct.gridXColor }
+                            },
+                            y: {
+                                stacked: true,
+                                min: 0,
+                                max: 100,
+                                ticks: {
+                                    color: ct.tickColor,
+                                    font: { family: "'JetBrains Mono', monospace", size: 11 },
+                                    callback: function (value) {
+                                        return `${value}%`;
+                                    }
+                                },
+                                grid: { color: ct.gridYColor }
+                            }
+                        }
+                    }
+                });
+                return;
+            }
+
+            if (titleEl) {
+                titleEl.textContent = '📅 Trailing-12M Passive Paycheck & Real Yield';
+            }
+            if (subEl) {
+                const baseSub = isRetirementScope
+                    ? `12-month rolling passive income in nominal vs. ${latestMonthHuman}${cpiEstTag} dollars and trailing portfolio yield`
+                    : `12-month rolling passive income in nominal vs. ${latestMonthHuman}${cpiEstTag} dollars, annual living spending, and expense coverage %`;
+                subEl.textContent = `${baseSub}${partialNote}`;
+            }
+            if (calloutEl) {
+                const paycheckLabel = latest.isFullTtm ? 'TTM Paycheck' : `Ann. Paycheck (${latest.winLen}M)`;
+                const paycheckSub = `${formatCurrency0(latest.ttmNominal / 12)}/mo · ${fmtRange(latest.startMonth, latest.endMonth)}`;
+
+                const prior = series.priorPeriod;
+                const priorLabel = prior ? (prior.isYoY ? 'Prior 12M Paycheck' : 'Baseline 12M Paycheck') : 'Prior 12M Paycheck';
+                const priorText = prior ? `${formatCurrency0(prior.nominal)}/yr` : '—';
+                const priorSub = prior
+                    ? `${formatCurrency0(prior.real)} in ${latestMonthHuman} $ · ${fmtRange(prior.startMonth, prior.endMonth)}`
+                    : 'Needs 13+ completed months';
+
+                const realLabel = prior?.isYoY ? 'Real Paycheck Δ (YoY)' : 'Real Paycheck Δ';
+                const realDeltaText = series.realChangePct !== null ? formatSignedPct(series.realChangePct, 1) : '—';
+                const realDeltaClass = series.realChangePct === null
+                    ? ''
+                    : (series.realChangePct >= 0 ? 'positive' : 'negative');
+                const realDeltaSub = series.realChangePct !== null
+                    ? `${formatSignedPct(series.nominalChangePct ?? 0, 1)} nom. vs. ${formatSignedPct(series.cpiChangePct ?? 0, 1)} CPI`
+                    : `CPI-adjusted (${latestMonthHuman} dollars)`;
+
+                const covText = latest.ttmCoveragePct !== null ? `${latest.ttmCoveragePct.toFixed(1)}%` : 'N/A';
+                const covClass = latest.ttmCoveragePct === null
+                    ? ''
+                    : (latest.ttmCoveragePct >= 100 ? 'positive' : (latest.ttmCoveragePct >= 75 ? 'warning' : ''));
+                const covSub = latest.ttmCoveragePct !== null
+                    ? `vs. ${formatCurrency0(latest.ttmSpend)}/yr spend`
+                    : 'Retirement scope';
+
+                calloutEl.innerHTML = [
+                    renderCalloutCard(paycheckLabel, `${formatCurrency0(latest.ttmNominal)}/yr`, paycheckSub, 'positive'),
+                    renderCalloutCard(priorLabel, priorText, priorSub, ''),
+                    renderCalloutCard(realLabel, realDeltaText, realDeltaSub, realDeltaClass),
+                    renderCalloutCard('TTM Portfolio Yield', `${latest.ttmYieldPct.toFixed(2)}%`, `on ${formatCurrency0(latest.avgPortfolio)} avg balance`, 'info'),
+                    renderCalloutCard('TTM Spend Coverage', covText, covSub, covClass)
+                ].join('');
+            }
+
+            const paycheckDatasets = [
+                {
+                    label: 'Nominal TTM Passive Income ($)',
+                    data: points.map(p => p.ttmNominal),
+                    borderColor: ct.green,
+                    backgroundColor: ct.greenFillSoft,
+                    borderWidth: 2.5,
+                    fill: true,
+                    tension: 0.25,
+                    pointRadius: 2,
+                    pointHoverRadius: 5,
+                    pointBackgroundColor: ct.green,
+                    pointBorderColor: ct.pointBorder,
+                    yAxisID: 'y',
+                    order: 2
+                },
+                {
+                    label: `Real TTM Income (${latestMonthHuman}${cpiEstTag} $)`,
+                    data: points.map(p => p.ttmReal),
+                    borderColor: ct.amberLine,
+                    backgroundColor: 'transparent',
+                    borderDash: [6, 4],
+                    borderWidth: 2.2,
+                    fill: false,
+                    tension: 0.25,
+                    pointRadius: 0,
+                    pointHoverRadius: 5,
+                    pointBackgroundColor: ct.amberLine,
+                    pointBorderColor: ct.pointBorder,
+                    yAxisID: 'y',
+                    order: 1
+                }
+            ];
+
+            if (!isRetirementScope) {
+                paycheckDatasets.push({
+                    label: 'TTM Living Spending ($)',
+                    data: points.map(p => p.ttmSpend),
+                    borderColor: ct.rose,
+                    backgroundColor: 'transparent',
+                    borderDash: [3, 4],
+                    borderWidth: 1.8,
+                    fill: false,
+                    tension: 0.25,
+                    pointRadius: 0,
+                    pointHoverRadius: 4,
+                    pointBackgroundColor: ct.rose,
+                    pointBorderColor: ct.pointBorder,
+                    yAxisID: 'y',
+                    order: 1
+                });
+                paycheckDatasets.push({
+                    label: 'TTM Expense Coverage (%)',
+                    data: points.map(p => p.ttmCoveragePct),
+                    borderColor: ct.skyLine,
+                    backgroundColor: 'transparent',
+                    borderWidth: 2,
+                    fill: false,
+                    tension: 0.25,
+                    pointRadius: 2,
+                    pointHoverRadius: 5,
+                    pointBackgroundColor: ct.skyLine,
+                    pointBorderColor: ct.pointBorder,
+                    yAxisID: 'y1',
+                    order: 0
+                });
+            } else {
+                paycheckDatasets.push({
+                    label: 'TTM Portfolio Yield (%)',
+                    data: points.map(p => p.ttmYieldPct),
+                    borderColor: ct.skyLine,
+                    backgroundColor: 'transparent',
+                    borderWidth: 2,
+                    fill: false,
+                    tension: 0.25,
+                    pointRadius: 2,
+                    pointHoverRadius: 5,
+                    pointBackgroundColor: ct.skyLine,
+                    pointBorderColor: ct.pointBorder,
+                    yAxisID: 'y1',
+                    order: 0
+                });
+            }
+
+            ttmPaycheckChartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels,
+                    datasets: paycheckDatasets
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: getChartAnimationOption(),
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: {
+                            display: true,
+                            labels: { color: ct.legendColor, font: { size: 11 } }
+                        },
+                        tooltip: {
+                            backgroundColor: ct.tooltipBg,
+                            titleColor: ct.tooltipTitle,
+                            bodyColor: ct.tooltipBody,
+                            borderColor: ct.tooltipBorder,
+                            borderWidth: 1,
+                            padding: 12,
+                            callbacks: {
+                                title: function (tooltipItems) {
+                                    const raw = tooltipItems[0]?.label || '';
+                                    return formatMonthHuman(raw) || raw;
+                                },
+                                label: function (context) {
+                                    const val = context.parsed.y;
+                                    if (val === null || val === undefined) return `${context.dataset.label}: N/A`;
+                                    if (context.dataset.yAxisID === 'y1') {
+                                        return `${context.dataset.label}: ${Number(val).toFixed(context.dataset.label.includes('Yield') ? 2 : 1)}%`;
+                                    }
+                                    return `${context.dataset.label}: ${formatCurrency0(val)}/yr`;
+                                },
+                                afterBody: function (tooltipItems) {
+                                    const p = points[tooltipItems[0]?.dataIndex];
+                                    if (!p) return [];
+                                    const winText = p.isFullTtm ? 'Trailing 12M' : `Annualized (${p.winLen}M)`;
+                                    const lines = [
+                                        `────────────────────────`,
+                                        `Window: ${winText}`,
+                                        `Monthly Avg Paycheck: ${formatCurrency0(p.ttmNominal / 12)}/mo`,
+                                        `Div / Int / CapGains: ${formatCurrency0(p.ttmDiv)} / ${formatCurrency0(p.ttmInt)} / ${formatCurrency0(p.ttmCap)}`,
+                                        `TTM Portfolio Yield: ${p.ttmYieldPct.toFixed(2)}%`
+                                    ];
+                                    if (!isRetirementScope) {
+                                        lines.push(`TTM Coverage: ${p.ttmCoveragePct !== null ? p.ttmCoveragePct.toFixed(1) + '%' : 'N/A'}`);
+                                    }
+                                    return lines;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            ticks: {
+                                color: ct.tickColor,
+                                maxRotation: 45,
+                                minRotation: 0,
+                                font: { family: "'JetBrains Mono', monospace", size: 10 }
+                            },
+                            grid: { color: ct.gridXColor }
+                        },
+                        y: {
+                            position: 'left',
+                            suggestedMin: 0,
+                            ticks: {
+                                color: ct.tickColor,
+                                font: { family: "'JetBrains Mono', monospace", size: 11 },
+                                callback: function (value) {
+                                    return formatCompactAxisDollar(value);
+                                }
+                            },
+                            grid: { color: ct.gridYColor }
+                        },
+                        y1: {
+                            position: 'right',
+                            suggestedMin: 0,
+                            ticks: {
+                                color: ct.skyLine,
+                                font: { family: "'JetBrains Mono', monospace", size: 11 },
+                                callback: function (value) {
+                                    return `${Number(value).toFixed(isRetirementScope ? 1 : 0)}%`;
+                                }
+                            },
+                            grid: { drawOnChartArea: false }
                         }
                     }
                 }
@@ -6198,6 +7406,7 @@
             renderNetWorthDollarChart();
             renderMonthlyBarChart(history);
             renderInvestmentIncomeChart(history);
+            renderTtmPaycheckChart(history);
             renderCumulativeAreaChart(history);
             renderDrawdownChart(history);
             renderCompositionChart(history);
@@ -6765,6 +7974,7 @@
                 netWorthDollarChartInstance,
                 monthlyBarChartInstance,
                 investmentIncomeChartInstance,
+                ttmPaycheckChartInstance,
                 cumulativeAreaChartInstance,
                 drawdownChartInstance,
                 compositionChartInstance
