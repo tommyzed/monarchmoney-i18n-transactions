@@ -115,6 +115,12 @@ Monarch Money is amazing, but it lacks native support for foreign banks and curr
     -   **Return Attribution Mode**: Interactive toggle on period change chart between percentage returns and full dollar attribution (Yield, Market Price Change, and Living Withdrawals).
     -   **Trailing 12-Month Smoothing Curves**: Added 12M rolling average yield and 12M rolling living spending curves to the investment income chart to smooth out quarterly dividend spikes and lumpy seasonal costs.
     -   **Sequence-of-Returns & Peak Alignment**: Unified intra-month weekly/daily snapshot highs across Period Peak, Max Drawdown, and chart points with dollar-denominated drawdown readouts.
+*   **💼 v2.12: Per-Account Investment Analytics Dashboard, Passive Paycheck Engine & Unified Sync Pill**:
+    -   **Dedicated `/investments` Dashboard**: Per-account Modified Dietz TWR performance, annual & monthly return charts, growth of `$10,000`, drawdowns, annualized volatility ($\sigma$), and Spendable (Taxable) vs. Locked (Retirement) yield tracking.
+    -   **Multi-Provider S&P 500 Total Return Benchmark**: Live failover across Yahoo Finance (`SPY` / `^SP500TR`), CNBC `.SPXTR`, and Nasdaq `SPY` MTD with partial-coverage alignment and transparent period badges.
+    -   **Mobile Scorecard & Chart Ergonomics**: Compact horizontally-scrollable scorecard with sticky `Account` column and restored sortable headers on phones, plus mobile tooltip `✕ Dismiss` controls.
+    -   **`/net-worth` Passive Paycheck & Bridge Updates**: Added Trailing-12-Month Passive Paycheck with Dividends vs. Interest mix, YoY Calendar Yield Seasonality, Cumulative Wealth Bridge waterfall, and Gross Cash Runway.
+    -   **Unified Header Sync Pill**: Shared `/freshness_pill.js` module powering a compact color-coded sync status pill in the header bar across `/spending`, `/net-worth`, and `/investments`.
 
 ## 🖼 Demos / Screenshots
 

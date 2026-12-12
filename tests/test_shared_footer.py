@@ -13,7 +13,7 @@ def test_canonical_footer_is_extracted_from_index():
     assert footer.startswith('<footer class="app-footer">')
     assert footer.endswith("</footer>")
     assert "footer-brand" in footer
-    assert "v2.11 · " in footer
+    assert "v2.12 · " in footer
     assert footer in (STATIC / "index.html").read_text(encoding="utf-8")
 
 
