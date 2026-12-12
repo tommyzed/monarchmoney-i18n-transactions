@@ -1517,8 +1517,34 @@
         }
 
         /* Account Scorecard Table */
+        .scorecard-header-badges {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .table-scroll-hint {
+            display: none;
+            font-size: 0.7rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            background: var(--bg-pill-neutral);
+            border: 1px solid var(--border-subtle);
+            border-radius: 999px;
+            padding: 3px 9px;
+            white-space: nowrap;
+        }
+
+        .table-scroll-hint.is-visible {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+        }
+
         .table-wrapper {
             overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
             max-inline-size: 100%;
             container-type: inline-size;
             border: 1px solid var(--border-color);
@@ -1532,14 +1558,6 @@
             border-collapse: separate;
             border-spacing: 0;
             font-size: 0.85rem;
-            --label-2: "Balance";
-            --label-3: "1M %";
-            --label-4: "YTD %";
-            --label-5: "1Y %";
-            --label-6: "Period / CAGR";
-            --label-7: "Max DD %";
-            --label-8: "Vol σ %";
-            --label-9: "TTM Yield";
         }
 
         table.breakdown-table thead {
@@ -1638,6 +1656,13 @@
         table.breakdown-table tbody tr:hover th[scope="row"] { background: var(--bg-card-hover); }
         table.breakdown-table tbody tr.is-selected th[scope="row"] { background: var(--bg-toggle-active); }
 
+        .table-wrapper.is-scrolled-x table.breakdown-table thead th:first-child,
+        .table-wrapper.is-scrolled-x table.breakdown-table tbody th[scope="row"],
+        .table-wrapper.is-scrolled-x table.breakdown-table tfoot th[scope="row"] {
+            border-right: 1px solid var(--border-color-light);
+            box-shadow: 4px 0 10px -4px rgba(15, 23, 42, 0.16);
+        }
+
         table.breakdown-table tbody td {
             text-align: right;
             font-family: var(--font-mono);
@@ -1711,59 +1736,32 @@
         .val-amber { color: var(--accent-amber) !important; font-weight: 700; }
 
         @container (width < 720px) {
-            table.breakdown-table,
-            table.breakdown-table thead,
-            table.breakdown-table tbody,
-            table.breakdown-table tfoot,
-            table.breakdown-table tr,
+            table.breakdown-table {
+                font-size: 0.8rem;
+            }
             table.breakdown-table th,
-            table.breakdown-table td { display: block; }
-            table.breakdown-table thead { display: none; }
-            table.breakdown-table tfoot { position: static; }
-            table.breakdown-table tbody tr,
-            table.breakdown-table tfoot tr {
-                border: 1px solid var(--border-color-light);
-                border-radius: 8px;
-                padding: 0.75rem;
-                margin-block-end: 1rem;
-                background: var(--bg-card);
+            table.breakdown-table td {
+                padding: 0.55rem 0.65rem;
             }
-            table.breakdown-table tfoot tr {
-                background: var(--bg-table-tfoot);
-                border-color: rgba(96, 165, 250, 0.4);
+            table.breakdown-table thead th {
+                font-size: 0.68rem;
             }
+            table.breakdown-table thead th:first-child,
             table.breakdown-table tbody th[scope="row"],
             table.breakdown-table tfoot th[scope="row"] {
-                position: sticky;
-                inset-block-start: 0;
-                z-index: 2;
-                background: var(--bg-surface);
-                padding: 0.5rem 0.75rem;
-                border-radius: 6px;
-                margin-block-end: 0.5rem;
-                border-bottom: none;
-                border-top: none;
+                min-width: 122px;
+                max-width: 148px;
+                white-space: normal;
+                line-height: 1.25;
             }
-            table.breakdown-table tbody td,
-            table.breakdown-table tfoot td {
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-                padding: 0.45rem 0.25rem;
-                border-bottom: 1px solid var(--border-subtle);
-                border-top: none;
-                text-align: right;
+            .acc-cell-name {
+                font-size: 0.8rem;
+                line-height: 1.25;
             }
-            table.breakdown-table tbody td:last-child,
-            table.breakdown-table tfoot td:last-child { border-bottom: none; }
-            table.breakdown-table td:nth-child(2)::before { content: var(--label-2); font-family: var(--font-sans); font-size: 0.78rem; color: var(--text-muted); font-weight: 500; }
-            table.breakdown-table td:nth-child(3)::before { content: var(--label-3); font-family: var(--font-sans); font-size: 0.78rem; color: var(--text-muted); font-weight: 500; }
-            table.breakdown-table td:nth-child(4)::before { content: var(--label-4); font-family: var(--font-sans); font-size: 0.78rem; color: var(--text-muted); font-weight: 500; }
-            table.breakdown-table td:nth-child(5)::before { content: var(--label-5); font-family: var(--font-sans); font-size: 0.78rem; color: var(--text-muted); font-weight: 500; }
-            table.breakdown-table td:nth-child(6)::before { content: var(--label-6); font-family: var(--font-sans); font-size: 0.78rem; color: var(--text-muted); font-weight: 500; }
-            table.breakdown-table td:nth-child(7)::before { content: var(--label-7); font-family: var(--font-sans); font-size: 0.78rem; color: var(--text-muted); font-weight: 500; }
-            table.breakdown-table td:nth-child(8)::before { content: var(--label-8); font-family: var(--font-sans); font-size: 0.78rem; color: var(--text-muted); font-weight: 500; }
-            table.breakdown-table td:nth-child(9)::before { content: var(--label-9); font-family: var(--font-sans); font-size: 0.78rem; color: var(--text-muted); font-weight: 500; }
+            .acc-cell-meta .method-pill,
+            .acc-cell-meta .acc-meta-extra {
+                display: none;
+            }
         }
 
         /* Status Banner & Toast */
@@ -2061,9 +2059,12 @@
                     <h2 class="section-title">📋 Investment Accounts Scorecard</h2>
                     <p class="section-subtitle" id="scorecardSubtitle">Click any column header to sort · click an account row to inspect its monthly &amp; annual returns below</p>
                 </div>
-                <span class="section-badge" id="accountsCountBadge">0 Accounts</span>
+                <div class="scorecard-header-badges">
+                    <span class="table-scroll-hint" id="scorecardScrollHint" aria-hidden="true">Swipe →</span>
+                    <span class="section-badge" id="accountsCountBadge">0 Accounts</span>
+                </div>
             </div>
-            <div class="table-wrapper" tabindex="0" aria-label="Per-Account Investment Scorecard Table">
+            <div class="table-wrapper" id="scorecardTableWrapper" tabindex="0" aria-label="Per-Account Investment Scorecard Table">
                 <table class="breakdown-table" id="scorecardTable">
                     <thead>
                         <tr>
@@ -2855,7 +2856,7 @@
                             <span class="acc-cell-meta">
                                 <span class="tax-pill ${taxClass}">${escapeHtml(acc.tax_bucket_label)}</span>
                                 <span class="method-pill">${escapeHtml(acc.return_method_badge)}</span>
-                                <span>${instText}${acc.ttm_months_count}M history</span>
+                                <span class="acc-meta-extra">${instText}${acc.ttm_months_count}M history</span>
                             </span>
                         </div>
                     </th>
@@ -2909,6 +2910,7 @@
                 </tr>`);
             }
             tfoot.innerHTML = footRows.join('');
+            requestAnimationFrame(syncScorecardTableScrollState);
         }
 
         function setComparisonChartMode(mode) {
@@ -4072,12 +4074,32 @@
             }, { passive: true });
         }
 
+        function syncScorecardTableScrollState() {
+            const wrapper = document.getElementById('scorecardTableWrapper');
+            const hint = document.getElementById('scorecardScrollHint');
+            if (!wrapper) return;
+            const hasOverflow = wrapper.scrollWidth > wrapper.clientWidth + 4;
+            wrapper.classList.toggle('is-scrolled-x', hasOverflow && wrapper.scrollLeft > 2);
+            if (hint) {
+                hint.classList.toggle('is-visible', hasOverflow && wrapper.scrollLeft < 8);
+            }
+        }
+
+        function setupScorecardTableScroll() {
+            const wrapper = document.getElementById('scorecardTableWrapper');
+            if (wrapper) {
+                wrapper.addEventListener('scroll', syncScorecardTableScrollState, { passive: true });
+            }
+            window.addEventListener('resize', syncScorecardTableScrollState, { passive: true });
+        }
+
         document.addEventListener('DOMContentLoaded', () => {
             setupColorSchemeListeners();
             setupStickyControlsShadow();
             setupMenuPopover();
             setupKpiDialogFallback();
             setupSortableHeaders();
+            setupScorecardTableScroll();
             setupUpdateAppLink();
             setupChartTooltipDismiss();
 
