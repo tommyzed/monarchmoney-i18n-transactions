@@ -42,3 +42,24 @@ def test_pages_share_freshness_pill_module_without_duplicate_definitions(page):
     html = (STATIC / page).read_text(encoding="utf-8")
     assert '<script src="/freshness_pill.js"></script>' in html
     assert "function getFreshnessDetails(" not in html
+
+
+def test_investments_page_persists_scope_and_view_preferences():
+    html = (STATIC / "investments.html").read_text(encoding="utf-8")
+    for key in [
+        "STORAGE_KEY_SCOPE",
+        "STORAGE_KEY_PERIOD",
+        "STORAGE_KEY_BENCHMARK",
+        "STORAGE_KEY_COMP_MODE",
+        "STORAGE_KEY_DETAIL_MODE",
+        "STORAGE_KEY_DETAIL_ACCOUNT",
+        "STORAGE_KEY_YIELD_MODE",
+        "STORAGE_KEY_YIELD_ACCOUNT",
+        "STORAGE_KEY_SORT_COL",
+        "STORAGE_KEY_SORT_DIR",
+    ]:
+        assert f"readSavedPref({key})" in html
+        assert f"writeSavedPref({key}" in html
+    assert "restoreSavedPreferences();" in html
+    assert "ttm_months_count}M history" not in html
+    assert 'class="method-pill" title="${escapeHtml(methodTooltip)}"' in html

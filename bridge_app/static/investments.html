@@ -1758,6 +1758,7 @@
             background: var(--bg-pill-neutral);
             color: var(--text-muted);
             border: 1px solid var(--border-subtle);
+            cursor: help;
         }
 
         .cell-sub {
@@ -1997,8 +1998,8 @@
             <div class="controls-left">
                 <div class="control-group">
                     <label for="scopeFilterSelect" class="control-label">Scope:</label>
-                    <select id="scopeFilterSelect" class="timeframe-select" onchange="onFilterChanged()">
-                        <option value="all" selected>All Investments</option>
+                    <select id="scopeFilterSelect" class="timeframe-select" onchange="onFilterChanged('scope')">
+                        <option value="all">All Investments</option>
                         <option value="taxable">Taxable Only</option>
                         <option value="retirement">Retirement Only</option>
                     </select>
@@ -2006,8 +2007,8 @@
 
                 <div class="control-group">
                     <label for="startPeriodSelect" class="control-label">Timeframe:</label>
-                    <select id="startPeriodSelect" class="timeframe-select" onchange="onFilterChanged()">
-                        <option value="all" selected>All-Time</option>
+                    <select id="startPeriodSelect" class="timeframe-select" onchange="onFilterChanged('period')">
+                        <option value="all">All-Time</option>
                         <option value="trailing_12m">Trailing 12 Months</option>
                         <option value="ytd">Year-to-Date (YTD)</option>
                     </select>
@@ -2267,7 +2268,32 @@
         const STORAGE_KEY_SCOPE = 'monarch_inv_scope';
         const STORAGE_KEY_PERIOD = 'monarch_inv_period';
         const STORAGE_KEY_BENCHMARK = 'monarch_inv_benchmark';
+        const STORAGE_KEY_COMP_MODE = 'monarch_inv_comp_mode';
+        const STORAGE_KEY_DETAIL_MODE = 'monarch_inv_detail_mode';
+        const STORAGE_KEY_DETAIL_ACCOUNT = 'monarch_inv_detail_account';
+        const STORAGE_KEY_YIELD_MODE = 'monarch_inv_yield_mode';
+        const STORAGE_KEY_YIELD_ACCOUNT = 'monarch_inv_yield_account';
+        const STORAGE_KEY_SORT_COL = 'monarch_inv_sort_col';
+        const STORAGE_KEY_SORT_DIR = 'monarch_inv_sort_dir';
         const SESSION_KEY_AUTOSYNC = 'mm_inv_autosync_attempted';
+        const VALID_SORT_COLUMNS = new Set([
+            'name', 'balance', 'ret1m', 'retYtd', 'ret1y', 'retPeriod', 'maxDd', 'vol', 'yieldDollars'
+        ]);
+        let timeframeOptionsPopulated = false;
+
+        function readSavedPref(key) {
+            try { return localStorage.getItem(key); } catch (_) { return null; }
+        }
+
+        function writeSavedPref(key, value) {
+            try {
+                if (value === null || value === undefined || value === '') {
+                    localStorage.removeItem(key);
+                } else {
+                    localStorage.setItem(key, String(value));
+                }
+            } catch (_) { }
+        }
         const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
         const EXCLUDED_INVESTMENT_ACCOUNT_NAMES = new Set([
             'schwab brokerage',
@@ -2558,7 +2584,8 @@
         function populateTimeframeOptions(allMonths) {
             const select = document.getElementById('startPeriodSelect');
             if (!select || !Array.isArray(allMonths) || allMonths.length === 0) return;
-            const currentVal = select.value || 'all';
+            const savedPeriod = readSavedPref(STORAGE_KEY_PERIOD);
+            const currentVal = savedPeriod || select.value || 'all';
             const firstMonth = allMonths[0];
             const years = Array.from(new Set(allMonths.map(m => String(m).slice(0, 4)).filter(Boolean))).sort().reverse();
 
@@ -2579,6 +2606,7 @@
                 select.appendChild(el);
             }
             select.value = opts.some(o => o.val === currentVal) ? currentVal : 'all';
+            timeframeOptionsPopulated = true;
         }
 
         function computeFilteredInvestmentsView(payload, scope = 'all', startPeriod = 'all') {
@@ -2829,6 +2857,7 @@
             const sel = document.getElementById('yieldAccountSelect');
             if (!sel || !sel.value) return;
             selectedYieldAccountId = sel.value;
+            writeSavedPref(STORAGE_KEY_YIELD_ACCOUNT, selectedYieldAccountId);
             if (currentView) renderAccountYieldChart(currentView);
         }
 
@@ -2836,6 +2865,7 @@
             const sel = document.getElementById('selectedAccountSelect');
             if (!sel || !sel.value) return;
             selectedAccountId = sel.value;
+            writeSavedPref(STORAGE_KEY_DETAIL_ACCOUNT, selectedAccountId);
             if (currentView) {
                 renderScorecardTable(currentView);
                 renderAccountDetailChart(currentView);
@@ -2844,6 +2874,7 @@
 
         function selectAccountFromRow(accId) {
             selectedAccountId = accId;
+            writeSavedPref(STORAGE_KEY_DETAIL_ACCOUNT, selectedAccountId);
             const sel = document.getElementById('selectedAccountSelect');
             if (sel) sel.value = accId;
             if (currentView) {
@@ -2884,6 +2915,11 @@
                 const isSel = acc.id === selectedAccountId;
                 const taxClass = acc.tax_bucket === 'taxable' ? 'taxable' : 'retirement';
                 const instText = acc.institution ? `${escapeHtml(acc.institution)} · ` : '';
+                const historyMonths = Array.isArray(acc.monthly_history) ? acc.monthly_history.length : 0;
+                const flowCount = Number(acc.flow_tx_count || 0);
+                const methodTooltip = acc.return_method_badge === 'TWR'
+                    ? `Time-Weighted Return: adjusted for ${flowCount} external deposit/withdrawal/transfer transaction${flowCount === 1 ? '' : 's'} (Modified Dietz), so cash moved in or out is not counted as investment gains or losses.`
+                    : 'Balance-based return: no external deposits, withdrawals, or transfers were recorded for this account, so returns are month-over-month balance changes (identical to TWR when there are no cash flows).';
                 return `
                 <tr class="${isSel ? 'is-selected' : ''}" onclick="selectAccountFromRow('${escapeHtml(acc.id)}')">
                     <th scope="row">
@@ -2891,8 +2927,8 @@
                             <span class="acc-cell-name">${escapeHtml(acc.name)}</span>
                             <span class="acc-cell-meta">
                                 <span class="tax-pill ${taxClass}">${escapeHtml(acc.tax_bucket_label)}</span>
-                                <span class="method-pill">${escapeHtml(acc.return_method_badge)}</span>
-                                <span class="acc-meta-extra">${instText}${acc.ttm_months_count}M history</span>
+                                <span class="method-pill" title="${escapeHtml(methodTooltip)}">${escapeHtml(acc.return_method_badge)}</span>
+                                <span class="acc-meta-extra">${historyMonths}M history</span>
                             </span>
                         </div>
                     </th>
@@ -2949,8 +2985,9 @@
             requestAnimationFrame(syncScorecardTableScrollState);
         }
 
-        function setComparisonChartMode(mode) {
+        function setComparisonChartMode(mode, { persist = true } = {}) {
             comparisonChartMode = mode === 'growth10k' ? 'growth10k' : 'annual';
+            if (persist) writeSavedPref(STORAGE_KEY_COMP_MODE, comparisonChartMode);
             const aBtn = document.getElementById('compViewAnnualBtn');
             const gBtn = document.getElementById('compViewGrowthBtn');
             if (aBtn && gBtn) {
@@ -2963,8 +3000,9 @@
             if (currentView) renderComparisonChart(currentView);
         }
 
-        function setDetailChartMode(mode) {
+        function setDetailChartMode(mode, { persist = true } = {}) {
             detailChartMode = (mode === 'annual' || mode === 'drawdown') ? mode : 'monthly';
+            if (persist) writeSavedPref(STORAGE_KEY_DETAIL_MODE, detailChartMode);
             const mBtn = document.getElementById('detailModeMonthlyBtn');
             const aBtn = document.getElementById('detailModeAnnualBtn');
             const dBtn = document.getElementById('detailModeDrawdownBtn');
@@ -2974,8 +3012,9 @@
             if (currentView) renderAccountDetailChart(currentView);
         }
 
-        function setYieldChartMode(mode) {
+        function setYieldChartMode(mode, { persist = true } = {}) {
             yieldChartMode = mode === 'monthly' ? 'monthly' : 'all';
+            if (persist) writeSavedPref(STORAGE_KEY_YIELD_MODE, yieldChartMode);
             const aBtn = document.getElementById('yieldModeAllBtn');
             const mBtn = document.getElementById('yieldModeMonthlyBtn');
             const ySel = document.getElementById('yieldAccountSelect');
@@ -2996,7 +3035,7 @@
             showBenchmark = !showBenchmark;
             const btn = document.getElementById('benchmarkToggleBtn');
             if (btn) btn.setAttribute('aria-pressed', String(showBenchmark));
-            try { localStorage.setItem(STORAGE_KEY_BENCHMARK, showBenchmark ? '1' : '0'); } catch (_) { }
+            writeSavedPref(STORAGE_KEY_BENCHMARK, showBenchmark ? '1' : '0');
             if (currentView) {
                 renderKpis(currentView);
                 renderScorecardTable(currentView);
@@ -3592,13 +3631,15 @@
             renderRiskReturnChart(view);
         }
 
-        function onFilterChanged() {
+        function onFilterChanged(source = 'all') {
             const scope = document.getElementById('scopeFilterSelect')?.value || 'all';
             const period = document.getElementById('startPeriodSelect')?.value || 'all';
-            try {
-                localStorage.setItem(STORAGE_KEY_SCOPE, scope);
-                localStorage.setItem(STORAGE_KEY_PERIOD, period);
-            } catch (_) { }
+            if (source === 'scope' || source === 'all') {
+                writeSavedPref(STORAGE_KEY_SCOPE, scope);
+            }
+            if (source === 'period' || (source === 'all' && timeframeOptionsPopulated)) {
+                writeSavedPref(STORAGE_KEY_PERIOD, period);
+            }
             if (!rawPayload) return;
             currentView = computeFilteredInvestmentsView(rawPayload, scope, period);
             syncSelectedAccountSelect(currentView.accounts);
@@ -3618,6 +3659,8 @@
                         sortColumn = col;
                         sortDirection = col === 'name' ? 'asc' : 'desc';
                     }
+                    writeSavedPref(STORAGE_KEY_SORT_COL, sortColumn);
+                    writeSavedPref(STORAGE_KEY_SORT_DIR, sortDirection);
                     if (currentView) renderScorecardTable(currentView);
                 });
             });
@@ -4129,6 +4172,56 @@
             window.addEventListener('resize', syncScorecardTableScrollState, { passive: true });
         }
 
+        function restoreSavedPreferences() {
+            const savedScope = readSavedPref(STORAGE_KEY_SCOPE);
+            const scopeEl = document.getElementById('scopeFilterSelect');
+            if (savedScope && scopeEl && Array.from(scopeEl.options).some(o => o.value === savedScope)) {
+                scopeEl.value = savedScope;
+            }
+
+            const savedPeriod = readSavedPref(STORAGE_KEY_PERIOD);
+            const periodEl = document.getElementById('startPeriodSelect');
+            if (savedPeriod && periodEl && Array.from(periodEl.options).some(o => o.value === savedPeriod)) {
+                periodEl.value = savedPeriod;
+            }
+
+            const savedBench = readSavedPref(STORAGE_KEY_BENCHMARK);
+            if (savedBench === '0' || savedBench === '1') {
+                showBenchmark = savedBench === '1';
+                document.getElementById('benchmarkToggleBtn')?.setAttribute('aria-pressed', String(showBenchmark));
+            }
+
+            const savedCompMode = readSavedPref(STORAGE_KEY_COMP_MODE);
+            if (savedCompMode === 'annual' || savedCompMode === 'growth10k') {
+                setComparisonChartMode(savedCompMode, { persist: false });
+            }
+
+            const savedDetailMode = readSavedPref(STORAGE_KEY_DETAIL_MODE);
+            if (savedDetailMode === 'monthly' || savedDetailMode === 'annual' || savedDetailMode === 'drawdown') {
+                setDetailChartMode(savedDetailMode, { persist: false });
+            }
+
+            const savedYieldMode = readSavedPref(STORAGE_KEY_YIELD_MODE);
+            if (savedYieldMode === 'all' || savedYieldMode === 'monthly') {
+                setYieldChartMode(savedYieldMode, { persist: false });
+            }
+
+            const savedDetailAcc = readSavedPref(STORAGE_KEY_DETAIL_ACCOUNT);
+            if (savedDetailAcc) selectedAccountId = savedDetailAcc;
+
+            const savedYieldAcc = readSavedPref(STORAGE_KEY_YIELD_ACCOUNT);
+            if (savedYieldAcc) selectedYieldAccountId = savedYieldAcc;
+
+            const savedSortCol = readSavedPref(STORAGE_KEY_SORT_COL);
+            if (savedSortCol && VALID_SORT_COLUMNS.has(savedSortCol)) {
+                sortColumn = savedSortCol;
+            }
+            const savedSortDir = readSavedPref(STORAGE_KEY_SORT_DIR);
+            if (savedSortDir === 'asc' || savedSortDir === 'desc') {
+                sortDirection = savedSortDir;
+            }
+        }
+
         document.addEventListener('DOMContentLoaded', () => {
             setupColorSchemeListeners();
             setupStickyControlsShadow();
@@ -4139,17 +4232,14 @@
             setupUpdateAppLink();
             setupChartTooltipDismiss();
 
-            try {
-                const savedScope = localStorage.getItem(STORAGE_KEY_SCOPE);
-                if (savedScope && ['all', 'taxable', 'retirement'].includes(savedScope)) {
-                    document.getElementById('scopeFilterSelect').value = savedScope;
+            restoreSavedPreferences();
+
+            window.addEventListener('pageshow', (e) => {
+                if (e.persisted) {
+                    restoreSavedPreferences();
+                    if (rawPayload) onFilterChanged('none');
                 }
-                const savedBench = localStorage.getItem(STORAGE_KEY_BENCHMARK);
-                if (savedBench === '0') {
-                    showBenchmark = false;
-                    document.getElementById('benchmarkToggleBtn')?.setAttribute('aria-pressed', 'false');
-                }
-            } catch (_) { }
+            });
 
             loadInvestmentsReport();
         });
