@@ -135,6 +135,7 @@
             .header-title {
                 font-size: 1.15rem;
             }
+
             .header-right {
                 gap: 6px;
             }
@@ -404,14 +405,17 @@
                 font-size: 0.74rem;
                 font-weight: 600;
             }
+
             .freshness-dot {
                 width: 7px;
                 height: 7px;
                 flex-shrink: 0;
             }
+
             .freshness-label-desktop {
                 display: none;
             }
+
             .freshness-label-mobile {
                 display: inline;
             }
@@ -844,6 +848,10 @@
             margin-bottom: 2rem;
         }
 
+        .kpi-grid.kpi-grid-6 {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+
         .kpi-card {
             background: var(--bg-card);
             border: 1px solid var(--border);
@@ -861,6 +869,201 @@
         .kpi-card:hover {
             background: var(--bg-card-hover);
             transform: translateY(-2px);
+        }
+
+        .kpi-card-clickable {
+            cursor: pointer;
+        }
+
+        .kpi-card-clickable:focus-visible {
+            outline: 2px solid var(--accent-amber);
+            outline-offset: 2px;
+        }
+
+        .kpi-card-clickable-teal:focus-visible {
+            outline: 2px solid #14b8a6;
+            outline-offset: 2px;
+        }
+
+        .kpi-label-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .kpi-info-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 0.72rem;
+            font-weight: 600;
+            color: #fbbf24;
+            background: rgba(245, 158, 11, 0.14);
+            border: 1px solid rgba(245, 158, 11, 0.3);
+            padding: 2px 7px;
+            border-radius: 999px;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .kpi-info-chip-teal {
+            color: #5eead4;
+            background: rgba(20, 184, 166, 0.14);
+            border-color: rgba(20, 184, 166, 0.32);
+        }
+
+        .de-gkv-tag {
+            display: inline-block;
+            font-size: 0.68rem;
+            font-weight: 700;
+            padding: 1px 6px;
+            border-radius: 999px;
+            background: rgba(20, 184, 166, 0.18);
+            border: 1px solid rgba(20, 184, 166, 0.35);
+            color: #5eead4;
+            margin-left: 6px;
+            vertical-align: middle;
+        }
+
+        .de-tax-modal-card {
+            max-width: 480px;
+            max-height: 88vh;
+            overflow-y: auto;
+        }
+
+        .de-tax-fx-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.76rem;
+            padding: 5px 10px;
+            border-radius: 8px;
+            background: rgba(59, 130, 246, 0.12);
+            border: 1px solid rgba(59, 130, 246, 0.3);
+            color: #bfdbfe;
+            margin-bottom: 1rem;
+            line-height: 1.35;
+        }
+
+        .de-tax-fx-pill.is-fallback {
+            background: rgba(245, 158, 11, 0.12);
+            border-color: rgba(245, 158, 11, 0.35);
+            color: #fde68a;
+        }
+
+        .de-tax-waterfall {
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+            margin-bottom: 1rem;
+        }
+
+        .de-tax-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            gap: 12px;
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+        }
+
+        .de-tax-row strong,
+        .de-tax-row .de-tax-val {
+            color: var(--text-primary);
+            font-variant-numeric: tabular-nums;
+            text-align: right;
+            white-space: nowrap;
+        }
+
+        .de-tax-row.highlight {
+            color: var(--text-primary);
+            font-weight: 700;
+        }
+
+        .de-tax-divider {
+            height: 1px;
+            background: var(--border);
+            margin: 4px 0;
+        }
+
+        .de-tax-compare-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+            margin: 0.9rem 0 1rem;
+        }
+
+        .de-tax-compare-box {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 10px 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .de-tax-compare-box.winner {
+            background: rgba(245, 158, 11, 0.1);
+            border-color: rgba(245, 158, 11, 0.45);
+        }
+
+        .de-tax-compare-title {
+            font-size: 0.78rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .de-tax-badge {
+            font-size: 0.68rem;
+            font-weight: 700;
+            padding: 2px 6px;
+            border-radius: 999px;
+            background: rgba(245, 158, 11, 0.22);
+            color: #fcd34d;
+        }
+
+        .de-tax-compare-line {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.76rem;
+            color: var(--text-secondary);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .de-tax-compare-total {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.86rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            border-top: 1px solid var(--border);
+            padding-top: 5px;
+            margin-top: 2px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .de-tax-summary-box {
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 10px 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            margin-bottom: 0.85rem;
+        }
+
+        .de-tax-note {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            line-height: 1.45;
         }
 
         .kpi-card::before {
@@ -1571,10 +1774,15 @@
                 width: 100%;
             }
 
-            .kpi-grid {
+            .kpi-grid,
+            .kpi-grid.kpi-grid-6 {
                 grid-template-columns: repeat(2, minmax(0, 1fr));
                 gap: 10px;
                 margin-bottom: 1.5rem;
+            }
+
+            .de-tax-compare-grid {
+                grid-template-columns: 1fr;
             }
 
             .kpi-card {
@@ -1928,39 +2136,40 @@
                 </div>
                 <div style="position: relative;">
                     <button class="hamburger-btn" id="menuToggle" aria-label="Open Menu">
-                    <span class="hamburger-bar"></span>
-                    <span class="hamburger-bar"></span>
-                    <span class="hamburger-bar"></span>
-                </button>
-                <div class="menu-dropdown" id="menuDropdown">
-                    <button class="menu-item action-item" id="menuRefreshBtn" onclick="triggerRefreshFromMenu(event)">
-                        <span id="menuRefreshIcon">🔄</span>
-                        <span id="menuRefreshText">Refresh Data</span>
+                        <span class="hamburger-bar"></span>
+                        <span class="hamburger-bar"></span>
+                        <span class="hamburger-bar"></span>
                     </button>
-                    <div class="menu-divider"></div>
-                    <a href="/" class="menu-item">
-                        <span>🏡</span>
-                        <span>Receipt Sync</span>
-                    </a>
-                    <a href="/net-worth" class="menu-item">
-                        <span>📈</span>
-                        <span>Net Worth</span>
-                    </a>
-                    <a href="/investments" class="menu-item">
-                        <span>💼</span>
-                        <span>Investments</span>
-                    </a>
-                    <a href="/fire" class="menu-item">
-                        <span>🔥</span>
-                        <span>FIRE Dashboard</span>
-                    </a>
-                    <div class="menu-divider"></div>
-                    <a href="#" id="updateAppLink" class="menu-item">
-                        <span>🔄</span>
-                        <span>Update App</span>
-                    </a>
+                    <div class="menu-dropdown" id="menuDropdown">
+                        <button class="menu-item action-item" id="menuRefreshBtn"
+                            onclick="triggerRefreshFromMenu(event)">
+                            <span id="menuRefreshIcon">🔄</span>
+                            <span id="menuRefreshText">Refresh Data</span>
+                        </button>
+                        <div class="menu-divider"></div>
+                        <a href="/" class="menu-item">
+                            <span>🏡</span>
+                            <span>Receipt Sync</span>
+                        </a>
+                        <a href="/net-worth" class="menu-item">
+                            <span>📈</span>
+                            <span>Net Worth</span>
+                        </a>
+                        <a href="/investments" class="menu-item">
+                            <span>💼</span>
+                            <span>Investments</span>
+                        </a>
+                        <a href="/fire" class="menu-item">
+                            <span>🔥</span>
+                            <span>FIRE Dashboard</span>
+                        </a>
+                        <div class="menu-divider"></div>
+                        <a href="#" id="updateAppLink" class="menu-item">
+                            <span>🔄</span>
+                            <span>Update App</span>
+                        </a>
+                    </div>
                 </div>
-            </div>
             </div>
         </div>
     </header>
@@ -1986,6 +2195,28 @@
                     <span id="refreshStartBtnText">🔄 Refresh Data</span>
                 </button>
             </div>
+        </div>
+    </div>
+
+    <!-- DE Tax Breakdown Modal -->
+    <div class="modal-overlay" id="deTaxModal" role="dialog" aria-modal="true" aria-labelledby="deTaxModalTitle">
+        <div class="modal-card de-tax-modal-card">
+            <button class="modal-close" onclick="closeDeTaxModal()" title="Close" aria-label="Close">✕</button>
+            <div class="modal-title" id="deTaxModalTitle">🇩🇪 DE Dividend Tax Breakdown</div>
+            <div class="modal-subtitle" id="deTaxModalSubtitle">Estimated German tax liability on equity-ETF dividends.
+            </div>
+            <div id="deTaxModalBody"></div>
+        </div>
+    </div>
+
+    <!-- DE GKV Health Insurance Breakdown Modal -->
+    <div class="modal-overlay" id="deGkvModal" role="dialog" aria-modal="true" aria-labelledby="deGkvModalTitle">
+        <div class="modal-card de-tax-modal-card">
+            <button class="modal-close" onclick="closeDeGkvModal()" title="Close" aria-label="Close">✕</button>
+            <div class="modal-title" id="deGkvModalTitle">🏥 DE GKV Health Ins. Breakdown</div>
+            <div class="modal-subtitle" id="deGkvModalSubtitle">Estimated Techniker Krankenkasse (TK) voluntary GKV + PV
+                contributions.</div>
+            <div id="deGkvModalBody"></div>
         </div>
     </div>
 
@@ -2031,9 +2262,12 @@
     <script>
         // State
         const DEFAULT_YEARS = [2026, 2025, 2024];
+        const DE_TAX_MIN_YEAR = 2026;
         let currentYear = 2026;
         let availableYears = [...DEFAULT_YEARS];
         let reportData = null;
+        let currentDeTaxEstimate = null;
+        let currentDeGkvEstimate = null;
         let cachedPrevYearData = null;
         let selectedMonth = null;
         let annualSectionYear = 2026;
@@ -2115,6 +2349,11 @@
         function formatCurrency(val) {
             if (val === undefined || val === null || isNaN(val)) return '$0.00';
             return '$' + Number(val).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+
+        function formatEur(val) {
+            if (val === undefined || val === null || isNaN(val)) return '€0.00';
+            return '€' + Number(val).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         }
 
         // HTML Escape Helper (prevents XSS from user-defined category/group names)
@@ -2238,7 +2477,7 @@
             syncHeaderHeightAndObserver();
             window.addEventListener('resize', syncHeaderHeightAndObserver, { passive: true });
             if (document.fonts && document.fonts.ready) {
-                document.fonts.ready.then(syncHeaderHeightAndObserver).catch(() => {});
+                document.fonts.ready.then(syncHeaderHeightAndObserver).catch(() => { });
             }
         }
 
@@ -2293,6 +2532,26 @@
                     window.location.href = url.toString();
                 });
             }
+
+            // Setup DE Tax & GKV Modal dismiss handlers
+            const deTaxModalEl = document.getElementById('deTaxModal');
+            if (deTaxModalEl) {
+                deTaxModalEl.addEventListener('click', (e) => {
+                    if (e.target === deTaxModalEl) closeDeTaxModal();
+                });
+            }
+            const deGkvModalEl = document.getElementById('deGkvModal');
+            if (deGkvModalEl) {
+                deGkvModalEl.addEventListener('click', (e) => {
+                    if (e.target === deGkvModalEl) closeDeGkvModal();
+                });
+            }
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') {
+                    closeDeTaxModal();
+                    closeDeGkvModal();
+                }
+            });
 
             // Fetch list of years from database
             try {
@@ -2438,6 +2697,8 @@
 
         // Render Full Dashboard
         async function renderDashboard(data, prevYearData = null) {
+            closeDeTaxModal();
+            closeDeGkvModal();
             const sum = data.summary || {};
             const monthly = data.monthly_spending || {};
 
@@ -2449,6 +2710,75 @@
             const taxableEarnings = hasTaxable ? sum.taxable_earnings : 0;
             const hasDeTaxable = sum.de_taxable_income != null;
             const deTaxableIncome = hasDeTaxable ? sum.de_taxable_income : 0;
+
+            const reportYear = Number(data.year || currentYear);
+            const showDeCards = reportYear >= DE_TAX_MIN_YEAR;
+            const deTax = showDeCards ? (data.de_tax_estimate || null) : null;
+            const deGkv = showDeCards ? (data.de_gkv_estimate || null) : null;
+            currentDeTaxEstimate = deTax;
+            currentDeGkvEstimate = deGkv;
+
+            let deTaxCardHtml = '';
+            let deGkvCardHtml = '';
+            if (showDeCards) {
+                if (deTax) {
+                    const methodShort = deTax.applied_method === 'tax_free'
+                        ? 'Tax-Free'
+                        : (deTax.applied_method === 'guenstigerpruefung' ? 'Günstigerprüfung' : 'Abgeltung 26.4%');
+                    const gkvNote = deTax.gkv_sonderausgaben_eur > 0 ? ' · w/ GKV ded.' : '';
+                    deTaxCardHtml = `
+                    <div class="kpi-card kpi-card-clickable" style="--card-accent: #f59e0b;" role="button" tabindex="0" onclick="openDeTaxModal()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDeTaxModal();}">
+                        <div class="kpi-label kpi-label-row">
+                            <span>DE Tax Liability (Est.)</span>
+                            <span class="kpi-info-chip">ⓘ Breakdown</span>
+                        </div>
+                        <div class="kpi-value" style="color: #fcd34d;">${formatEur(deTax.gross_tax_eur)}</div>
+                        <div class="kpi-sub">≈ ${formatCurrency(deTax.gross_tax_usd)}</div>
+                        <div class="kpi-sub">Total: ${formatEur(deTax.net_tax_eur)} (net w/ US credit)</div>
+                    </div>`;
+                } else {
+                    deTaxCardHtml = `
+                    <div class="kpi-card" style="--card-accent: #f59e0b;">
+                        <div class="kpi-label">DE Tax Liability (Est.)</div>
+                        <div class="kpi-value" style="color: #fcd34d;">—</div>
+                        <div class="kpi-sub">Needs recalculation</div>
+                    </div>`;
+                }
+
+                if (deGkv) {
+                    const ratePct = (Number(deGkv.combined_rate || 0) * 100).toFixed(2);
+                    if (deGkv.already_paid_eur > 0) {
+                        deGkvCardHtml = `
+                    <div class="kpi-card kpi-card-clickable kpi-card-clickable-teal" style="--card-accent: #14b8a6;" role="button" tabindex="0" onclick="openDeGkvModal()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDeGkvModal();}">
+                        <div class="kpi-label kpi-label-row">
+                            <span>DE Health Ins. (Est.)</span>
+                            <span class="kpi-info-chip kpi-info-chip-teal">ⓘ Breakdown</span>
+                        </div>
+                        <div class="kpi-value" style="color: #5eead4;">${formatEur(deGkv.remaining_owed_eur)}</div>
+                        <div class="kpi-sub">≈ ${formatCurrency(deGkv.remaining_owed_usd)}</div>
+                        <div class="kpi-sub">Total: ${formatEur(deGkv.total_assessed_eur)} (−${formatEur(deGkv.already_paid_eur)} paid)</div>
+                    </div>`;
+                    } else {
+                        deGkvCardHtml = `
+                    <div class="kpi-card kpi-card-clickable kpi-card-clickable-teal" style="--card-accent: #14b8a6;" role="button" tabindex="0" onclick="openDeGkvModal()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDeGkvModal();}">
+                        <div class="kpi-label kpi-label-row">
+                            <span>DE Health Ins. (Est.)</span>
+                            <span class="kpi-info-chip kpi-info-chip-teal">ⓘ Breakdown</span>
+                        </div>
+                        <div class="kpi-value" style="color: #5eead4;">${formatEur(deGkv.total_assessed_eur)}</div>
+                        <div class="kpi-sub">≈ ${formatCurrency(deGkv.total_assessed_usd)} · ${formatEur(deGkv.monthly_total_eur)}/mo</div>
+                        <div class="kpi-sub">TK ${ratePct}% · Full year (12 mo) · 30% ETF TFS</div>
+                    </div>`;
+                    }
+                } else {
+                    deGkvCardHtml = `
+                    <div class="kpi-card" style="--card-accent: #14b8a6;">
+                        <div class="kpi-label">DE Health Ins. (Est.)</div>
+                        <div class="kpi-value" style="color: #5eead4;">—</div>
+                        <div class="kpi-sub">Needs recalculation</div>
+                    </div>`;
+                }
+            }
 
             // Determine default selectedMonth
             const months = Object.keys(monthly).sort();
@@ -2467,7 +2797,7 @@
             const contentArea = document.getElementById('contentArea');
             contentArea.innerHTML = `
                 <!-- KPI Grid -->
-                <div class="kpi-grid">
+                <div class="kpi-grid${showDeCards ? ' kpi-grid-6' : ''}">
                     <div class="kpi-card" style="--card-accent: #f43f5e;">
                         <div class="kpi-label">Total Spending (Net)</div>
                         <div class="kpi-value" style="color: #fda4af;">${formatCurrency(totalExpense)}</div>
@@ -2488,6 +2818,8 @@
                         <div class="kpi-value" style="color: #93c5fd;">${formatCurrency(deTaxableIncome)}</div>
                         <div class="kpi-sub">${hasDeTaxable ? 'Only dividends & capital gains' : 'Needs recalculation'}</div>
                     </div>
+                    ${deTaxCardHtml}
+                    ${deGkvCardHtml}
                 </div>
 
                 <!-- Monthly Spending Trend Chart -->
@@ -3721,6 +4053,279 @@
 
         function closeRefreshModal() {
             document.getElementById('refreshModal').classList.remove('show');
+        }
+
+        function openDeTaxModal() {
+            const deTax = currentDeTaxEstimate;
+            if (!deTax) return;
+            const modal = document.getElementById('deTaxModal');
+            const subtitle = document.getElementById('deTaxModalSubtitle');
+            const body = document.getElementById('deTaxModalBody');
+            if (!modal || !body) return;
+
+            const tariffNote = deTax.tariff_year && deTax.tariff_year < deTax.tax_year
+                ? ` · using ${deTax.tariff_year} § 32a EStG tariff`
+                : '';
+            if (subtitle) {
+                subtitle.textContent = `Tax Year ${deTax.tax_year} · Single, no church tax, 100% equity-ETF dividends${tariffNote}`;
+            }
+
+            const fxRateText = `1 USD = ${Number(deTax.usd_to_eur_rate).toFixed(4)} EUR`;
+            const fxRangeText = (deTax.fx_start_date && deTax.fx_end_date && deTax.fx_days)
+                ? ` (${deTax.fx_start_date} – ${deTax.fx_end_date}, ${deTax.fx_days}d)`
+                : '';
+            const fxBadgeText = deTax.fx_is_fallback
+                ? `Fallback Frankfurter Rate: ${fxRateText}`
+                : `Avg ${deTax.tax_year} Frankfurter Rate: ${fxRateText}${fxRangeText}`;
+
+            const prog = deTax.guenstigerpruefung || {};
+            const abg = deTax.abgeltung || {};
+            const progWinner = deTax.applied_method === 'guenstigerpruefung';
+            const abgWinner = deTax.applied_method === 'abgeltungsteuer';
+            const hasGkvDed = Number(deTax.gkv_sonderausgaben_eur || 0) > 0;
+            const progZve = deTax.prog_taxable_base_eur != null ? deTax.prog_taxable_base_eur : deTax.taxable_base_eur;
+
+            body.innerHTML = `
+                <div class="de-tax-fx-pill${deTax.fx_is_fallback ? ' is-fallback' : ''}">
+                    <span>💱</span>
+                    <span>${escHtml(fxBadgeText)}</span>
+                </div>
+
+                <div class="de-tax-waterfall">
+                    <div class="de-tax-row">
+                        <span>DE Taxable Income (USD → EUR)</span>
+                        <span class="de-tax-val">${formatCurrency(deTax.gross_usd)} → ${formatEur(deTax.gross_eur)}</span>
+                    </div>
+                    <div class="de-tax-row">
+                        <span>Less 30% ETF Teilfreistellung (§ 20 InvStG)</span>
+                        <span class="de-tax-val">−${formatEur(deTax.teilfreistellung_exempt_eur)}</span>
+                    </div>
+                    <div class="de-tax-row">
+                        <span>Less Sparer-Pauschbetrag (Single)</span>
+                        <span class="de-tax-val">−${formatEur(deTax.sparer_pauschbetrag_eur)}</span>
+                    </div>
+                    <div class="de-tax-divider"></div>
+                    <div class="de-tax-row highlight">
+                        <span>Taxable Capital Income</span>
+                        <span class="de-tax-val">${formatEur(deTax.taxable_base_eur)}</span>
+                    </div>
+                    ${hasGkvDed ? `
+                    <div class="de-tax-row">
+                        <span>Less Paid GKV Sonderausgaben (§ 10, EStG only)</span>
+                        <span class="de-tax-val">−${formatEur(deTax.gkv_sonderausgaben_eur)}</span>
+                    </div>
+                    <div class="de-tax-row highlight">
+                        <span>Günstigerprüfung zvE</span>
+                        <span class="de-tax-val">${formatEur(progZve)}</span>
+                    </div>` : ''}
+                </div>
+
+                <div class="de-tax-compare-grid">
+                    <div class="de-tax-compare-box${progWinner ? ' winner' : ''}">
+                        <div class="de-tax-compare-title">
+                            <span>Günstigerprüfung (§ 32a)</span>
+                            ${progWinner ? '<span class="de-tax-badge">Lower · Applied</span>' : ''}
+                        </div>
+                        ${hasGkvDed ? `
+                        <div class="de-tax-compare-line">
+                            <span>zvE (after GKV)</span>
+                            <span>${formatEur(progZve)}</span>
+                        </div>` : ''}
+                        <div class="de-tax-compare-line">
+                            <span>Einkommensteuer</span>
+                            <span>${formatEur(prog.est_eur)}</span>
+                        </div>
+                        <div class="de-tax-compare-line">
+                            <span>Soli (&gt; ${formatEur(prog.soli_freigrenze_eur)})</span>
+                            <span>${formatEur(prog.soli_eur)}</span>
+                        </div>
+                        <div class="de-tax-compare-total">
+                            <span>Total</span>
+                            <span>${formatEur(prog.total_eur)}</span>
+                        </div>
+                    </div>
+
+                    <div class="de-tax-compare-box${abgWinner ? ' winner' : ''}">
+                        <div class="de-tax-compare-title">
+                            <span>Abgeltungsteuer (26.375%)</span>
+                            ${abgWinner ? '<span class="de-tax-badge">Lower · Applied</span>' : ''}
+                        </div>
+                        ${hasGkvDed ? `
+                        <div class="de-tax-compare-line">
+                            <span>Base (no GKV ded.)</span>
+                            <span>${formatEur(deTax.taxable_base_eur)}</span>
+                        </div>` : ''}
+                        <div class="de-tax-compare-line">
+                            <span>Abgeltung (25%)</span>
+                            <span>${formatEur(abg.est_eur)}</span>
+                        </div>
+                        <div class="de-tax-compare-line">
+                            <span>Soli (5.5% of ESt)</span>
+                            <span>${formatEur(abg.soli_eur)}</span>
+                        </div>
+                        <div class="de-tax-compare-total">
+                            <span>Total</span>
+                            <span>${formatEur(abg.total_eur)}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="de-tax-summary-box">
+                    <div class="de-tax-row highlight">
+                        <span>Gross DE Tax Liability (${Number(deTax.gross_effective_rate).toFixed(1)}% eff.)</span>
+                        <span class="de-tax-val" style="color: #fcd34d;">${formatEur(deTax.gross_tax_eur)} (≈ ${formatCurrency(deTax.gross_tax_usd)})</span>
+                    </div>
+                    <div class="de-tax-row">
+                        <span>Less US Treaty Credit (15% × 70% = 10.5%, max DE ESt)</span>
+                        <span class="de-tax-val">−${formatEur(deTax.us_treaty_credit_applied_eur)}</span>
+                    </div>
+                    <div class="de-tax-divider"></div>
+                    <div class="de-tax-row highlight">
+                        <span>Net DE Tax Owed (${Number(deTax.net_effective_rate).toFixed(1)}% eff.)</span>
+                        <span class="de-tax-val" style="color: #6ee7b7;">${formatEur(deTax.net_tax_eur)} (≈ ${formatCurrency(deTax.net_tax_usd)})</span>
+                    </div>
+                    <div class="de-tax-row" style="font-size: 0.76rem;">
+                        <span>Post-credit ESt + Soli breakdown</span>
+                        <span class="de-tax-val">${formatEur(deTax.net_est_eur)} ESt + ${formatEur(deTax.net_soli_eur)} Soli</span>
+                    </div>
+                </div>
+
+                <div class="de-tax-note">
+                    Assumes single filing status, no Kirchensteuer, 100% equity-ETF dividends (30% Teilfreistellung), Grundfreibetrag ${formatEur(prog.grundfreibetrag_eur)}, paid GKV/PV Sonderausgaben deducted under Günstigerprüfung (§ 10 Abs. 1 Nr. 3 EStG) only, and no other German taxable income. Estimate only — not tax advice.
+                </div>
+            `;
+
+            modal.classList.add('show');
+        }
+
+        function closeDeTaxModal() {
+            const modal = document.getElementById('deTaxModal');
+            if (modal) modal.classList.remove('show');
+        }
+
+        function openDeGkvModal() {
+            const deGkv = currentDeGkvEstimate;
+            if (!deGkv) return;
+            const modal = document.getElementById('deGkvModal');
+            const subtitle = document.getElementById('deGkvModalSubtitle');
+            const body = document.getElementById('deGkvModalBody');
+            if (!modal || !body) return;
+
+            const configNote = deGkv.config_year && deGkv.config_year < deGkv.tax_year
+                ? ` · using ${deGkv.config_year} TK rates`
+                : '';
+            if (subtitle) {
+                subtitle.textContent = `${deGkv.insurer} · Tax Year ${deGkv.tax_year} · Voluntary (no Krankengeld), childless 23+${configNote}`;
+            }
+
+            const fxRateText = `1 USD = ${Number(deGkv.usd_to_eur_rate).toFixed(4)} EUR`;
+            const fxRangeText = (deGkv.fx_start_date && deGkv.fx_end_date && deGkv.fx_days)
+                ? ` (${deGkv.fx_start_date} – ${deGkv.fx_end_date}, ${deGkv.fx_days}d)`
+                : '';
+            const fxBadgeText = deGkv.fx_is_fallback
+                ? `Fallback Frankfurter Rate: ${fxRateText}`
+                : `Avg ${deGkv.tax_year} Frankfurter Rate: ${fxRateText}${fxRangeText}`;
+
+            const coverageBadgeText = deGkv.is_partial_year
+                ? `Coverage: ${deGkv.coverage_period_label} (${deGkv.sv_days}/30 = ${Number(deGkv.coverage_months).toFixed(2)} SV-mo; ALG I exempt Jan 1 – May 5)`
+                : `Coverage: ${deGkv.coverage_period_label} (12.00 SV-mo)`;
+
+            let boundTag = '';
+            if (deGkv.is_at_floor) {
+                boundTag = `<span class="de-gkv-tag">Floor ${formatEur(deGkv.monthly_floor_eur)}/mo</span>`;
+            } else if (deGkv.is_at_cap) {
+                boundTag = `<span class="de-gkv-tag">BBG Cap ${formatEur(deGkv.monthly_cap_eur)}/mo</span>`;
+            }
+
+            const kvRedPct = (Number(deGkv.kv_reduced_rate) * 100).toFixed(2);
+            const kvZusPct = (Number(deGkv.kv_zusatz_rate) * 100).toFixed(2);
+            const kvPct = (Number(deGkv.kv_rate) * 100).toFixed(2);
+            const pvPct = (Number(deGkv.pv_rate) * 100).toFixed(2);
+            const combPct = (Number(deGkv.combined_rate) * 100).toFixed(2);
+
+            body.innerHTML = `
+                <div class="de-tax-fx-pill${deGkv.fx_is_fallback ? ' is-fallback' : ''}" style="margin-bottom: 0.5rem;">
+                    <span>💱</span>
+                    <span>${escHtml(fxBadgeText)}</span>
+                </div>
+                <div class="de-tax-fx-pill" style="background: rgba(20, 184, 166, 0.12); border-color: rgba(20, 184, 166, 0.3); color: #99f6e4;">
+                    <span>🗓️</span>
+                    <span>${escHtml(coverageBadgeText)}</span>
+                </div>
+
+                <div class="de-tax-waterfall">
+                    <div class="de-tax-row">
+                        <span>DE Taxable Income (USD → EUR)</span>
+                        <span class="de-tax-val">${formatCurrency(deGkv.gross_usd)} → ${formatEur(deGkv.gross_eur)}</span>
+                    </div>
+                    <div class="de-tax-row">
+                        <span>Less 30% ETF Teilfreistellung (§ 20 InvStG)</span>
+                        <span class="de-tax-val">−${formatEur(deGkv.teilfreistellung_exempt_eur)}</span>
+                    </div>
+                    <div class="de-tax-row">
+                        <span>Less Werbungskostenpauschale (no Sparer-PB)</span>
+                        <span class="de-tax-val">−${formatEur(deGkv.werbungskosten_eur)}</span>
+                    </div>
+                    <div class="de-tax-row">
+                        <span>Assessable Annual Income (÷ 12 = ${formatEur(deGkv.raw_monthly_income_eur)}/mo)</span>
+                        <span class="de-tax-val">${formatEur(deGkv.annual_assessable_eur)}</span>
+                    </div>
+                    <div class="de-tax-divider"></div>
+                    <div class="de-tax-row highlight">
+                        <span>Monthly Assessment Base${boundTag}</span>
+                        <span class="de-tax-val">${formatEur(deGkv.monthly_base_eur)} / mo</span>
+                    </div>
+                </div>
+
+                <div class="de-tax-summary-box" style="border-color: rgba(20, 184, 166, 0.3);">
+                    <div class="de-tax-row">
+                        <span>TK KV (${kvRedPct}% ermäßigt + ${kvZusPct}% Zusatz = ${kvPct}%)</span>
+                        <span class="de-tax-val">${formatEur(deGkv.monthly_kv_eur)}/mo → ${formatEur(deGkv.total_kv_eur)}</span>
+                    </div>
+                    <div class="de-tax-row">
+                        <span>PV (${pvPct}%, childless ≥23)</span>
+                        <span class="de-tax-val">${formatEur(deGkv.monthly_pv_eur)}/mo → ${formatEur(deGkv.total_pv_eur)}</span>
+                    </div>
+                    <div class="de-tax-divider"></div>
+                    <div class="de-tax-row highlight">
+                        <span>Combined (${combPct}%)</span>
+                        <span class="de-tax-val">${formatEur(deGkv.monthly_total_eur)}/mo → ${formatEur(deGkv.total_assessed_eur)}</span>
+                    </div>
+                </div>
+
+                <div class="de-tax-summary-box">
+                    <div class="de-tax-row highlight">
+                        <span>Total Assessed GKV + PV (${Number(deGkv.effective_rate).toFixed(1)}% of gross)</span>
+                        <span class="de-tax-val">${formatEur(deGkv.total_assessed_eur)} (≈ ${formatCurrency(deGkv.total_assessed_usd)})</span>
+                    </div>
+                    ${deGkv.already_paid_eur > 0 ? `
+                    <div class="de-tax-row">
+                        <span>Less Already Paid (${escHtml(deGkv.coverage_period_label)})</span>
+                        <span class="de-tax-val">−${formatEur(deGkv.already_paid_eur)}</span>
+                    </div>
+                    <div class="de-tax-divider"></div>
+                    <div class="de-tax-row highlight">
+                        <span>Remaining Owed (Nachzahlung)</span>
+                        <span class="de-tax-val" style="color: #5eead4;">${formatEur(deGkv.remaining_owed_eur)} (≈ ${formatCurrency(deGkv.remaining_owed_usd)})</span>
+                    </div>
+                    ${deGkv.overpayment_eur > 0 ? `
+                    <div class="de-tax-row" style="font-size: 0.76rem;">
+                        <span>Estimated Credit / Overpayment</span>
+                        <span class="de-tax-val" style="color: #6ee7b7;">+${formatEur(deGkv.overpayment_eur)}</span>
+                    </div>` : ''}` : ''}
+                </div>
+
+                <div class="de-tax-note">
+                    Assumes TK voluntary membership without Krankengeld, childless 23+ PV rate, 30% equity-ETF Teilfreistellung, 1/12 annual allocation per Beitragsverfahrensgrundsätze Selbstzahler (bounds ${formatEur(deGkv.monthly_floor_eur)}–${formatEur(deGkv.monthly_cap_eur)}/mo). Any 2026 Nachzahlung paid in 2027 is deductible as Sonderausgaben on your 2027 tax return. Estimate only — not tax advice.
+                </div>
+            `;
+
+            modal.classList.add('show');
+        }
+
+        function closeDeGkvModal() {
+            const modal = document.getElementById('deGkvModal');
+            if (modal) modal.classList.remove('show');
         }
 
         function toggleAllRefreshYears() {

@@ -121,6 +121,9 @@ Monarch Money is amazing, but it lacks native support for foreign banks and curr
     -   **Mobile Scorecard & Chart Ergonomics**: Compact horizontally-scrollable scorecard with sticky `Account` column and restored sortable headers on phones, plus mobile tooltip `✕ Dismiss` controls.
     -   **`/net-worth` Passive Paycheck & Bridge Updates**: Added Trailing-12-Month Passive Paycheck with Dividends vs. Interest mix, YoY Calendar Yield Seasonality, Cumulative Wealth Bridge waterfall, and Gross Cash Runway.
     -   **Unified Header Sync Pill**: Shared `/freshness_pill.js` module powering a compact color-coded sync status pill in the header bar across `/spending`, `/net-worth`, and `/investments`.
+*   **🇩🇪 v2.13: German Dividend Tax & TK GKV Health Insurance Estimators (2026+)**:
+    -   **DE Tax Liability Card & Breakdown Modal (`/spending`)**: Dynamic `2026+` German equity-ETF dividend tax estimator using the average annual Frankfurter `USD → EUR` rate, 30% *Teilfreistellung* (§ 20 InvStG), `€1,000` *Sparer-Pauschbetrag*, automatic *Günstigerprüfung* (§ 32a EStG vs. 26.375% *Abgeltungsteuer*), and 15% US–Germany treaty credit.
+    -   **DE GKV Health Ins. Card (Techniker Krankenkasse)**: Estimates voluntary TK KV + childless PV contributions (`20.89%`) for `2026+` (accounting for May 6 – Dec 31, 2026 coverage and `€2,460.25` paid), displays remaining *Nachzahlung* owed, and automatically deducts paid 2026 GKV as *Sonderausgaben* (§ 10 Abs. 1 Nr. 3 EStG) under *Günstigerprüfung*.
 
 ## 🖼 Demos / Screenshots
 

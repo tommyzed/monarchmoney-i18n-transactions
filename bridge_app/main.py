@@ -1948,7 +1948,7 @@ LOADING_HTML = """
                     <div class="footer-brand" style="font-family: 'Inter', system-ui, -apple-system, sans-serif; font-weight: 700; font-size: 0.95rem; color: #112217;">ego<span style="color: #047857;">dev</span>null</div>
                 </a>
                 <div style="font-size: 0.82rem; color: #666; text-align: center;">
-                    <span style="font-style: italic;">v2.12 · 20261212.2128</span> &copy; 2026 Tom Olick
+                    <span style="font-style: italic;">v2.13 · 20261218.1241</span> &copy; 2026 Tom Olick
                 </div>
             </footer>
         </div>
@@ -5041,6 +5041,13 @@ async def get_spending_report_endpoint(
     db: AsyncSession = Depends(get_db),
 ):
     """Fetch stored spending report for a given year."""
+    from .services.currency import get_annual_average_rate
+    from .services.spending_service import (
+        DE_TAX_ESTIMATE_MIN_YEAR,
+        calculate_de_dividend_tax,
+        calculate_de_gkv_liability,
+    )
+
     target_year = year or datetime.now().year
     
     stmt = (
@@ -5058,6 +5065,45 @@ async def get_spending_report_endpoint(
             "message": f"No spending report found for {target_year}. Click Recalculate to generate one.",
         }
 
+    de_tax_estimate = None
+    de_gkv_estimate = None
+    if (
+        report.year >= DE_TAX_ESTIMATE_MIN_YEAR
+        and isinstance(report.summary, dict)
+        and report.summary.get("de_taxable_income") is not None
+    ):
+        try:
+            fx_meta = await get_annual_average_rate("USD", "EUR", report.year)
+        except Exception as fx_err:
+            logger.warning(
+                f"Failed to fetch annual USD->EUR FX rate for {report.year}: {fx_err}"
+            )
+            fx_meta = {
+                "rate": 0.92,
+                "start_date": None,
+                "end_date": None,
+                "days_count": 0,
+                "year": report.year,
+                "source": "static_fallback",
+                "is_fallback": True,
+            }
+        de_taxable_usd = report.summary.get("de_taxable_income")
+        de_gkv_estimate = calculate_de_gkv_liability(
+            de_taxable_usd,
+            year=report.year,
+            usd_to_eur_rate=fx_meta["rate"],
+            fx_meta=fx_meta,
+        )
+        de_tax_estimate = calculate_de_dividend_tax(
+            de_taxable_usd,
+            year=report.year,
+            usd_to_eur_rate=fx_meta["rate"],
+            fx_meta=fx_meta,
+            gkv_sonderausgaben_eur=(
+                de_gkv_estimate["already_paid_eur"] if de_gkv_estimate else 0.0
+            ),
+        )
+
     return {
         "status": "ok",
         "year": report.year,
@@ -5065,6 +5111,8 @@ async def get_spending_report_endpoint(
         "end_date": report.end_date,
         "include_hidden": report.include_hidden,
         "summary": report.summary,
+        "de_tax_estimate": de_tax_estimate,
+        "de_gkv_estimate": de_gkv_estimate,
         "category_groups": report.category_groups,
         "categories": report.categories,
         "category_to_group": report.category_to_group or {},

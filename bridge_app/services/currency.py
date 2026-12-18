@@ -1,9 +1,12 @@
 import asyncio
-from typing import Optional
+from datetime import datetime
+from typing import Any, Dict, Optional
 import httpx
 from cachetools import TTLCache
 
 _FX_RATE_CACHE: TTLCache = TTLCache(maxsize=512, ttl=3600)
+_ANNUAL_FX_CACHE: TTLCache = TTLCache(maxsize=128, ttl=21600)
+_HISTORICAL_ANNUAL_FX_CACHE: Dict[tuple, Dict[str, Any]] = {}
 _http_client: Optional[httpx.AsyncClient] = None
 _http_client_loop = None
 
@@ -99,4 +102,94 @@ async def get_latest_rate(from_curr: str, to_curr: str, report_func=None) -> flo
     rate = data["rates"][to_curr]
     _FX_RATE_CACHE[cache_key] = rate
     return rate
+
+
+async def get_annual_average_rate(
+    from_curr: str, to_curr: str, year: int, report_func=None
+) -> Dict[str, Any]:
+    """
+    Fetch the average annual exchange rate from Frankfurter for a calendar year.
+    Completed past years use the full-year range (cached indefinitely in memory);
+    the current year uses YTD rates (cached for 6 hours).
+    """
+    from_c = from_curr.upper()
+    to_c = to_curr.upper()
+    current_year = datetime.now().year
+
+    if from_c == to_c:
+        return {
+            "rate": 1.0,
+            "start_date": f"{year}-01-01",
+            "end_date": f"{year}-12-31",
+            "days_count": 0,
+            "year": year,
+            "source": "identity",
+            "is_fallback": False,
+        }
+
+    cache_key = (from_c, to_c, int(year))
+    if year < current_year and cache_key in _HISTORICAL_ANNUAL_FX_CACHE:
+        return dict(_HISTORICAL_ANNUAL_FX_CACHE[cache_key])
+    if year >= current_year and cache_key in _ANNUAL_FX_CACHE:
+        return dict(_ANNUAL_FX_CACHE[cache_key])
+
+    if year > current_year:
+        rate = await get_latest_rate(from_c, to_c, report_func=report_func)
+        result = {
+            "rate": round(float(rate), 6),
+            "start_date": None,
+            "end_date": None,
+            "days_count": 1,
+            "year": year,
+            "source": "frankfurter_latest",
+            "is_fallback": True,
+        }
+        _ANNUAL_FX_CACHE[cache_key] = dict(result)
+        return result
+
+    if year < current_year:
+        url = f"https://api.frankfurter.dev/v1/{year}-01-01..{year}-12-31?base={from_c}&symbols={to_c}"
+    else:
+        url = f"https://api.frankfurter.dev/v1/{year}-01-01..?base={from_c}&symbols={to_c}"
+
+    try:
+        response = await _fetch_with_retry(url, report_func=report_func)
+        data = response.json()
+        rates_map = data.get("rates") or {}
+        entries = sorted(
+            (date_str, float(vals[to_c]))
+            for date_str, vals in rates_map.items()
+            if isinstance(vals, dict) and to_c in vals and vals[to_c] is not None
+        )
+        if entries:
+            avg_rate = sum(r for _, r in entries) / len(entries)
+            result = {
+                "rate": round(avg_rate, 6),
+                "start_date": entries[0][0],
+                "end_date": entries[-1][0],
+                "days_count": len(entries),
+                "year": year,
+                "source": "frankfurter_annual_avg",
+                "is_fallback": False,
+            }
+            if year < current_year:
+                _HISTORICAL_ANNUAL_FX_CACHE[cache_key] = dict(result)
+            else:
+                _ANNUAL_FX_CACHE[cache_key] = dict(result)
+            return result
+    except Exception as e:
+        print(f"Frankfurter annual average error ({from_c}->{to_c}, {year}): {repr(e)}")
+
+    rate = await get_latest_rate(from_c, to_c, report_func=report_func)
+    result = {
+        "rate": round(float(rate), 6),
+        "start_date": None,
+        "end_date": None,
+        "days_count": 1,
+        "year": year,
+        "source": "frankfurter_latest",
+        "is_fallback": True,
+    }
+    _ANNUAL_FX_CACHE[cache_key] = dict(result)
+    return result
 

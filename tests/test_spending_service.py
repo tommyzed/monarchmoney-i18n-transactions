@@ -11,6 +11,10 @@ from bridge_app.services.spending_service import (
     DE_TAXABLE_INCOME_CATEGORY_IDS,
     EXPENSE_OFFSET_CATEGORY_IDS,
     calculate_and_save_spending_report,
+    calculate_de_dividend_tax,
+    calculate_de_gkv_liability,
+    calculate_de_income_tax_32a,
+    calculate_de_soli,
     compute_cc_fees_vs_benefits,
     is_credit_card_account,
     is_taxable_earnings_account,
@@ -691,3 +695,311 @@ def test_spending_html_sticky_controls_bar():
     assert "overflow-x: clip;" in html
     assert "top: var(--header-actual-height" in html
     assert "setupStickyControlsBar" in html
+
+
+def test_de_income_tax_32a_2026_zone_continuity_and_soli():
+    # Zero inside Grundfreibetrag
+    assert calculate_de_income_tax_32a(12348.0, year=2026)["est_eur"] == 0.0
+    assert calculate_de_income_tax_32a(12348.99, year=2026)["est_eur"] == 0.0
+    assert calculate_de_income_tax_32a(12349.0, year=2026)["est_eur"] >= 0.0
+
+    # Smooth continuity across 2026 tariff boundaries
+    z2_top = calculate_de_income_tax_32a(17799.0, year=2026)["est_eur"]
+    z3_start = calculate_de_income_tax_32a(17800.0, year=2026)["est_eur"]
+    assert 0 <= (z3_start - z2_top) <= 1.0
+
+    z3_top = calculate_de_income_tax_32a(69878.0, year=2026)["est_eur"]
+    z4_start = calculate_de_income_tax_32a(69879.0, year=2026)["est_eur"]
+    assert 0 <= (z4_start - z3_top) <= 1.0
+
+    z4_top = calculate_de_income_tax_32a(277825.0, year=2026)["est_eur"]
+    z5_start = calculate_de_income_tax_32a(277826.0, year=2026)["est_eur"]
+    assert 0 <= (z5_start - z4_top) <= 1.0
+
+    # Soli Freigrenze (20,350 EUR ESt) & 11.9% Milderungszone
+    assert calculate_de_soli(20350.0, 20350.0) == 0.0
+    assert calculate_de_soli(21350.0, 20350.0) == 119.0
+    assert calculate_de_soli(100000.0, 20350.0) == 5500.0
+
+
+def test_de_dividend_tax_year_gate():
+    assert calculate_de_dividend_tax(100000.0, year=2024, usd_to_eur_rate=0.90) is None
+    assert calculate_de_dividend_tax(100000.0, year=2025, usd_to_eur_rate=0.90) is None
+
+    res_2026 = calculate_de_dividend_tax(100000.0, year=2026, usd_to_eur_rate=0.88)
+    assert res_2026 is not None
+    assert res_2026["tax_year"] == 2026
+    assert res_2026["tariff_year"] == 2026
+
+    res_2027 = calculate_de_dividend_tax(100000.0, year=2027, usd_to_eur_rate=0.88)
+    assert res_2027 is not None
+    assert res_2027["tax_year"] == 2027
+    assert res_2027["tariff_year"] == 2026
+
+
+def test_de_dividend_tax_scenarios():
+    assert calculate_de_dividend_tax(None, year=2026, usd_to_eur_rate=0.88) is None
+
+    zero_res = calculate_de_dividend_tax(0.0, year=2026, usd_to_eur_rate=0.88)
+    assert zero_res["applied_method"] == "tax_free"
+    assert zero_res["gross_tax_eur"] == 0.0
+    assert zero_res["net_tax_eur"] == 0.0
+
+    neg_res = calculate_de_dividend_tax(-500.0, year=2026, usd_to_eur_rate=0.88)
+    assert neg_res["applied_method"] == "tax_free"
+    assert neg_res["gross_tax_eur"] == 0.0
+
+    # Below Grundfreibetrag after 30% TFS + €1,000 Sparer-Pauschbetrag
+    low_res = calculate_de_dividend_tax(15000.0, year=2026, usd_to_eur_rate=0.88)
+    assert low_res["taxable_base_eur"] == 8240.0
+    assert low_res["applied_method"] == "guenstigerpruefung"
+    assert low_res["gross_tax_eur"] == 0.0
+    assert low_res["net_tax_eur"] == 0.0
+
+    # Mid income ($100,000 @ 0.88 -> €88,000 gross, €60,600 taxable base): Günstigerprüfung wins
+    mid_res = calculate_de_dividend_tax(100000.0, year=2026, usd_to_eur_rate=0.88)
+    assert mid_res["gross_eur"] == 88000.0
+    assert mid_res["teilfreistellung_exempt_eur"] == 26400.0
+    assert mid_res["taxable_base_eur"] == 60600.0
+    assert mid_res["applied_method"] == "guenstigerpruefung"
+    assert mid_res["gross_est_eur"] == 14465.0
+    assert mid_res["gross_soli_eur"] == 0.0
+    assert mid_res["gross_tax_eur"] == 14465.0
+    assert mid_res["us_treaty_credit_applied_eur"] == 9240.0
+    assert mid_res["net_est_eur"] == 5225.0
+    assert mid_res["net_soli_eur"] == 0.0
+    assert mid_res["net_tax_eur"] == 5225.0
+
+    # High income ($250,000 @ 0.88 -> €220,000 gross, €153,000 taxable base): Abgeltungsteuer wins
+    high_res = calculate_de_dividend_tax(250000.0, year=2026, usd_to_eur_rate=0.88)
+    assert high_res["applied_method"] == "abgeltungsteuer"
+    assert high_res["gross_est_eur"] == 38250.0
+    assert high_res["gross_soli_eur"] == 2103.75
+    assert high_res["gross_tax_eur"] == 40353.75
+    assert high_res["us_treaty_credit_applied_eur"] == 23100.0
+    assert high_res["net_est_eur"] == 15150.0
+    assert high_res["net_soli_eur"] == 833.25
+    assert high_res["net_tax_eur"] == 15983.25
+
+    # Credit cap ($30,000 @ 0.88 -> 10.5% credit = €2,772 > DE ESt ~€1,196): net floors at €0
+    cap_res = calculate_de_dividend_tax(30000.0, year=2026, usd_to_eur_rate=0.88)
+    assert cap_res["gross_tax_eur"] > 0.0
+    assert cap_res["us_treaty_credit_applied_eur"] == cap_res["gross_est_eur"]
+    assert cap_res["net_est_eur"] == 0.0
+    assert cap_res["net_soli_eur"] == 0.0
+    assert cap_res["net_tax_eur"] == 0.0
+
+
+async def test_get_annual_average_rate_frankfurter():
+    from bridge_app.services import currency
+
+    currency._ANNUAL_FX_CACHE.clear()
+    currency._HISTORICAL_ANNUAL_FX_CACHE.clear()
+
+    # 1. Current year YTD average
+    mock_resp_2026 = SimpleNamespace(
+        json=lambda: {
+            "rates": {
+                "2026-01-02": {"EUR": 0.90},
+                "2026-01-05": {"EUR": 0.92},
+                "2026-01-06": {"EUR": 0.94},
+            }
+        }
+    )
+    fetch_mock = AsyncMock(return_value=mock_resp_2026)
+    with patch.object(currency, "_fetch_with_retry", new=fetch_mock):
+        res = await currency.get_annual_average_rate("USD", "EUR", 2026)
+        assert res["rate"] == 0.92
+        assert res["start_date"] == "2026-01-02"
+        assert res["end_date"] == "2026-01-06"
+        assert res["days_count"] == 3
+        assert res["source"] == "frankfurter_annual_avg"
+        assert res["is_fallback"] is False
+        assert "2026-01-01..?" in fetch_mock.call_args[0][0]
+
+        # Cached on second call
+        res_cached = await currency.get_annual_average_rate("USD", "EUR", 2026)
+        assert res_cached == res
+        assert fetch_mock.call_count == 1
+
+    # 2. Past year full range
+    mock_resp_2025 = SimpleNamespace(
+        json=lambda: {
+            "rates": {
+                "2025-01-02": {"EUR": 0.88},
+                "2025-12-31": {"EUR": 0.92},
+            }
+        }
+    )
+    fetch_2025 = AsyncMock(return_value=mock_resp_2025)
+    with patch.object(currency, "_fetch_with_retry", new=fetch_2025):
+        res_2025 = await currency.get_annual_average_rate("USD", "EUR", 2025)
+        assert res_2025["rate"] == 0.9
+        assert "2025-01-01..2025-12-31" in fetch_2025.call_args[0][0]
+
+    # 3. Empty/error fallback to get_latest_rate
+    currency._ANNUAL_FX_CACHE.clear()
+    with (
+        patch.object(
+            currency,
+            "_fetch_with_retry",
+            new=AsyncMock(side_effect=RuntimeError("network error")),
+        ),
+        patch.object(currency, "get_latest_rate", new=AsyncMock(return_value=0.915)),
+    ):
+        fallback_res = await currency.get_annual_average_rate("USD", "EUR", 2026)
+        assert fallback_res["rate"] == 0.915
+        assert fallback_res["source"] == "frankfurter_latest"
+        assert fallback_res["is_fallback"] is True
+
+    currency._ANNUAL_FX_CACHE.clear()
+    currency._HISTORICAL_ANNUAL_FX_CACHE.clear()
+
+
+async def test_spending_api_de_tax_estimate_year_gate():
+    from sqlalchemy import delete
+    from bridge_app.database import AsyncSessionLocal
+    from bridge_app.main import get_spending_report_endpoint
+    from bridge_app.models import SpendingReport
+
+    async with AsyncSessionLocal() as db:
+        await db.execute(delete(SpendingReport).where(SpendingReport.year.in_([2025, 2026])))
+        db.add(
+            SpendingReport(
+                user_id=1,
+                year=2025,
+                start_date="2025-01-01",
+                end_date="2025-12-31",
+                summary={"de_taxable_income": 100000.0},
+                sync_status="ready",
+            )
+        )
+        db.add(
+            SpendingReport(
+                user_id=1,
+                year=2026,
+                start_date="2026-01-01",
+                end_date="2026-12-31",
+                summary={"de_taxable_income": 100000.0},
+                sync_status="ready",
+            )
+        )
+        await db.commit()
+
+    fx_mock = AsyncMock(
+        return_value={
+            "rate": 0.88,
+            "start_date": "2026-01-02",
+            "end_date": "2026-12-17",
+            "days_count": 245,
+            "year": 2026,
+            "source": "frankfurter_annual_avg",
+            "is_fallback": False,
+        }
+    )
+
+    dummy_request = SimpleNamespace()
+    with patch("bridge_app.services.currency.get_annual_average_rate", new=fx_mock):
+        async with AsyncSessionLocal() as db:
+            res_2025 = await get_spending_report_endpoint(dummy_request, year=2025, db=db)
+            assert res_2025["status"] == "ok"
+            assert res_2025["de_tax_estimate"] is None
+            assert res_2025["de_gkv_estimate"] is None
+            assert fx_mock.call_count == 0
+
+            res_2026 = await get_spending_report_endpoint(dummy_request, year=2026, db=db)
+            assert res_2026["status"] == "ok"
+            assert res_2026["de_gkv_estimate"] is not None
+            assert res_2026["de_gkv_estimate"]["already_paid_eur"] == 2460.25
+            assert res_2026["de_gkv_estimate"]["remaining_owed_eur"] > 0.0
+            assert res_2026["de_tax_estimate"] is not None
+            assert res_2026["de_tax_estimate"]["gkv_sonderausgaben_eur"] == 2460.25
+            assert res_2026["de_tax_estimate"]["gross_tax_eur"] == 13521.0
+            assert res_2026["de_tax_estimate"]["net_tax_eur"] == 4281.0
+            assert fx_mock.call_count == 1
+
+
+def test_de_gkv_liability_year_gate():
+    assert calculate_de_gkv_liability(100000.0, year=2024, usd_to_eur_rate=0.88) is None
+    assert calculate_de_gkv_liability(100000.0, year=2025, usd_to_eur_rate=0.88) is None
+    assert calculate_de_gkv_liability(None, year=2026, usd_to_eur_rate=0.88) is None
+
+    res_2026 = calculate_de_gkv_liability(50000.0, year=2026, usd_to_eur_rate=0.88)
+    assert res_2026 is not None
+    assert res_2026["sv_days"] == 236
+    assert res_2026["already_paid_eur"] == 2460.25
+    assert res_2026["is_partial_year"] is True
+
+    res_2027 = calculate_de_gkv_liability(50000.0, year=2027, usd_to_eur_rate=0.88)
+    assert res_2027 is not None
+    assert res_2027["sv_days"] == 360
+    assert res_2027["coverage_months"] == 12.0
+    assert res_2027["already_paid_eur"] == 0.0
+    assert res_2027["is_partial_year"] is False
+
+
+def test_de_gkv_liability_scenarios():
+    # 1. Floor scenario: $10,000 @ 0.88 -> below €1,318.33/mo floor
+    floor_res = calculate_de_gkv_liability(10000.0, year=2026, usd_to_eur_rate=0.88)
+    assert floor_res["is_at_floor"] is True
+    assert floor_res["is_at_cap"] is False
+    assert floor_res["monthly_base_eur"] == 1318.33
+    assert floor_res["monthly_kv_eur"] == 220.03
+    assert floor_res["monthly_pv_eur"] == 55.37
+    assert floor_res["monthly_total_eur"] == 275.40
+    assert floor_res["total_assessed_eur"] < 2460.25
+    assert floor_res["remaining_owed_eur"] == 0.0
+    assert floor_res["overpayment_eur"] > 0.0
+
+    # 2. Mid-income scenario (~€37,264 gross)
+    mid_res = calculate_de_gkv_liability(42778.79, year=2026, usd_to_eur_rate=0.871089)
+    assert mid_res["is_at_floor"] is False
+    assert mid_res["is_at_cap"] is False
+    assert abs(mid_res["monthly_base_eur"] - 2169.49) < 0.05
+    assert abs(mid_res["total_assessed_eur"] - 3565.25) < 0.50
+    assert abs(mid_res["remaining_owed_eur"] - 1105.00) < 0.50
+    assert mid_res["overpayment_eur"] == 0.0
+
+    # 3. Cap scenario: $200,000 @ 0.88 -> capped at BBG €5,812.50/mo
+    cap_res = calculate_de_gkv_liability(200000.0, year=2026, usd_to_eur_rate=0.88)
+    assert cap_res["is_at_floor"] is False
+    assert cap_res["is_at_cap"] is True
+    assert cap_res["monthly_base_eur"] == 5812.50
+    assert cap_res["monthly_kv_eur"] == 970.11
+    assert cap_res["monthly_pv_eur"] == 244.13
+    assert cap_res["monthly_total_eur"] == 1214.24
+    assert cap_res["remaining_owed_eur"] > 0.0
+
+    # 4. 2027 full-year scenario ($100,000 @ 0.88)
+    y27_res = calculate_de_gkv_liability(100000.0, year=2027, usd_to_eur_rate=0.88)
+    assert y27_res["sv_days"] == 360
+    assert y27_res["already_paid_eur"] == 0.0
+    assert y27_res["remaining_owed_eur"] == y27_res["total_assessed_eur"]
+
+
+def test_de_dividend_tax_with_gkv_sonderausgaben():
+    res = calculate_de_dividend_tax(
+        100000.0,
+        year=2026,
+        usd_to_eur_rate=0.88,
+        gkv_sonderausgaben_eur=2460.25,
+    )
+    assert res["taxable_base_eur"] == 60600.0
+    assert res["gkv_sonderausgaben_eur"] == 2460.25
+    assert res["prog_taxable_base_eur"] == 58139.75
+    assert res["applied_method"] == "guenstigerpruefung"
+    assert res["gross_est_eur"] == 13521.0
+    assert res["net_tax_eur"] == 4281.0
+
+
+def test_spending_html_de_tax_card_and_modal():
+    html = Path("bridge_app/static/spending.html").read_text(encoding="utf-8")
+    assert "DE_TAX_MIN_YEAR = 2026" in html
+    assert "deTaxModal" in html
+    assert "deGkvModal" in html
+    assert "kpi-grid-6" in html
+    assert "formatEur" in html
+    assert "DE Tax Liability (Est.)" in html
+    assert "DE Health Ins. (Est.)" in html
+    assert "openDeGkvModal" in html
+    assert "gkv_sonderausgaben_eur" in html
