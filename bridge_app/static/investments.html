@@ -1225,7 +1225,160 @@
             border-top: 1px solid var(--border-color);
             display: flex;
             justify-content: flex-end;
+            gap: 0.6rem;
             background: var(--bg-modal-header);
+        }
+
+        /* Refresh Years Modal */
+        dialog.refresh-modal-dialog {
+            width: min(400px, calc(100vw - 2rem));
+            max-width: 400px;
+        }
+
+        .refresh-modal-subtitle {
+            font-size: 0.84rem;
+            line-height: 1.45;
+            color: var(--text-muted);
+            margin: 0;
+        }
+
+        .refresh-year-list {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            max-height: 240px;
+            overflow-y: auto;
+        }
+
+        .refresh-year-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 9px 12px;
+            border-radius: 8px;
+            border: 1px solid transparent;
+            transition: background 0.15s ease, border-color 0.15s ease;
+            cursor: pointer;
+        }
+
+        .refresh-year-item:hover {
+            background: var(--bg-subtle-hover);
+            border-color: var(--border-color-light);
+        }
+
+        .refresh-year-item input[type="checkbox"] {
+            appearance: none;
+            -webkit-appearance: none;
+            width: 18px;
+            height: 18px;
+            border: 2px solid var(--border-color);
+            border-radius: 5px;
+            background: transparent;
+            cursor: pointer;
+            position: relative;
+            flex-shrink: 0;
+            transition: all 0.15s ease;
+        }
+
+        .refresh-year-item input[type="checkbox"]:checked {
+            background: var(--accent-green);
+            border-color: var(--accent-green);
+        }
+
+        .refresh-year-item input[type="checkbox"]:checked::after {
+            content: '✓';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #ffffff;
+            font-size: 11px;
+            font-weight: 800;
+        }
+
+        .refresh-year-item label {
+            font-size: 0.94rem;
+            font-weight: 600;
+            color: var(--text-main);
+            cursor: pointer;
+            flex: 1;
+        }
+
+        .refresh-year-tag {
+            font-size: 0.7rem;
+            font-weight: 600;
+            padding: 2px 7px;
+            border-radius: 999px;
+            background: var(--bg-pill-neutral);
+            color: var(--text-muted);
+            border: 1px solid var(--border-subtle);
+        }
+
+        .refresh-year-tag.is-current {
+            background: var(--accent-green-bg);
+            color: var(--accent-green-pill-text);
+            border-color: transparent;
+        }
+
+        .refresh-select-toggle {
+            align-self: flex-start;
+            background: none;
+            border: none;
+            padding: 2px 0;
+            font-family: inherit;
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: var(--accent-blue-text);
+            cursor: pointer;
+        }
+
+        .refresh-select-toggle:hover {
+            text-decoration: underline;
+        }
+
+        .refresh-btn-secondary {
+            background: var(--bg-surface);
+            color: var(--text-main);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 0.5rem 1rem;
+            font-family: inherit;
+            font-size: 0.85rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.15s ease, border-color 0.15s ease;
+        }
+
+        .refresh-btn-secondary:hover {
+            background: var(--bg-subtle-hover);
+        }
+
+        .refresh-btn-primary {
+            background: var(--accent-blue);
+            color: #ffffff;
+            border: none;
+            border-radius: 8px;
+            padding: 0.5rem 1.05rem;
+            font-family: inherit;
+            font-size: 0.85rem;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            transition: opacity 0.15s ease, filter 0.15s ease;
+        }
+
+        .refresh-btn-primary:hover:not(:disabled) {
+            filter: brightness(1.08);
+        }
+
+        .refresh-btn-primary:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
         }
 
         .kpi-modal-gotit-btn {
@@ -2245,12 +2398,39 @@
         </div>
     </dialog>
 
+    <!-- Refresh Data Year-Picker Modal -->
+    <dialog id="refreshModal" class="kpi-modal-dialog refresh-modal-dialog" closedby="any" aria-labelledby="refreshModalTitle">
+        <div class="kpi-modal-card">
+            <div class="kpi-modal-header">
+                <div class="kpi-modal-title-wrap">
+                    <span class="kpi-modal-icon" aria-hidden="true">🔄</span>
+                    <h2 class="kpi-modal-title" id="refreshModalTitle">Refresh Data</h2>
+                </div>
+                <form method="dialog">
+                    <button type="submit" class="kpi-modal-close" aria-label="Close refresh dialog">&times;</button>
+                </form>
+            </div>
+            <div class="kpi-modal-body">
+                <p class="refresh-modal-subtitle">Select which years to refresh from Monarch Money. Unselected older years stay cached for faster updates.</p>
+                <ul class="refresh-year-list" id="refreshYearList"></ul>
+                <button type="button" class="refresh-select-toggle" id="refreshSelectToggle" onclick="toggleAllRefreshYears()">Select All</button>
+            </div>
+            <div class="kpi-modal-footer">
+                <button type="button" class="refresh-btn-secondary" onclick="closeRefreshModal()">Cancel</button>
+                <button type="button" class="refresh-btn-primary" id="refreshStartBtn" onclick="startSelectedYearsRefresh()">
+                    <span id="refreshStartBtnText">🔄 Refresh Data</span>
+                </button>
+            </div>
+        </div>
+    </dialog>
+
     <script src="/freshness_pill.js"></script>
     <script>
         let rawPayload = null;
         let currentView = null;
         let pollTimer = null;
         let lastUpdatedAt = null;
+        let pendingRefreshLabel = null;
         let showBenchmark = true;
         let comparisonChartMode = 'annual';
         let detailChartMode = 'monthly';
@@ -2441,11 +2621,121 @@
         }
 
         function setupKpiDialogFallback() {
-            const modal = document.getElementById('kpiInfoModal');
-            if (!modal) return;
-            modal.addEventListener('click', (e) => {
-                if (e.target === modal) modal.close();
+            ['kpiInfoModal', 'refreshModal'].forEach((id) => {
+                const modal = document.getElementById(id);
+                if (!modal) return;
+                modal.addEventListener('click', (e) => {
+                    if (e.target === modal) modal.close();
+                });
             });
+        }
+
+        function getAvailableRefreshYears() {
+            const currentYr = new Date().getFullYear();
+            const yrSet = new Set([currentYr]);
+            for (let y = 2024; y <= currentYr; y += 1) yrSet.add(y);
+            if (rawPayload && Array.isArray(rawPayload.accounts)) {
+                rawPayload.accounts.forEach((acc) => {
+                    (acc.monthly_history || []).forEach((row) => {
+                        const yr = parseInt(String(row?.month || '').slice(0, 4), 10);
+                        if (yr >= 2000 && yr <= 2100) yrSet.add(yr);
+                    });
+                });
+            }
+            return Array.from(yrSet).sort((a, b) => b - a);
+        }
+
+        function openRefreshModal() {
+            if (window.IS_AUTHENTICATED === false) { showAuthRequiredBanner(); return; }
+            if (pollTimer) {
+                showToast('⏳ A refresh is already in progress.');
+                return;
+            }
+            const modal = document.getElementById('refreshModal');
+            const list = document.getElementById('refreshYearList');
+            if (!modal || !list) return;
+
+            const currentYr = new Date().getFullYear();
+            const years = getAvailableRefreshYears();
+            list.innerHTML = '';
+
+            years.forEach((yr) => {
+                const isCurrent = yr === currentYr;
+                const li = document.createElement('li');
+                li.className = 'refresh-year-item';
+                li.innerHTML = `
+                    <input type="checkbox" id="invRefreshYear_${yr}" value="${yr}" ${isCurrent ? 'checked' : ''}>
+                    <label for="invRefreshYear_${yr}">${yr}</label>
+                    <span class="refresh-year-tag ${isCurrent ? 'is-current' : ''}">${isCurrent ? 'Current' : 'Cached'}</span>
+                `;
+                const cb = li.querySelector('input[type="checkbox"]');
+                cb.addEventListener('change', updateRefreshStartBtn);
+                li.addEventListener('click', (e) => {
+                    if (e.target.tagName === 'INPUT' || e.target.tagName === 'LABEL') return;
+                    cb.checked = !cb.checked;
+                    updateRefreshStartBtn();
+                });
+                list.appendChild(li);
+            });
+
+            updateRefreshStartBtn();
+            if (typeof modal.showModal === 'function') {
+                modal.showModal();
+            } else {
+                modal.setAttribute('open', '');
+            }
+        }
+
+        function closeRefreshModal() {
+            const modal = document.getElementById('refreshModal');
+            if (!modal) return;
+            if (typeof modal.close === 'function') {
+                modal.close();
+            } else {
+                modal.removeAttribute('open');
+            }
+        }
+
+        function toggleAllRefreshYears() {
+            const boxes = Array.from(document.querySelectorAll('#refreshYearList input[type="checkbox"]'));
+            const allChecked = boxes.length > 0 && boxes.every(cb => cb.checked);
+            boxes.forEach(cb => { cb.checked = !allChecked; });
+            updateRefreshStartBtn();
+        }
+
+        function updateRefreshStartBtn() {
+            const boxes = Array.from(document.querySelectorAll('#refreshYearList input[type="checkbox"]'));
+            const checked = boxes.filter(cb => cb.checked).map(cb => Number(cb.value));
+            const allChecked = boxes.length > 0 && checked.length === boxes.length;
+            const toggleEl = document.getElementById('refreshSelectToggle');
+            if (toggleEl) {
+                toggleEl.textContent = allChecked ? 'Deselect All' : 'Select All';
+            }
+            const startBtn = document.getElementById('refreshStartBtn');
+            const startBtnText = document.getElementById('refreshStartBtnText');
+            if (startBtn) {
+                startBtn.disabled = checked.length === 0;
+            }
+            if (startBtnText) {
+                if (checked.length === 0) {
+                    startBtnText.textContent = '🔄 Refresh Data';
+                } else if (checked.length === 1) {
+                    startBtnText.textContent = `🔄 Refresh ${checked[0]}`;
+                } else if (allChecked) {
+                    startBtnText.textContent = '🔄 Refresh All Years';
+                } else {
+                    startBtnText.textContent = `🔄 Refresh ${checked.length} Years`;
+                }
+            }
+        }
+
+        function startSelectedYearsRefresh() {
+            const boxes = Array.from(document.querySelectorAll('#refreshYearList input[type="checkbox"]'));
+            const selectedYears = boxes.filter(cb => cb.checked).map(cb => Number(cb.value)).sort((a, b) => a - b);
+            if (selectedYears.length === 0) return;
+            const allChecked = boxes.length > 0 && selectedYears.length === boxes.length;
+            closeRefreshModal();
+            triggerRefresh({ years: selectedYears, full: allChecked });
         }
 
         function computeCoveredMonths(rows) {
@@ -3760,7 +4050,7 @@
                     try { attempted = sessionStorage.getItem(SESSION_KEY_AUTOSYNC) === '1'; } catch (_) { }
                     if (!attempted) {
                         try { sessionStorage.setItem(SESSION_KEY_AUTOSYNC, '1'); } catch (_) { }
-                        triggerRefresh();
+                        triggerRefresh({ full: true });
                     }
                 }
             } catch (err) {
@@ -3797,10 +4087,15 @@
                     const st = await res.json();
                     if (st.sync_status === 'ready') {
                         clearInterval(pollTimer); pollTimer = null; setSyncingUiState(false);
-                        showToast('✅ Investment accounts updated!');
+                        const msg = pendingRefreshLabel
+                            ? `✅ Refreshed ${pendingRefreshLabel} investment data!`
+                            : '✅ Investment accounts updated!';
+                        pendingRefreshLabel = null;
+                        showToast(msg);
                         await loadInvestmentsReport({ skipAutoSync: true });
                     } else if (st.sync_status === 'error') {
                         clearInterval(pollTimer); pollTimer = null; setSyncingUiState(false);
+                        pendingRefreshLabel = null;
                         showToast(`⚠️ Sync error: ${st.error_message || 'Unknown error'}`);
                     }
                 } catch (_) {
@@ -3809,23 +4104,38 @@
             }, 2200);
         }
 
-        async function triggerRefresh() {
+        async function triggerRefresh({ years = null, full = false } = {}) {
             if (window.IS_AUTHENTICATED === false) { showAuthRequiredBanner(); return; }
             setSyncingUiState(true);
+            const params = new URLSearchParams({ background: 'true' });
+            if (full) {
+                params.set('full', 'true');
+                pendingRefreshLabel = 'all years';
+            } else if (Array.isArray(years) && years.length > 0) {
+                params.set('years', years.join(','));
+                pendingRefreshLabel = years.join(', ');
+            } else {
+                pendingRefreshLabel = null;
+            }
             try {
-                const res = await fetch('/api/investments/recalculate?background=true', { method: 'POST' });
-                if (res.status === 401 || res.status === 404) { setSyncingUiState(false); showAuthRequiredBanner(); return; }
+                const res = await fetch(`/api/investments/recalculate?${params.toString()}`, { method: 'POST' });
+                if (res.status === 401 || res.status === 404) { setSyncingUiState(false); pendingRefreshLabel = null; showAuthRequiredBanner(); return; }
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 const data = await res.json();
                 if (data.sync_status === 'ready' || (Array.isArray(data.accounts) && data.status === 'ok')) {
                     setSyncingUiState(false);
-                    showToast('✅ Investment accounts refreshed!');
+                    const msg = pendingRefreshLabel
+                        ? `✅ Refreshed ${pendingRefreshLabel} investment data!`
+                        : '✅ Investment accounts refreshed!';
+                    pendingRefreshLabel = null;
+                    showToast(msg);
                     await loadInvestmentsReport({ skipAutoSync: true });
                 } else {
                     startStatusPolling();
                 }
             } catch (_) {
                 setSyncingUiState(false);
+                pendingRefreshLabel = null;
                 showToast('⚠️ Could not start refresh.');
             }
         }
@@ -3877,7 +4187,7 @@
         function triggerRefreshFromMenu(event) {
             if (event) event.stopPropagation();
             closeMenuPopover();
-            triggerRefresh();
+            openRefreshModal();
         }
 
         function getResolvedColorScheme() {

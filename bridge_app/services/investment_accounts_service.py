@@ -691,11 +691,30 @@ def compute_investment_accounts_analytics(
     start_date_filter: str = "2024-01-01",
     sp500_monthly_returns: Optional[Dict[str, float]] = None,
     benchmark_source: str = "S&P 500 Total Return (Cached)",
+    refresh_years: Optional[List[int]] = None,
+    existing_accounts: Optional[List[Dict[str, Any]]] = None,
+    existing_benchmark: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     Pure computation of per-account investment performance, Modified Dietz TWR,
     annual/monthly returns, risk/drawdown, passive income/yield, and S&P 500 alignment.
+
+    When both `refresh_years` and `existing_accounts` are provided, months belonging
+    to untouched years are preserved from `existing_accounts` while months in
+    `refresh_years` (and any newly added accounts) are recomputed fresh, then all
+    cumulative/annual/TTM/portfolio series are re-chained across the full history.
     """
+    refresh_year_strs: Optional[set[str]] = (
+        {str(int(y)) for y in refresh_years}
+        if refresh_years and existing_accounts
+        else None
+    )
+    existing_by_id: Dict[str, Dict[str, Any]] = {}
+    if refresh_year_strs:
+        for ea in existing_accounts or []:
+            if isinstance(ea, dict) and ea.get("id") is not None:
+                existing_by_id[str(ea["id"])] = ea
+
     categories_map: Dict[str, Dict[str, Any]] = {}
     for cat in categories or []:
         if isinstance(cat, dict) and cat.get("id"):
@@ -787,10 +806,31 @@ def compute_investment_accounts_analytics(
         for d_str, val in parsed_snaps:
             by_month_snaps.setdefault(d_str[:7], []).append((d_str, val))
 
-        candidate_months = [m for m in sorted(by_month_snaps.keys()) if m >= cutoff_month]
+        preserved_by_month: Dict[str, Dict[str, Any]] = {}
+        if refresh_year_strs and acc_id in existing_by_id:
+            for row in existing_by_id[acc_id].get("monthly_history") or []:
+                m_str = str(row.get("month") or "")
+                if len(m_str) == 7 and m_str >= cutoff_month:
+                    preserved_by_month[m_str] = row
+
+        candidate_months = sorted(
+            m
+            for m in (set(by_month_snaps.keys()) | set(preserved_by_month.keys()))
+            if m >= cutoff_month
+        )
+
+        def _month_end_bal(m_key: str) -> float:
+            if refresh_year_strs and m_key[:4] not in refresh_year_strs and m_key in preserved_by_month:
+                return float(preserved_by_month[m_key].get("end_balance") or 0.0)
+            if m_key in by_month_snaps:
+                return by_month_snaps[m_key][-1][1]
+            if m_key in preserved_by_month:
+                return float(preserved_by_month[m_key].get("end_balance") or 0.0)
+            return 0.0
+
         # Start tracking from the first month where the account has a positive balance
         first_pos_idx = next(
-            (i for i, m in enumerate(candidate_months) if by_month_snaps[m][-1][1] > 0.0),
+            (i for i, m in enumerate(candidate_months) if _month_end_bal(m) > 0.0),
             None,
         )
         if first_pos_idx is None:
@@ -802,12 +842,16 @@ def compute_investment_accounts_analytics(
         first_month_start_snap_date: Optional[str] = None
         if prior_snaps:
             prev_end_balance = prior_snaps[-1][1]
-        else:
+        elif active_months[0] in by_month_snaps:
             first_m_snaps = by_month_snaps[active_months[0]]
             if len(first_m_snaps) > 1 and first_m_snaps[0][0] < first_m_snaps[-1][0]:
                 first_month_start_snap_date, prev_end_balance = first_m_snaps[0]
             else:
                 first_month_start_snap_date, prev_end_balance = first_m_snaps[-1]
+        else:
+            prev_end_balance = float(
+                preserved_by_month[active_months[0]].get("start_balance") or 0.0
+            )
 
         cum_factor = 1.0
         peak_10k = 10000.0
@@ -815,86 +859,121 @@ def compute_investment_accounts_analytics(
         monthly_history: List[Dict[str, Any]] = []
 
         for m_idx, m_key in enumerate(active_months):
-            m_snaps = by_month_snaps[m_key]
-            end_date, end_balance = m_snaps[-1]
-            start_balance = prev_end_balance
-            prev_end_balance = end_balance
-
-            if latest_date_overall is None or end_date > latest_date_overall:
-                latest_date_overall = end_date
-
-            tx_b = tx_by_acc_month.get((acc_id, m_key), {})
-            interest = round(tx_b.get("interest", 0.0), 2)
-            dividends = round(tx_b.get("dividends", 0.0), 2)
-            capital_gains = round(tx_b.get("capital_gains", 0.0), 2)
-            passive_income = round(interest + dividends + capital_gains, 2)
-            net_external_flow = round(tx_b.get("net_external_flow", 0.0), 2)
-            flow_tx_count = int(tx_b.get("flow_tx_count", 0))
-            total_flow_tx_count += flow_tx_count
-
-            # Avoid double-counting opening deposits already baked into the first snapshot
-            # when an account has no prior-month balance snapshot.
-            effective_dietz_flow = net_external_flow
-            if (
-                m_idx == 0
-                and first_month_start_snap_date is not None
-                and start_balance > 0.0
-                and net_external_flow > 0.0
-            ):
-                flow_events = flow_events_by_acc_month.get((acc_id, m_key), [])
-                baked_flow = sum(
-                    v for d, v in flow_events if d <= first_month_start_snap_date
-                )
-                if baked_flow <= 0.0 and len(first_month_start_snap_date) == 10:
-                    try:
-                        lag_cutoff = (
-                            datetime.strptime(first_month_start_snap_date, "%Y-%m-%d")
-                            + timedelta(days=7)
-                        ).strftime("%Y-%m-%d")
-                        lag_flow = sum(
-                            v
-                            for d, v in flow_events
-                            if first_month_start_snap_date < d <= lag_cutoff
-                        )
-                        if (
-                            lag_flow > 0.0
-                            and 0.85 * lag_flow <= start_balance <= 1.15 * lag_flow
-                            and end_balance < start_balance + 0.5 * lag_flow
-                        ):
-                            baked_flow = lag_flow
-                    except ValueError:
-                        pass
-                if baked_flow > 0.0:
-                    effective_dietz_flow = round(net_external_flow - baked_flow, 2)
-
-            raw_gain = end_balance - start_balance
-            is_funding_month = (
-                start_balance < 100.0
-                and end_balance > 1000.0
-                and abs(net_external_flow) < 1e-6
+            use_preserved = (
+                refresh_year_strs is not None
+                and m_key[:4] not in refresh_year_strs
+                and m_key in preserved_by_month
             )
+            if use_preserved:
+                p_row = preserved_by_month[m_key]
+                end_date = str(p_row.get("end_date") or f"{m_key}-28")
+                start_balance = float(p_row.get("start_balance") or 0.0)
+                end_balance = float(p_row.get("end_balance") or 0.0)
+                prev_end_balance = end_balance
+                if latest_date_overall is None or end_date > latest_date_overall:
+                    latest_date_overall = end_date
 
-            dietz_denom = start_balance + 0.5 * effective_dietz_flow
-            if is_funding_month:
-                twr_return_dollars = 0.0
-                twr_percent = 0.0
-                method = "funding"
-            elif (
-                abs(effective_dietz_flow) > 0.0
-                and start_balance > 0.0
-                and dietz_denom > 0.1 * start_balance
-            ):
-                twr_return_dollars = raw_gain - effective_dietz_flow
-                twr_percent = (twr_return_dollars / dietz_denom) * 100.0
-                method = "twr"
-            elif start_balance > 0.0:
-                twr_return_dollars = raw_gain
-                twr_percent = (raw_gain / start_balance) * 100.0
-                method = "balance"
+                raw_gain = float(p_row.get("raw_gain_dollars") or (end_balance - start_balance))
+                net_external_flow = round(float(p_row.get("net_external_flow") or 0.0), 2)
+                twr_return_dollars = float(p_row.get("twr_return_dollars") or 0.0)
+                twr_percent = float(p_row.get("twr_percent") or 0.0)
+                interest = round(float(p_row.get("interest") or 0.0), 2)
+                dividends = round(float(p_row.get("dividends") or 0.0), 2)
+                capital_gains = round(float(p_row.get("capital_gains") or 0.0), 2)
+                passive_income = round(
+                    float(p_row.get("passive_income") or (interest + dividends + capital_gains)),
+                    2,
+                )
+                is_funding_month = bool(p_row.get("is_funding_month", False))
+                method = str(p_row.get("method") or "balance")
+                if "flow_tx_count" in p_row:
+                    flow_tx_count = int(p_row.get("flow_tx_count") or 0)
+                else:
+                    flow_tx_count = 1 if (method == "twr" or abs(net_external_flow) > 0.0) else 0
+                total_flow_tx_count += flow_tx_count
             else:
-                twr_return_dollars = 0.0
-                twr_percent = 0.0
-                method = "balance"
+                m_snaps = by_month_snaps.get(m_key)
+                if not m_snaps:
+                    continue
+                end_date, end_balance = m_snaps[-1]
+                start_balance = prev_end_balance
+                prev_end_balance = end_balance
+
+                if latest_date_overall is None or end_date > latest_date_overall:
+                    latest_date_overall = end_date
+
+                tx_b = tx_by_acc_month.get((acc_id, m_key), {})
+                interest = round(tx_b.get("interest", 0.0), 2)
+                dividends = round(tx_b.get("dividends", 0.0), 2)
+                capital_gains = round(tx_b.get("capital_gains", 0.0), 2)
+                passive_income = round(interest + dividends + capital_gains, 2)
+                net_external_flow = round(tx_b.get("net_external_flow", 0.0), 2)
+                flow_tx_count = int(tx_b.get("flow_tx_count", 0))
+                total_flow_tx_count += flow_tx_count
+
+                # Avoid double-counting opening deposits already baked into the first snapshot
+                # when an account has no prior-month balance snapshot.
+                effective_dietz_flow = net_external_flow
+                if (
+                    m_idx == 0
+                    and first_month_start_snap_date is not None
+                    and start_balance > 0.0
+                    and net_external_flow > 0.0
+                ):
+                    flow_events = flow_events_by_acc_month.get((acc_id, m_key), [])
+                    baked_flow = sum(
+                        v for d, v in flow_events if d <= first_month_start_snap_date
+                    )
+                    if baked_flow <= 0.0 and len(first_month_start_snap_date) == 10:
+                        try:
+                            lag_cutoff = (
+                                datetime.strptime(first_month_start_snap_date, "%Y-%m-%d")
+                                + timedelta(days=7)
+                            ).strftime("%Y-%m-%d")
+                            lag_flow = sum(
+                                v
+                                for d, v in flow_events
+                                if first_month_start_snap_date < d <= lag_cutoff
+                            )
+                            if (
+                                lag_flow > 0.0
+                                and 0.85 * lag_flow <= start_balance <= 1.15 * lag_flow
+                                and end_balance < start_balance + 0.5 * lag_flow
+                            ):
+                                baked_flow = lag_flow
+                        except ValueError:
+                            pass
+                    if baked_flow > 0.0:
+                        effective_dietz_flow = round(net_external_flow - baked_flow, 2)
+
+                raw_gain = end_balance - start_balance
+                is_funding_month = (
+                    start_balance < 100.0
+                    and end_balance > 1000.0
+                    and abs(net_external_flow) < 1e-6
+                )
+
+                dietz_denom = start_balance + 0.5 * effective_dietz_flow
+                if is_funding_month:
+                    twr_return_dollars = 0.0
+                    twr_percent = 0.0
+                    method = "funding"
+                elif (
+                    abs(effective_dietz_flow) > 0.0
+                    and start_balance > 0.0
+                    and dietz_denom > 0.1 * start_balance
+                ):
+                    twr_return_dollars = raw_gain - effective_dietz_flow
+                    twr_percent = (twr_return_dollars / dietz_denom) * 100.0
+                    method = "twr"
+                elif start_balance > 0.0:
+                    twr_return_dollars = raw_gain
+                    twr_percent = (raw_gain / start_balance) * 100.0
+                    method = "balance"
+                else:
+                    twr_return_dollars = 0.0
+                    twr_percent = 0.0
+                    method = "balance"
 
             cum_factor *= 1.0 + (twr_percent / 100.0)
             growth_10k = round(10000.0 * cum_factor, 2)
@@ -922,6 +1001,7 @@ def compute_investment_accounts_analytics(
                     "passive_income": passive_income,
                     "is_funding_month": is_funding_month,
                     "method": method,
+                    "flow_tx_count": flow_tx_count,
                 }
             )
 
@@ -1106,9 +1186,31 @@ def compute_investment_accounts_analytics(
         2,
     )
 
+    effective_bench_returns: Dict[str, float] = (
+        dict(sp500_monthly_returns)
+        if sp500_monthly_returns is not None
+        else dict(SP500_FALLBACK_MONTHLY_RETURNS)
+    )
+    if refresh_year_strs and isinstance(existing_benchmark, dict):
+        preserved_bench: Dict[str, float] = {}
+        for row in existing_benchmark.get("monthly_history") or []:
+            m_str = str(row.get("month") or "")
+            ret_val = row.get("return_percent")
+            if len(m_str) == 7 and ret_val is not None:
+                try:
+                    preserved_bench[m_str] = float(ret_val)
+                except (TypeError, ValueError):
+                    continue
+        if preserved_bench:
+            merged_bench = dict(preserved_bench)
+            for m_str, ret_val in effective_bench_returns.items():
+                if m_str[:4] in refresh_year_strs or m_str not in merged_bench:
+                    merged_bench[m_str] = ret_val
+            effective_bench_returns = merged_bench
+
     benchmark = build_benchmark_analytics(
         sorted_target_months,
-        sp500_monthly_returns if sp500_monthly_returns is not None else SP500_FALLBACK_MONTHLY_RETURNS,
+        effective_bench_returns,
         benchmark_source,
     )
 
@@ -1171,12 +1273,23 @@ async def get_latest_investments_report(
 async def fetch_and_compute_investments_analytics(
     mm: Any,
     start_date: str = "2024-01-01",
+    refresh_years: Optional[List[int]] = None,
+    existing_accounts: Optional[List[Dict[str, Any]]] = None,
+    existing_benchmark: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     Fetch per-account historical snapshots, transactions, and S&P 500 benchmark data
     from Monarch Money and compute per-account investment analytics (read-only).
+
+    When `refresh_years` and `existing_accounts` are both provided, transactions
+    for existing accounts are fetched ONLY for the selected calendar year(s) while
+    any brand-new accounts are backfilled from `start_date`.
     """
     end_date = datetime.now().strftime("%Y-%m-%d")
+    normalized_years: Optional[List[int]] = (
+        sorted({int(y) for y in refresh_years}) if refresh_years else None
+    )
+    is_incremental = bool(normalized_years) and bool(existing_accounts)
 
     raw_accounts: List[Dict[str, Any]] = []
     if hasattr(mm, "get_accounts"):
@@ -1253,48 +1366,82 @@ async def fetch_and_compute_investments_analytics(
         except Exception as e:
             logger.warning(f"Failed to fetch transaction categories: {e}")
 
+    async def _fetch_tx_window(
+        account_ids_subset: List[str],
+        win_start: str,
+        win_end: str,
+    ) -> List[Dict[str, Any]]:
+        if not account_ids_subset or win_start > win_end:
+            return []
+        limit = 100
+        # hidden_from_reports=None ensures investment transfers/dividends hidden
+        # from spending reports are still included for accurate TWR & yield.
+        first_res = await _retry_monarch_call(
+            mm.get_transactions,
+            start_date=win_start,
+            end_date=win_end,
+            account_ids=account_ids_subset,
+            hidden_from_reports=None,
+            limit=limit,
+            offset=0,
+        )
+        if not isinstance(first_res, dict):
+            return []
+        first_data = first_res.get("allTransactions") or {}
+        total_count = int(first_data.get("totalCount") or 0)
+        window_txs = list(first_data.get("results") or [])
+        if total_count > limit:
+            page_sem = asyncio.Semaphore(5)
+
+            async def _fetch_page(off: int):
+                async with page_sem:
+                    return await _retry_monarch_call(
+                        mm.get_transactions,
+                        start_date=win_start,
+                        end_date=win_end,
+                        account_ids=account_ids_subset,
+                        hidden_from_reports=None,
+                        limit=limit,
+                        offset=off,
+                    )
+
+            pages = await asyncio.gather(
+                *[_fetch_page(off) for off in range(limit, total_count, limit)]
+            )
+            for page in pages:
+                if isinstance(page, dict):
+                    window_txs.extend(
+                        (page.get("allTransactions") or {}).get("results") or []
+                    )
+        return window_txs
+
     all_txs: List[Dict[str, Any]] = []
     if hasattr(mm, "get_transactions") and inv_account_ids:
         try:
-            limit = 100
-            # hidden_from_reports=None ensures investment transfers/dividends hidden
-            # from spending reports are still included for accurate TWR & yield.
-            first_res = await _retry_monarch_call(
-                mm.get_transactions,
-                start_date=start_date,
-                end_date=end_date,
-                account_ids=inv_account_ids,
-                hidden_from_reports=None,
-                limit=limit,
-                offset=0,
-            )
-            if isinstance(first_res, dict):
-                first_data = first_res.get("allTransactions") or {}
-                total_count = int(first_data.get("totalCount") or 0)
-                all_txs = list(first_data.get("results") or [])
-                if total_count > limit:
-                    page_sem = asyncio.Semaphore(5)
+            if is_incremental and normalized_years:
+                existing_ids = {
+                    str(a["id"])
+                    for a in (existing_accounts or [])
+                    if isinstance(a, dict) and a.get("id") is not None
+                }
+                existing_inv_ids = [aid for aid in inv_account_ids if aid in existing_ids]
+                new_inv_ids = [aid for aid in inv_account_ids if aid not in existing_ids]
 
-                    async def _fetch_page(off: int):
-                        async with page_sem:
-                            return await _retry_monarch_call(
-                                mm.get_transactions,
-                                start_date=start_date,
-                                end_date=end_date,
-                                account_ids=inv_account_ids,
-                                hidden_from_reports=None,
-                                limit=limit,
-                                offset=off,
-                            )
+                tx_tasks = []
+                for yr in normalized_years:
+                    win_start = max(start_date, f"{yr}-01-01")
+                    win_end = min(end_date, f"{yr}-12-31")
+                    if existing_inv_ids and win_start <= win_end:
+                        tx_tasks.append(_fetch_tx_window(existing_inv_ids, win_start, win_end))
+                if new_inv_ids:
+                    tx_tasks.append(_fetch_tx_window(new_inv_ids, start_date, end_date))
 
-                    pages = await asyncio.gather(
-                        *[_fetch_page(off) for off in range(limit, total_count, limit)]
-                    )
-                    for page in pages:
-                        if isinstance(page, dict):
-                            all_txs.extend(
-                                (page.get("allTransactions") or {}).get("results") or []
-                            )
+                if tx_tasks:
+                    tx_chunks = await asyncio.gather(*tx_tasks)
+                    for chunk in tx_chunks:
+                        all_txs.extend(chunk)
+            else:
+                all_txs = await _fetch_tx_window(inv_account_ids, start_date, end_date)
         except Exception as e:
             logger.warning(f"Failed to fetch per-account transactions: {e}")
 
@@ -1308,6 +1455,9 @@ async def fetch_and_compute_investments_analytics(
         start_date_filter=start_date,
         sp500_monthly_returns=sp500_map,
         benchmark_source=sp500_source,
+        refresh_years=normalized_years if is_incremental else None,
+        existing_accounts=existing_accounts if is_incremental else None,
+        existing_benchmark=existing_benchmark if is_incremental else None,
     )
 
 
@@ -1315,10 +1465,15 @@ async def calculate_and_save_investments_report(
     start_date: str = "2024-01-01",
     user_id: Optional[int] = None,
     email: Optional[str] = None,
+    years: Optional[List[int]] = None,
 ) -> Dict[str, Any]:
     """
     Fetch per-account historical snapshots, transactions, and SPY benchmark data,
     compute per-account investment analytics, and persist in `investment_accounts_reports`.
+
+    If `years` is provided and a stored report already exists for `start_date`, only
+    those calendar year(s) are incrementally refreshed and merged into the stored history.
+    If no prior report exists (or `years` is None), a full recompute from `start_date` runs.
     """
     import os
     from ..database import AsyncSessionLocal, Base, engine
@@ -1347,6 +1502,17 @@ async def calculate_and_save_investments_report(
         report = await get_latest_investments_report(
             db, start_date=start_date, user_id=resolved_user_id
         )
+        existing_accounts_snapshot = (
+            list(report.accounts)
+            if (report and isinstance(report.accounts, list) and len(report.accounts) > 0)
+            else None
+        )
+        existing_benchmark_snapshot = (
+            dict(report.benchmark)
+            if (report and isinstance(report.benchmark, dict) and report.benchmark)
+            else None
+        )
+
         if not report:
             report = InvestmentAccountsReport(
                 user_id=resolved_user_id,
@@ -1363,8 +1529,13 @@ async def calculate_and_save_investments_report(
 
         try:
             mm = await get_monarch_client(db, resolved_user_id)
+            effective_years = sorted({int(y) for y in years}) if (years and existing_accounts_snapshot) else None
             analytics = await fetch_and_compute_investments_analytics(
-                mm, start_date=start_date
+                mm,
+                start_date=start_date,
+                refresh_years=effective_years,
+                existing_accounts=existing_accounts_snapshot,
+                existing_benchmark=existing_benchmark_snapshot,
             )
 
             report.latest_date = analytics["latest_date"]
@@ -1373,6 +1544,7 @@ async def calculate_and_save_investments_report(
             report.benchmark = analytics["benchmark"]
             report.sync_status = "ready"
             report.error_message = None
+            report.updated_at = datetime.now(timezone.utc)
             await db.commit()
             await db.refresh(report)
 
@@ -1384,6 +1556,7 @@ async def calculate_and_save_investments_report(
                 "accounts": report.accounts,
                 "benchmark": report.benchmark,
                 "sync_status": report.sync_status,
+                "refreshed_years": effective_years,
                 "updated_at": format_utc_iso(report.updated_at),
             }
         except Exception as e:

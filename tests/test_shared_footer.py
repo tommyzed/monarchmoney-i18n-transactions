@@ -63,3 +63,6 @@ def test_investments_page_persists_scope_and_view_preferences():
     assert "restoreSavedPreferences();" in html
     assert "ttm_months_count}M history" not in html
     assert 'class="method-pill" title="${escapeHtml(methodTooltip)}"' in html
+    assert 'id="refreshModal"' in html
+    assert "openRefreshModal();" in html
+    assert "startSelectedYearsRefresh()" in html

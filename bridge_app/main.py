@@ -5463,40 +5463,72 @@ async def recalculate_investments_report_endpoint(
     background_tasks: BackgroundTasks,
     request: Request,
     start_date: str = "2024-01-01",
+    years: Optional[str] = None,
+    full: bool = False,
     background: bool = False,
     db: AsyncSession = Depends(get_db),
 ):
-    """Recalculate per-account investment analytics from Monarch Money."""
+    """Recalculate per-account investment analytics from Monarch Money.
+
+    Defaults to an incremental refresh of the current calendar year (merged into
+    the stored multi-year history from `start_date`, or auto-backfilled if no
+    prior report exists). Pass `years=2025,2026` to target specific years or
+    `full=true` to force a full historical recompute.
+    """
     from .services.investment_accounts_service import (
         calculate_and_save_investments_report,
         get_latest_investments_report,
     )
 
+    parsed_years: Optional[List[int]] = None
+    if not full:
+        if years:
+            try:
+                parsed_years = sorted(
+                    {int(part.strip()) for part in years.split(",") if part.strip()}
+                )
+            except ValueError:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Invalid 'years' parameter; expected comma-separated 4-digit years.",
+                )
+            if not parsed_years or any(y < 2000 or y > 2100 for y in parsed_years):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Invalid 'years' parameter; years must be between 2000 and 2100.",
+                )
+        else:
+            parsed_years = [datetime.now().year]
+
     if background:
         report = await get_latest_investments_report(db, start_date=start_date)
-        if not report:
-            report = InvestmentAccountsReport(
-                start_date=start_date,
-                sync_status="syncing",
-            )
-            db.add(report)
-        else:
+        if report:
             report.sync_status = "syncing"
             report.error_message = None
-        await db.commit()
+            await db.commit()
 
         background_tasks.add_task(
             calculate_and_save_investments_report,
             start_date=start_date,
+            years=parsed_years,
+        )
+        scope_label = (
+            "full history"
+            if parsed_years is None
+            else ", ".join(str(y) for y in parsed_years)
         )
         return {
             "status": "syncing",
             "start_date": start_date,
-            "message": f"Investments recalculation started from {start_date}.",
+            "years": parsed_years,
+            "message": f"Investments recalculation started ({scope_label}).",
         }
 
     try:
-        return await calculate_and_save_investments_report(start_date=start_date)
+        return await calculate_and_save_investments_report(
+            start_date=start_date,
+            years=parsed_years,
+        )
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 

@@ -5,18 +5,24 @@ Fetches per-account historical balance snapshots, cash-flow/yield transactions,
 and S&P 500 Total Return benchmark data, then computes per-account TWR,
 volatility, drawdown, and TTM passive yield analytics.
 
+By default with --save-db, performs a fast incremental refresh of the current
+calendar year and merges it into the stored multi-year history (automatically
+backfilling from --start-date if no report exists yet).
+
 Usage:
-    python scripts/investments_report.py --start-date 2024-01-01
-    python scripts/investments_report.py --start-date 2024-01-01 --json
     python scripts/investments_report.py --save-db
+    python scripts/investments_report.py --save-db --years 2025,2026
+    python scripts/investments_report.py --save-db --full
+    python scripts/investments_report.py --start-date 2024-01-01 --json
 """
 
 import argparse
 import asyncio
+import datetime
 import json
 import os
 import sys
-from typing import Optional
+from typing import List, Optional
 
 # Ensure repository root is on sys.path
 repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -31,6 +37,21 @@ from bridge_app.services.investment_accounts_service import (
 from bridge_app.services.monarch import get_latest_credentials, get_monarch_client
 
 
+def parse_years_arg(years_str: Optional[str]) -> Optional[List[int]]:
+    if not years_str:
+        return None
+    years: List[int] = []
+    for part in years_str.split(","):
+        cleaned = part.strip()
+        if not cleaned:
+            continue
+        yr = int(cleaned)
+        if yr < 2000 or yr > 2100:
+            raise ValueError(f"Year out of supported range (2000-2100): {yr}")
+        years.append(yr)
+    return sorted(set(years)) or None
+
+
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(
         description="Generate per-account Investment Performance analytics from Monarch Money."
@@ -39,7 +60,19 @@ def parse_args(argv=None):
         "--start-date",
         type=str,
         default="2024-01-01",
-        help="Start date in YYYY-MM-DD format (default: 2024-01-01).",
+        help="Canonical history start date in YYYY-MM-DD format (default: 2024-01-01).",
+    )
+    parser.add_argument(
+        "--years",
+        type=str,
+        default=None,
+        help="Comma-separated calendar years to refresh incrementally (e.g. 2026 or 2025,2026). Defaults to current year with --save-db.",
+    )
+    parser.add_argument(
+        "--full",
+        action="store_true",
+        default=False,
+        help="Force a full recompute of all years since --start-date instead of incremental refresh.",
     )
     parser.add_argument(
         "--json",
@@ -74,20 +107,39 @@ async def fetch_investments_report(
     email: Optional[str] = None,
     save_db: bool = False,
     quiet: bool = False,
+    years: Optional[List[int]] = None,
+    full: bool = False,
 ):
     if email:
         os.environ["MM_EMAIL"] = email
 
     try:
         if save_db:
+            target_years: Optional[List[int]]
+            if full:
+                target_years = None
+            elif years:
+                target_years = sorted(set(years))
+            else:
+                target_years = [datetime.date.today().year]
+
             payload = await calculate_and_save_investments_report(
                 start_date=start_date,
                 email=email,
+                years=target_years,
             )
             if not quiet:
-                print(
-                    f"💾 Successfully saved Investment Accounts report (since {start_date}) to database."
-                )
+                refreshed = payload.get("refreshed_years")
+                if refreshed:
+                    yrs_label = ", ".join(str(y) for y in refreshed)
+                    print(
+                        f"💾 Incrementally refreshed Investment Accounts report for {yrs_label} "
+                        f"(merged into history since {start_date})."
+                    )
+                else:
+                    print(
+                        f"💾 Successfully saved full Investment Accounts report (since {start_date}) to database."
+                    )
             return payload
 
         async with AsyncSessionLocal() as session:
@@ -166,12 +218,15 @@ def main():
     args = parse_args()
 
     try:
+        parsed_years = parse_years_arg(args.years)
         report_data = asyncio.run(
             fetch_investments_report(
                 start_date=args.start_date,
                 email=args.email,
                 save_db=args.save_db,
                 quiet=args.json,
+                years=parsed_years,
+                full=args.full,
             )
         )
 

@@ -459,16 +459,18 @@ class TestInvestmentAccountsService(unittest.TestCase):
 
     def test_investments_report_cli_script(self):
         import asyncio
+        import datetime
         import io
         from contextlib import redirect_stdout
         from unittest.mock import AsyncMock, MagicMock, patch
 
         import scripts.investments_report as cli
 
-        args = cli.parse_args(["--start-date", "2025-01-01", "--save-db", "--json"])
-        self.assertEqual(args.start_date, "2025-01-01")
+        args = cli.parse_args(["--start-date", "2024-01-01", "--save-db", "--years", "2025,2026", "--json"])
+        self.assertEqual(args.start_date, "2024-01-01")
         self.assertTrue(args.save_db)
         self.assertTrue(args.json)
+        self.assertEqual(cli.parse_years_arg(args.years), [2025, 2026])
 
         sample_payload = compute_investment_accounts_analytics(
             [{"id": "a1", "displayName": "Vanguard Brokerage", "type": {"name": "brokerage"}}],
@@ -489,12 +491,33 @@ class TestInvestmentAccountsService(unittest.TestCase):
         ) as mock_save, patch.object(cli, "engine", fake_engine):
             out = asyncio.run(
                 cli.fetch_investments_report(
-                    start_date="2025-01-01", save_db=True, quiet=True
+                    start_date="2024-01-01", save_db=True, quiet=True
                 )
             )
             self.assertEqual(out["status"], "ok")
-            mock_save.assert_awaited_once_with(start_date="2025-01-01", email=None)
+            mock_save.assert_awaited_once_with(
+                start_date="2024-01-01",
+                email=None,
+                years=[datetime.date.today().year],
+            )
             fake_engine.dispose.assert_awaited_once()
+
+        fake_engine_full = MagicMock(dispose=AsyncMock())
+        with patch.object(
+            cli,
+            "calculate_and_save_investments_report",
+            new=AsyncMock(return_value=sample_payload),
+        ) as mock_save_full, patch.object(cli, "engine", fake_engine_full):
+            asyncio.run(
+                cli.fetch_investments_report(
+                    start_date="2024-01-01", save_db=True, full=True, quiet=True
+                )
+            )
+            mock_save_full.assert_awaited_once_with(
+                start_date="2024-01-01",
+                email=None,
+                years=None,
+            )
 
         buf = io.StringIO()
         with redirect_stdout(buf):
@@ -503,3 +526,154 @@ class TestInvestmentAccountsService(unittest.TestCase):
         self.assertIn("Vanguard Brokerage", rendered)
         self.assertIn("PORTFOLIO SUMMARY", rendered)
         self.assertIn("PER-ACCOUNT SCORECARD", rendered)
+
+    def test_incremental_year_merge_preserves_older_years_and_rechains(self):
+        cats = [
+            {"id": "c_div", "name": "Dividends & Capital Gains", "group": {"type": "income"}},
+            {"id": "c_tx", "name": "Transfer", "group": {"type": "transfer"}},
+        ]
+        acc = [{"id": "acc1", "displayName": "Vanguard Taxable", "type": {"name": "brokerage"}}]
+        snaps_base = {
+            "acc1": [
+                {"date": "2024-11-30", "signedBalance": 100000.0},
+                {"date": "2024-12-31", "signedBalance": 105000.0},
+                {"date": "2025-12-31", "signedBalance": 120000.0},
+                {"date": "2026-01-31", "signedBalance": 122400.0},
+            ]
+        }
+        txs_base = [
+            {"account": {"id": "acc1"}, "date": "2024-12-15", "amount": 500.0, "category": cats[0]},
+            {"account": {"id": "acc1"}, "date": "2025-12-15", "amount": 5000.0, "category": cats[1]},
+            {"account": {"id": "acc1"}, "date": "2025-12-20", "amount": 800.0, "category": cats[0]},
+            {"account": {"id": "acc1"}, "date": "2026-01-15", "amount": 200.0, "category": cats[0]},
+        ]
+        bench_base = {"2024-11": 1.0, "2024-12": 2.0, "2025-12": 3.0, "2026-01": 1.5}
+
+        baseline = compute_investment_accounts_analytics(
+            acc,
+            snaps_base,
+            transactions=txs_base,
+            categories=cats,
+            start_date_filter="2024-01-01",
+            sp500_monthly_returns=bench_base,
+        )
+
+        # Incremental refresh of 2026 ONLY: pass ONLY 2026 transactions (no 2024/2025 txs)
+        # and updated 2026 snapshots + benchmark
+        snaps_inc = {
+            "acc1": [
+                {"date": "2024-11-30", "signedBalance": 100000.0},
+                {"date": "2024-12-31", "signedBalance": 105000.0},
+                {"date": "2025-12-31", "signedBalance": 120000.0},
+                {"date": "2026-01-31", "signedBalance": 126000.0},  # +5.0% in Jan 2026
+                {"date": "2026-02-28", "signedBalance": 132300.0},  # +5.0% in Feb 2026
+            ]
+        }
+        txs_2026_only = [
+            {"account": {"id": "acc1"}, "date": "2026-01-15", "amount": 350.0, "category": cats[0]},
+            {"account": {"id": "acc1"}, "date": "2026-02-15", "amount": 400.0, "category": cats[0]},
+        ]
+        # Deliberately pass different 2024-12 benchmark value to confirm preserved year is untouched
+        bench_inc = {"2024-11": 99.0, "2024-12": 99.0, "2025-12": 99.0, "2026-01": 2.5, "2026-02": 1.0}
+
+        merged = compute_investment_accounts_analytics(
+            acc,
+            snaps_inc,
+            transactions=txs_2026_only,
+            categories=cats,
+            start_date_filter="2024-01-01",
+            sp500_monthly_returns=bench_inc,
+            refresh_years=[2026],
+            existing_accounts=baseline["accounts"],
+            existing_benchmark=baseline["benchmark"],
+        )
+
+        m_acc = merged["accounts"][0]
+        by_month = {r["month"]: r for r in m_acc["monthly_history"]}
+        # 2024 & 2025 dividends and TWR flow preserved despite passing 0 old transactions
+        self.assertEqual(by_month["2024-12"]["dividends"], 500.0)
+        self.assertEqual(by_month["2025-12"]["dividends"], 800.0)
+        self.assertEqual(by_month["2025-12"]["net_external_flow"], 5000.0)
+        self.assertEqual(by_month["2025-12"]["method"], "twr")
+        self.assertEqual(m_acc["return_method_badge"], "TWR")
+        # 2026 freshly computed & chained from 2025-12 end_balance (120000 -> 126000 = +5%)
+        self.assertAlmostEqual(by_month["2026-01"]["twr_percent"], 5.0, places=2)
+        self.assertEqual(by_month["2026-01"]["dividends"], 350.0)
+        self.assertAlmostEqual(by_month["2026-02"]["twr_percent"], 5.0, places=2)
+        self.assertEqual(by_month["2026-02"]["dividends"], 400.0)
+        # Benchmark preserved for 2024/2025, updated for 2026
+        bench_by_m = {r["month"]: r["return_percent"] for r in merged["benchmark"]["monthly_history"]}
+        self.assertEqual(bench_by_m["2024-12"], 2.0)
+        self.assertEqual(bench_by_m["2025-12"], 3.0)
+        self.assertEqual(bench_by_m["2026-01"], 2.5)
+        self.assertEqual(bench_by_m["2026-02"], 1.0)
+
+    def test_fetch_and_compute_incremental_only_fetches_selected_year_transactions(self):
+        import asyncio
+        from unittest.mock import AsyncMock, MagicMock, patch
+        from bridge_app.services.investment_accounts_service import (
+            fetch_and_compute_investments_analytics,
+        )
+
+        mm = MagicMock()
+        mm.get_accounts = AsyncMock(
+            return_value={
+                "accounts": [
+                    {"id": "acc1", "displayName": "Vanguard Taxable", "type": {"name": "brokerage"}}
+                ]
+            }
+        )
+        mm.gql_call = AsyncMock(
+            return_value={
+                "snapshots": [
+                    {"date": "2025-12-31", "signedBalance": 100000.0},
+                    {"date": "2026-01-31", "signedBalance": 102000.0},
+                ]
+            }
+        )
+        mm.get_transaction_categories = AsyncMock(return_value={"categories": []})
+        mm.get_transactions = AsyncMock(
+            return_value={"allTransactions": {"totalCount": 0, "results": []}}
+        )
+
+        existing_accounts = [
+            {
+                "id": "acc1",
+                "monthly_history": [
+                    {
+                        "month": "2025-12",
+                        "end_date": "2025-12-31",
+                        "start_balance": 98000.0,
+                        "end_balance": 100000.0,
+                        "twr_percent": 2.04,
+                        "twr_return_dollars": 2000.0,
+                        "dividends": 100.0,
+                        "interest": 0.0,
+                        "capital_gains": 0.0,
+                        "passive_income": 100.0,
+                        "net_external_flow": 0.0,
+                        "method": "balance",
+                        "flow_tx_count": 0,
+                    }
+                ],
+            }
+        ]
+
+        with patch(
+            "bridge_app.services.investment_accounts_service.fetch_sp500_monthly_returns",
+            new=AsyncMock(return_value=({"2025-12": 1.0, "2026-01": 1.5}, "Test")),
+        ):
+            res = asyncio.run(
+                fetch_and_compute_investments_analytics(
+                    mm,
+                    start_date="2024-01-01",
+                    refresh_years=[2026],
+                    existing_accounts=existing_accounts,
+                )
+            )
+
+        self.assertEqual(res["status"], "ok")
+        mm.get_transactions.assert_awaited_once()
+        call_kwargs = mm.get_transactions.await_args.kwargs
+        self.assertEqual(call_kwargs["start_date"], "2026-01-01")
+        self.assertEqual(call_kwargs["account_ids"], ["acc1"])
