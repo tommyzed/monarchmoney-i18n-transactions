@@ -456,3 +456,50 @@ class TestInvestmentAccountsService(unittest.TestCase):
         m3 = res3["accounts"][0]["monthly_history"][0]
         self.assertAlmostEqual(m3["twr_return_dollars"], -138.54, places=2)
         self.assertAlmostEqual(m3["twr_percent"], -0.14, places=2)
+
+    def test_investments_report_cli_script(self):
+        import asyncio
+        import io
+        from contextlib import redirect_stdout
+        from unittest.mock import AsyncMock, MagicMock, patch
+
+        import scripts.investments_report as cli
+
+        args = cli.parse_args(["--start-date", "2025-01-01", "--save-db", "--json"])
+        self.assertEqual(args.start_date, "2025-01-01")
+        self.assertTrue(args.save_db)
+        self.assertTrue(args.json)
+
+        sample_payload = compute_investment_accounts_analytics(
+            [{"id": "a1", "displayName": "Vanguard Brokerage", "type": {"name": "brokerage"}}],
+            {
+                "a1": [
+                    {"date": "2025-01-31", "signedBalance": 100000.0},
+                    {"date": "2025-02-28", "signedBalance": 102500.0},
+                ]
+            },
+            start_date_filter="2025-01-01",
+        )
+
+        fake_engine = MagicMock(dispose=AsyncMock())
+        with patch.object(
+            cli,
+            "calculate_and_save_investments_report",
+            new=AsyncMock(return_value=sample_payload),
+        ) as mock_save, patch.object(cli, "engine", fake_engine):
+            out = asyncio.run(
+                cli.fetch_investments_report(
+                    start_date="2025-01-01", save_db=True, quiet=True
+                )
+            )
+            self.assertEqual(out["status"], "ok")
+            mock_save.assert_awaited_once_with(start_date="2025-01-01", email=None)
+            fake_engine.dispose.assert_awaited_once()
+
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            cli.print_formatted_report(sample_payload)
+        rendered = buf.getvalue()
+        self.assertIn("Vanguard Brokerage", rendered)
+        self.assertIn("PORTFOLIO SUMMARY", rendered)
+        self.assertIn("PER-ACCOUNT SCORECARD", rendered)

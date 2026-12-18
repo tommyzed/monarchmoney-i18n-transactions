@@ -1168,6 +1168,149 @@ async def get_latest_investments_report(
     return res.scalars().first()
 
 
+async def fetch_and_compute_investments_analytics(
+    mm: Any,
+    start_date: str = "2024-01-01",
+) -> Dict[str, Any]:
+    """
+    Fetch per-account historical snapshots, transactions, and S&P 500 benchmark data
+    from Monarch Money and compute per-account investment analytics (read-only).
+    """
+    end_date = datetime.now().strftime("%Y-%m-%d")
+
+    raw_accounts: List[Dict[str, Any]] = []
+    if hasattr(mm, "get_accounts"):
+        acc_res = await _retry_monarch_call(mm.get_accounts)
+        raw_accounts = (
+            acc_res.get("accounts") or []
+            if isinstance(acc_res, dict)
+            else []
+        )
+
+    inv_account_ids: List[str] = []
+    for acc in raw_accounts:
+        if not isinstance(acc, dict) or acc.get("id") is None:
+            continue
+        if acc.get("includeInNetWorth") is False or acc.get("isHidden") is True:
+            continue
+        if is_excluded_investment_account(acc):
+            continue
+        if classify_account(acc) in ("taxable_brokerage", "retirement"):
+            inv_account_ids.append(str(acc["id"]))
+
+    account_snapshots_by_id: Dict[str, List[Dict[str, Any]]] = {}
+    if inv_account_ids:
+        acc_sem = asyncio.Semaphore(5)
+
+        async def _fetch_acc_snaps(acc_id: str) -> List[Dict[str, Any]]:
+            async with acc_sem:
+                if hasattr(mm, "gql_call"):
+                    try:
+                        from gql import gql
+
+                        q = gql(
+                            """
+                            query GetAccountSnapshots($id: UUID!) {
+                                snapshots: snapshotsForAccount(accountId: $id) {
+                                    date
+                                    signedBalance
+                                }
+                            }
+                            """
+                        )
+                        r = await _retry_monarch_call(
+                            mm.gql_call,
+                            operation="GetAccountSnapshots",
+                            graphql_query=q,
+                            variables={"id": str(acc_id)},
+                        )
+                        if isinstance(r, dict) and isinstance(r.get("snapshots"), list):
+                            return r["snapshots"]
+                    except Exception as gql_err:
+                        logger.debug(
+                            f"GetAccountSnapshots fallback for {acc_id}: {gql_err}"
+                        )
+                if hasattr(mm, "get_account_history"):
+                    r = await _retry_monarch_call(mm.get_account_history, acc_id)
+                    if isinstance(r, dict) and isinstance(r.get("snapshots"), list):
+                        return r["snapshots"]
+                return []
+
+        snap_results = await asyncio.gather(
+            *[_fetch_acc_snaps(aid) for aid in inv_account_ids],
+            return_exceptions=True,
+        )
+        for aid, s_res in zip(inv_account_ids, snap_results):
+            if not isinstance(s_res, Exception) and isinstance(s_res, list):
+                account_snapshots_by_id[aid] = s_res
+
+    categories: List[Dict[str, Any]] = []
+    if hasattr(mm, "get_transaction_categories"):
+        try:
+            cat_res = await _retry_monarch_call(mm.get_transaction_categories)
+            if isinstance(cat_res, dict):
+                categories = cat_res.get("categories") or []
+        except Exception as e:
+            logger.warning(f"Failed to fetch transaction categories: {e}")
+
+    all_txs: List[Dict[str, Any]] = []
+    if hasattr(mm, "get_transactions") and inv_account_ids:
+        try:
+            limit = 100
+            # hidden_from_reports=None ensures investment transfers/dividends hidden
+            # from spending reports are still included for accurate TWR & yield.
+            first_res = await _retry_monarch_call(
+                mm.get_transactions,
+                start_date=start_date,
+                end_date=end_date,
+                account_ids=inv_account_ids,
+                hidden_from_reports=None,
+                limit=limit,
+                offset=0,
+            )
+            if isinstance(first_res, dict):
+                first_data = first_res.get("allTransactions") or {}
+                total_count = int(first_data.get("totalCount") or 0)
+                all_txs = list(first_data.get("results") or [])
+                if total_count > limit:
+                    page_sem = asyncio.Semaphore(5)
+
+                    async def _fetch_page(off: int):
+                        async with page_sem:
+                            return await _retry_monarch_call(
+                                mm.get_transactions,
+                                start_date=start_date,
+                                end_date=end_date,
+                                account_ids=inv_account_ids,
+                                hidden_from_reports=None,
+                                limit=limit,
+                                offset=off,
+                            )
+
+                    pages = await asyncio.gather(
+                        *[_fetch_page(off) for off in range(limit, total_count, limit)]
+                    )
+                    for page in pages:
+                        if isinstance(page, dict):
+                            all_txs.extend(
+                                (page.get("allTransactions") or {}).get("results") or []
+                            )
+        except Exception as e:
+            logger.warning(f"Failed to fetch per-account transactions: {e}")
+
+    sp500_map, sp500_source = await fetch_sp500_monthly_returns(start_date=start_date)
+
+    return compute_investment_accounts_analytics(
+        raw_accounts=raw_accounts,
+        account_snapshots_by_id=account_snapshots_by_id,
+        transactions=all_txs,
+        categories=categories,
+        start_date_filter=start_date,
+        sp500_monthly_returns=sp500_map,
+        benchmark_source=sp500_source,
+    )
+
+
 async def calculate_and_save_investments_report(
     start_date: str = "2024-01-01",
     user_id: Optional[int] = None,
@@ -1220,138 +1363,8 @@ async def calculate_and_save_investments_report(
 
         try:
             mm = await get_monarch_client(db, resolved_user_id)
-            end_date = datetime.now().strftime("%Y-%m-%d")
-
-            raw_accounts: List[Dict[str, Any]] = []
-            if hasattr(mm, "get_accounts"):
-                acc_res = await _retry_monarch_call(mm.get_accounts)
-                raw_accounts = (
-                    acc_res.get("accounts") or []
-                    if isinstance(acc_res, dict)
-                    else []
-                )
-
-            inv_account_ids: List[str] = []
-            for acc in raw_accounts:
-                if not isinstance(acc, dict) or acc.get("id") is None:
-                    continue
-                if acc.get("includeInNetWorth") is False or acc.get("isHidden") is True:
-                    continue
-                if is_excluded_investment_account(acc):
-                    continue
-                if classify_account(acc) in ("taxable_brokerage", "retirement"):
-                    inv_account_ids.append(str(acc["id"]))
-
-            account_snapshots_by_id: Dict[str, List[Dict[str, Any]]] = {}
-            if inv_account_ids:
-                acc_sem = asyncio.Semaphore(5)
-
-                async def _fetch_acc_snaps(acc_id: str) -> List[Dict[str, Any]]:
-                    async with acc_sem:
-                        if hasattr(mm, "gql_call"):
-                            try:
-                                from gql import gql
-
-                                q = gql(
-                                    """
-                                    query GetAccountSnapshots($id: UUID!) {
-                                        snapshots: snapshotsForAccount(accountId: $id) {
-                                            date
-                                            signedBalance
-                                        }
-                                    }
-                                    """
-                                )
-                                r = await _retry_monarch_call(
-                                    mm.gql_call,
-                                    operation="GetAccountSnapshots",
-                                    graphql_query=q,
-                                    variables={"id": str(acc_id)},
-                                )
-                                if isinstance(r, dict) and isinstance(r.get("snapshots"), list):
-                                    return r["snapshots"]
-                            except Exception as gql_err:
-                                logger.debug(
-                                    f"GetAccountSnapshots fallback for {acc_id}: {gql_err}"
-                                )
-                        if hasattr(mm, "get_account_history"):
-                            r = await _retry_monarch_call(mm.get_account_history, acc_id)
-                            if isinstance(r, dict) and isinstance(r.get("snapshots"), list):
-                                return r["snapshots"]
-                        return []
-
-                snap_results = await asyncio.gather(
-                    *[_fetch_acc_snaps(aid) for aid in inv_account_ids],
-                    return_exceptions=True,
-                )
-                for aid, s_res in zip(inv_account_ids, snap_results):
-                    if not isinstance(s_res, Exception) and isinstance(s_res, list):
-                        account_snapshots_by_id[aid] = s_res
-
-            categories: List[Dict[str, Any]] = []
-            if hasattr(mm, "get_transaction_categories"):
-                try:
-                    cat_res = await _retry_monarch_call(mm.get_transaction_categories)
-                    if isinstance(cat_res, dict):
-                        categories = cat_res.get("categories") or []
-                except Exception as e:
-                    logger.warning(f"Failed to fetch transaction categories: {e}")
-
-            all_txs: List[Dict[str, Any]] = []
-            if hasattr(mm, "get_transactions") and inv_account_ids:
-                try:
-                    limit = 100
-                    # hidden_from_reports=None ensures investment transfers/dividends hidden
-                    # from spending reports are still included for accurate TWR & yield.
-                    first_res = await _retry_monarch_call(
-                        mm.get_transactions,
-                        start_date=start_date,
-                        end_date=end_date,
-                        account_ids=inv_account_ids,
-                        hidden_from_reports=None,
-                        limit=limit,
-                        offset=0,
-                    )
-                    if isinstance(first_res, dict):
-                        first_data = first_res.get("allTransactions") or {}
-                        total_count = int(first_data.get("totalCount") or 0)
-                        all_txs = list(first_data.get("results") or [])
-                        if total_count > limit:
-                            page_sem = asyncio.Semaphore(5)
-
-                            async def _fetch_page(off: int):
-                                async with page_sem:
-                                    return await _retry_monarch_call(
-                                        mm.get_transactions,
-                                        start_date=start_date,
-                                        end_date=end_date,
-                                        account_ids=inv_account_ids,
-                                        hidden_from_reports=None,
-                                        limit=limit,
-                                        offset=off,
-                                    )
-
-                            pages = await asyncio.gather(
-                                *[_fetch_page(off) for off in range(limit, total_count, limit)]
-                            )
-                            for page in pages:
-                                if isinstance(page, dict):
-                                    all_txs.extend(
-                                        (page.get("allTransactions") or {}).get("results") or []
-                                    )
-                except Exception as e:
-                    logger.warning(f"Failed to fetch per-account transactions: {e}")
-
-            sp500_map, sp500_source = await fetch_sp500_monthly_returns(start_date=start_date)
-
-            analytics = compute_investment_accounts_analytics(
-                raw_accounts=raw_accounts,
-                account_snapshots_by_id=account_snapshots_by_id,
-                transactions=all_txs,
-                categories=categories,
-                start_date_filter=start_date,
-                sp500_monthly_returns=sp500_map,
-                benchmark_source=sp500_source,
+            analytics = await fetch_and_compute_investments_analytics(
+                mm, start_date=start_date
             )
 
             report.latest_date = analytics["latest_date"]
