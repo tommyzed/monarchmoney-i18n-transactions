@@ -260,10 +260,10 @@ class TestInvestmentAccountsService(unittest.TestCase):
             def json(self):
                 return self._payload
 
-        # Case 1: query1 returns 429, query2 succeeds
+        # Case 1: CNBC succeeds as Tier 1 (never hits Yahoo at all)
         call_urls = []
 
-        class MockClientPartialFail:
+        class MockClientBase:
             def __init__(self, *args, **kwargs):
                 pass
 
@@ -275,35 +275,38 @@ class TestInvestmentAccountsService(unittest.TestCase):
 
             async def get(self, url, params=None, headers=None):
                 call_urls.append(url)
-                if "query1" in url:
-                    return MockResp(429)
-                return MockResp(200, valid_payload)
-
-        with patch("httpx.AsyncClient", MockClientPartialFail):
-            ret_map, src = asyncio.run(fetch_sp500_monthly_returns("2024-01-01"))
-        self.assertEqual(len(call_urls), 2)
-        self.assertEqual(src, "SPY Total Return (Live)")
-        self.assertGreaterEqual(len(ret_map), 6)
-
-        # Case 2: All Yahoo endpoints fail (429), CNBC .SPXTR succeeds
-        class MockClientCnbcFailover(MockClientPartialFail):
-            async def get(self, url, params=None, headers=None):
-                call_urls.append(url)
-                if "finance.yahoo.com" in url:
-                    return MockResp(429)
                 if "cnbc.com" in url:
                     return MockResp(200, cnbc_payload)
                 return MockResp(503)
 
-        call_urls.clear()
-        with patch("httpx.AsyncClient", MockClientCnbcFailover):
-            cnbc_map, cnbc_src = asyncio.run(fetch_sp500_monthly_returns("2024-01-01"))
-        self.assertEqual(len(call_urls), 5)
+        with patch("httpx.AsyncClient", MockClientBase):
+            cnbc_map, cnbc_src = asyncio.run(
+                fetch_sp500_monthly_returns("2024-01-01", force_refresh=True)
+            )
+        self.assertEqual(len(call_urls), 1)
+        self.assertIn("cnbc.com", call_urls[0])
         self.assertEqual(cnbc_src, "S&P 500 TR (CNBC Live)")
         self.assertIn("2026-08", cnbc_map)
 
-        # Case 3: Yahoo + CNBC fail, Nasdaq SPY MTD overlay succeeds
-        class MockClientNasdaqFailover(MockClientPartialFail):
+        # Case 2: CNBC fails (503), Yahoo query1 returns 503, Yahoo query2 succeeds
+        class MockClientYahooFailover(MockClientBase):
+            async def get(self, url, params=None, headers=None):
+                call_urls.append(url)
+                if "cnbc.com" in url or "query1" in url:
+                    return MockResp(503)
+                return MockResp(200, valid_payload)
+
+        call_urls.clear()
+        with patch("httpx.AsyncClient", MockClientYahooFailover):
+            ret_map, src = asyncio.run(
+                fetch_sp500_monthly_returns("2024-01-01", force_refresh=True)
+            )
+        self.assertEqual(len(call_urls), 3)
+        self.assertEqual(src, "SPY Total Return (Live)")
+        self.assertGreaterEqual(len(ret_map), 6)
+
+        # Case 3: CNBC fails + Yahoo fails (503), Nasdaq SPY MTD overlay succeeds
+        class MockClientNasdaqFailover(MockClientBase):
             async def get(self, url, params=None, headers=None):
                 call_urls.append(url)
                 if "nasdaq.com" in url:
@@ -312,20 +315,24 @@ class TestInvestmentAccountsService(unittest.TestCase):
 
         call_urls.clear()
         with patch("httpx.AsyncClient", MockClientNasdaqFailover):
-            nq_map, nq_src = asyncio.run(fetch_sp500_monthly_returns("2024-01-01"))
+            nq_map, nq_src = asyncio.run(
+                fetch_sp500_monthly_returns("2024-01-01", force_refresh=True)
+            )
         self.assertEqual(len(call_urls), 6)
         self.assertEqual(nq_src, "SPY Total Return (Nasdaq Live MTD)")
         self.assertAlmostEqual(nq_map["2026-12"], -3.77, places=2)
 
         # Case 4: All providers fail -> returns verified cached fallback
-        class MockClientAllFail(MockClientPartialFail):
+        class MockClientAllFail(MockClientBase):
             async def get(self, url, params=None, headers=None):
                 call_urls.append(url)
                 return MockResp(503)
 
         call_urls.clear()
         with patch("httpx.AsyncClient", MockClientAllFail):
-            fb_map, fb_src = asyncio.run(fetch_sp500_monthly_returns("2024-01-01"))
+            fb_map, fb_src = asyncio.run(
+                fetch_sp500_monthly_returns("2024-01-01", force_refresh=True)
+            )
         self.assertEqual(len(call_urls), 6)
         self.assertEqual(fb_src, "S&P 500 Total Return (Cached)")
         self.assertEqual(fb_map, SP500_FALLBACK_MONTHLY_RETURNS)
@@ -677,3 +684,39 @@ class TestInvestmentAccountsService(unittest.TestCase):
         call_kwargs = mm.get_transactions.await_args.kwargs
         self.assertEqual(call_kwargs["start_date"], "2026-01-01")
         self.assertEqual(call_kwargs["account_ids"], ["acc1"])
+
+    def test_fetch_sp500_prefers_cnbc_and_short_circuits_yahoo_429(self):
+        import asyncio
+        from unittest.mock import AsyncMock, MagicMock, patch
+        import httpx
+        from bridge_app.services import investment_accounts_service as svc
+
+        svc._SP500_CACHE.clear()
+        called_urls = []
+
+        async def _fake_get(url, **kwargs):
+            called_urls.append(url)
+            req = httpx.Request("GET", url)
+            if "cnbc.com" in url:
+                return httpx.Response(503, request=req)
+            if "yahoo.com" in url:
+                return httpx.Response(429, request=req)
+            return httpx.Response(503, request=req)
+
+        mock_client = MagicMock()
+        mock_client.get = AsyncMock(side_effect=_fake_get)
+        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+        mock_client.__aexit__ = AsyncMock(return_value=False)
+
+        with patch("httpx.AsyncClient", return_value=mock_client):
+            returns_map, source = asyncio.run(
+                svc.fetch_sp500_monthly_returns(start_date="2024-01-01", force_refresh=True)
+            )
+
+        self.assertIn("Cached", source)
+        self.assertTrue(len(returns_map) >= 12)
+        # CNBC tried first, then ONLY 1 Yahoo endpoint before short-circuiting on 429, then Nasdaq
+        self.assertEqual(len(called_urls), 3)
+        self.assertIn("cnbc.com", called_urls[0])
+        self.assertIn("yahoo.com", called_urls[1])
+        self.assertIn("nasdaq.com", called_urls[2])

@@ -17,6 +17,8 @@ from .net_worth_service import _retry_monarch_call, classify_account, format_utc
 logger = logging.getLogger(__name__)
 
 _SCHEMA_INITIALIZED = False
+_SP500_CACHE_TTL_SECONDS = 3600
+_SP500_CACHE: Dict[str, Tuple[float, Dict[str, float], str]] = {}
 
 # Verified completed monthly SPY (S&P 500 ETF) Total Return % via Yahoo adjclose
 # for 2024-01 through 2026-11 (excludes incomplete/future months so placeholders
@@ -453,15 +455,23 @@ def _parse_nasdaq_spy_mtd_returns(
 
 async def fetch_sp500_monthly_returns(
     start_date: str = "2024-01-01",
+    force_refresh: bool = False,
 ) -> Tuple[Dict[str, float], str]:
     """
     Fetch S&P 500 Total Return monthly returns across multiple live providers:
-      1. Yahoo Finance (SPY adjclose & ^SP500TR)
-      2. CNBC (.SPXTR S&P 500 Total Return index)
+      1. CNBC (.SPXTR official S&P 500 Total Return index — cloud/Railway-friendly)
+      2. Yahoo Finance (SPY adjclose & ^SP500TR — short-circuits immediately on HTTP 429)
       3. Nasdaq (SPY live MTD overlay)
       4. Verified completed historical fallback (excludes incomplete months)
     """
+    import time
     import httpx
+
+    cache_key = start_date[:7]
+    if not force_refresh:
+        cached = _SP500_CACHE.get(cache_key)
+        if cached and (time.monotonic() - cached[0]) < _SP500_CACHE_TTL_SECONDS:
+            return dict(cached[1]), cached[2]
 
     headers = {
         "User-Agent": (
@@ -472,49 +482,15 @@ async def fetch_sp500_monthly_returns(
         "Accept-Language": "en-US,en;q=0.9",
     }
 
-    yahoo_candidates = [
-        (
-            "https://query1.finance.yahoo.com/v8/finance/chart/SPY",
-            {"range": "5y", "interval": "1mo", "events": "div"},
-            "SPY Total Return (Live)",
-        ),
-        (
-            "https://query2.finance.yahoo.com/v8/finance/chart/SPY",
-            {"range": "5y", "interval": "1mo", "events": "div"},
-            "SPY Total Return (Live)",
-        ),
-        (
-            "https://query1.finance.yahoo.com/v8/finance/chart/%5ESP500TR",
-            {"range": "5y", "interval": "1mo"},
-            "S&P 500 TR (Live)",
-        ),
-        (
-            "https://query2.finance.yahoo.com/v8/finance/chart/%5ESP500TR",
-            {"range": "5y", "interval": "1mo"},
-            "S&P 500 TR (Live)",
-        ),
-    ]
+    def _cache_and_return(
+        returns_map: Dict[str, float], source_label: str
+    ) -> Tuple[Dict[str, float], str]:
+        _SP500_CACHE[cache_key] = (time.monotonic(), dict(returns_map), source_label)
+        return returns_map, source_label
 
     async with httpx.AsyncClient(timeout=10.0, follow_redirects=True, headers=headers) as client:
-        # Tier 1: Yahoo Finance (SPY / ^SP500TR)
-        for url, params, source_label in yahoo_candidates:
-            try:
-                resp = await client.get(url, params=params)
-                resp.raise_for_status()
-                parsed_returns = _parse_yahoo_monthly_returns(resp.json(), start_date=start_date)
-                if len(parsed_returns) >= 6:
-                    return parsed_returns, source_label
-                logger.warning(
-                    f"S&P 500 endpoint {url} returned insufficient months ({len(parsed_returns)})"
-                )
-            except httpx.HTTPStatusError as exc:
-                logger.warning(
-                    f"S&P 500 live fetch HTTP {exc.response.status_code} from {url}: {exc}"
-                )
-            except Exception as exc:
-                logger.warning(f"S&P 500 live fetch failed for {url}: {exc}")
-
-        # Tier 2: CNBC Official S&P 500 Total Return (.SPXTR)
+        # Tier 1: CNBC Official S&P 500 Total Return (.SPXTR)
+        # Covers 2 full years of daily closes (e.g. 2024-12..today) without cloud IP 429s.
         cnbc_url = "https://ts-api.cnbc.com/harmony/app/charts/1Y.json"
         try:
             resp = await client.get(cnbc_url, params={"symbol": ".SPXTR"})
@@ -525,14 +501,58 @@ async def fetch_sp500_monthly_returns(
                 historical_fallback=SP500_FALLBACK_MONTHLY_RETURNS,
             )
             if len(parsed_cnbc) >= 6:
-                return parsed_cnbc, "S&P 500 TR (CNBC Live)"
+                return _cache_and_return(parsed_cnbc, "S&P 500 TR (CNBC Live)")
             logger.warning("S&P 500 CNBC .SPXTR endpoint returned insufficient months")
         except httpx.HTTPStatusError as exc:
             logger.warning(
-                f"S&P 500 CNBC fetch HTTP {exc.response.status_code} from {cnbc_url}: {exc}"
+                f"S&P 500 CNBC fetch HTTP {exc.response.status_code} from {cnbc_url}"
             )
         except Exception as exc:
             logger.warning(f"S&P 500 CNBC fetch failed for {cnbc_url}: {exc}")
+
+        # Tier 2: Yahoo Finance (SPY / ^SP500TR) — fallback only; abort immediately on HTTP 429
+        yahoo_candidates = [
+            (
+                "https://query1.finance.yahoo.com/v8/finance/chart/SPY",
+                {"range": "5y", "interval": "1mo", "events": "div"},
+                "SPY Total Return (Live)",
+            ),
+            (
+                "https://query2.finance.yahoo.com/v8/finance/chart/SPY",
+                {"range": "5y", "interval": "1mo", "events": "div"},
+                "SPY Total Return (Live)",
+            ),
+            (
+                "https://query1.finance.yahoo.com/v8/finance/chart/%5ESP500TR",
+                {"range": "5y", "interval": "1mo"},
+                "S&P 500 TR (Live)",
+            ),
+            (
+                "https://query2.finance.yahoo.com/v8/finance/chart/%5ESP500TR",
+                {"range": "5y", "interval": "1mo"},
+                "S&P 500 TR (Live)",
+            ),
+        ]
+        for url, params, source_label in yahoo_candidates:
+            try:
+                resp = await client.get(url, params=params)
+                resp.raise_for_status()
+                parsed_returns = _parse_yahoo_monthly_returns(resp.json(), start_date=start_date)
+                if len(parsed_returns) >= 6:
+                    return _cache_and_return(parsed_returns, source_label)
+                logger.warning(
+                    f"S&P 500 endpoint {url} returned insufficient months ({len(parsed_returns)})"
+                )
+            except httpx.HTTPStatusError as exc:
+                status_code = exc.response.status_code
+                if status_code == 429:
+                    logger.info(
+                        "S&P 500 Yahoo Finance rate-limited (HTTP 429); skipping remaining Yahoo endpoints."
+                    )
+                    break
+                logger.warning(f"S&P 500 live fetch HTTP {status_code} from {url}")
+            except Exception as exc:
+                logger.warning(f"S&P 500 live fetch failed for {url}: {exc}")
 
         # Tier 3: Nasdaq Live SPY MTD overlay
         nasdaq_url = "https://api.nasdaq.com/api/quote/SPY/historical"
@@ -560,11 +580,11 @@ async def fetch_sp500_monthly_returns(
                 historical_fallback=SP500_FALLBACK_MONTHLY_RETURNS,
             )
             if parsed_nasdaq:
-                return parsed_nasdaq, "SPY Total Return (Nasdaq Live MTD)"
+                return _cache_and_return(parsed_nasdaq, "SPY Total Return (Nasdaq Live MTD)")
             logger.warning("S&P 500 Nasdaq SPY endpoint returned no newer MTD month")
         except httpx.HTTPStatusError as exc:
             logger.warning(
-                f"S&P 500 Nasdaq fetch HTTP {exc.response.status_code} from {nasdaq_url}: {exc}"
+                f"S&P 500 Nasdaq fetch HTTP {exc.response.status_code} from {nasdaq_url}"
             )
         except Exception as exc:
             logger.warning(f"S&P 500 Nasdaq fetch failed for {nasdaq_url}: {exc}")
