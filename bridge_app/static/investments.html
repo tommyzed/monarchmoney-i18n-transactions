@@ -1925,6 +1925,16 @@
         .val-negative { color: var(--accent-red) !important; font-weight: 700; }
         .val-amber { color: var(--accent-amber) !important; font-weight: 700; }
 
+        .beat-spy-badge {
+            display: inline-block;
+            font-family: var(--font-sans);
+            font-size: 0.78em;
+            line-height: 1;
+            margin-right: 4px;
+            vertical-align: 0.04em;
+            cursor: help;
+        }
+
         @container (width < 720px) {
             table.breakdown-table {
                 font-size: 0.8rem;
@@ -1951,6 +1961,10 @@
             .acc-cell-meta .method-pill,
             .acc-cell-meta .acc-meta-extra {
                 display: none;
+            }
+            .beat-spy-badge {
+                margin-right: 3px;
+                font-size: 0.74em;
             }
         }
 
@@ -3177,11 +3191,121 @@
             }
         }
 
+        /**
+         * Compare an account's (or portfolio's) monthly slice against S&P 500 (SPY)
+         * over identical calendar months for 1M, YTD, 1Y, and full Period/CAGR.
+         */
+        function computeEntityBenchmarkComparison(entityRows, benchMap) {
+            if (!Array.isArray(entityRows) || entityRows.length === 0 || !benchMap || benchMap.size === 0) {
+                return { ret1m: null, retYtd: null, ret1y: null, periodReturn: null };
+            }
+
+            const compoundPct = (rows, key) => {
+                let f = 1.0;
+                for (const r of rows) f *= (1 + Number(r[key] ?? 0) / 100);
+                return Number(((f - 1) * 100).toFixed(2));
+            };
+
+            const lastRow = entityRows[entityRows.length - 1];
+            const benchLast = benchMap.get(lastRow.month);
+            let ret1m = null;
+            if (benchLast) {
+                const entityVal = Number(Number(lastRow.twr_percent ?? lastRow.return_percent ?? 0).toFixed(2));
+                const spyVal = Number(Number(benchLast.return_percent ?? 0).toFixed(2));
+                ret1m = {
+                    beat: entityVal > spyVal,
+                    entityVal,
+                    spyVal,
+                    alpha: Number((entityVal - spyVal).toFixed(2)),
+                    isPartial: false,
+                    coverageLabel: formatMonthHuman(lastRow.month) || lastRow.month,
+                    alignedCount: 1
+                };
+            }
+
+            const latestYr = String(lastRow.month || '').slice(0, 4);
+            const ytdRows = latestYr ? entityRows.filter(r => String(r.month || '').slice(0, 4) === latestYr) : [];
+            const matchedYtd = ytdRows
+                .map(e => ({ e, b: benchMap.get(e.month) }))
+                .filter(p => Boolean(p.b));
+            let retYtd = null;
+            if (matchedYtd.length > 0) {
+                const entityVal = compoundPct(matchedYtd.map(p => p.e), 'twr_percent');
+                const spyVal = compoundPct(matchedYtd.map(p => p.b), 'return_percent');
+                retYtd = {
+                    beat: entityVal > spyVal,
+                    entityVal,
+                    spyVal,
+                    alpha: Number((entityVal - spyVal).toFixed(2)),
+                    isPartial: matchedYtd.length < ytdRows.length,
+                    coverageLabel: formatYearCoverageSpan(matchedYtd[0].e.month, matchedYtd[matchedYtd.length - 1].e.month),
+                    alignedCount: matchedYtd.length
+                };
+            }
+
+            let ret1y = null;
+            if (entityRows.length >= 12) {
+                const trailing12 = entityRows.slice(-12);
+                const matched1y = trailing12
+                    .map(e => ({ e, b: benchMap.get(e.month) }))
+                    .filter(p => Boolean(p.b));
+                if (matched1y.length > 0) {
+                    const entityVal = compoundPct(matched1y.map(p => p.e), 'twr_percent');
+                    const spyVal = compoundPct(matched1y.map(p => p.b), 'return_percent');
+                    const firstM = matched1y[0].e.month;
+                    const lastM = matched1y[matched1y.length - 1].e.month;
+                    ret1y = {
+                        beat: entityVal > spyVal,
+                        entityVal,
+                        spyVal,
+                        alpha: Number((entityVal - spyVal).toFixed(2)),
+                        isPartial: matched1y.length < trailing12.length,
+                        coverageLabel: `${formatMonthHuman(firstM) || firstM}–${formatMonthHuman(lastM) || lastM}`,
+                        alignedCount: matched1y.length
+                    };
+                }
+            }
+
+            const alignedBenchRows = entityRows.map(r => benchMap.get(r.month)).filter(Boolean);
+            let periodReturn = null;
+            if (alignedBenchRows.length > 0) {
+                const matchedEntityRows = entityRows.filter(r => benchMap.has(r.month));
+                const alignedBenchStats = computeSliceStats(alignedBenchRows, 'return_percent');
+                const matchedEntityStats = computeSliceStats(matchedEntityRows, 'twr_percent');
+                const entityVal = matchedEntityStats.periodReturn;
+                const spyVal = alignedBenchStats.periodReturn;
+                const firstM = alignedBenchRows[0].month;
+                const lastM = alignedBenchRows[alignedBenchRows.length - 1].month;
+                periodReturn = {
+                    beat: entityVal > spyVal,
+                    entityVal,
+                    spyVal,
+                    alpha: Number((entityVal - spyVal).toFixed(2)),
+                    isPartial: matchedEntityRows.length < entityRows.length,
+                    coverageLabel: `${formatMonthHuman(firstM) || firstM}–${formatMonthHuman(lastM) || lastM}`,
+                    alignedCount: alignedBenchRows.length
+                };
+            }
+
+            return { ret1m, retYtd, ret1y, periodReturn };
+        }
+
+        /** Render a trophy badge with an accessible alpha tooltip when an entity beat SPY. */
+        function renderBeatSpyBadge(cmp, fullBenchCount = null) {
+            if (!cmp || !cmp.beat) return '';
+            const differsFromFull = cmp.isPartial || (fullBenchCount !== null && cmp.alignedCount < fullBenchCount);
+            const tooltip = (differsFromFull && cmp.coverageLabel)
+                ? `Beat S&P 500 (${cmp.coverageLabel}): ${formatSignedPct(cmp.entityVal, 2)} vs SPY ${formatSignedPct(cmp.spyVal, 2)} (${formatSignedPct(cmp.alpha, 2)} alpha)`
+                : `Beat S&P 500 (SPY: ${formatSignedPct(cmp.spyVal, 2)}, ${formatSignedPct(cmp.alpha, 2)} alpha)`;
+            return `<span class="beat-spy-badge" role="img" title="${escapeHtml(tooltip)}" aria-label="${escapeHtml(tooltip)}">🏆</span>`;
+        }
+
         function renderScorecardTable(view) {
             const tbody = document.getElementById('scorecardTableBody');
             const tfoot = document.getElementById('scorecardTableFoot');
             const badge = document.getElementById('accountsCountBadge');
             const thPeriod = document.getElementById('thPeriodReturn');
+            const subtitle = document.getElementById('scorecardSubtitle');
             if (!tbody || !tfoot) return;
 
             if (badge) {
@@ -3198,6 +3322,23 @@
                 }
             });
 
+            const ps = view.portfolioStats;
+            const bs = view.benchmark.stats;
+            const hasBench = showBenchmark && bs.rows.length > 0;
+            const benchMap = hasBench ? new Map(bs.rows.map(r => [r.month, r])) : null;
+
+            const portAnnKeys = Object.keys(ps.annualReturns || {}).sort();
+            const latestPortYr = portAnnKeys.length ? portAnnKeys[portAnnKeys.length - 1] : null;
+            const benchAnnKeys = Object.keys(bs.annualReturns || {}).sort();
+            const latestBenchYr = latestPortYr || (benchAnnKeys.length ? benchAnnKeys[benchAnnKeys.length - 1] : null);
+            const fullBenchYtdCount = latestBenchYr ? (bs.annualReturns?.[latestBenchYr]?.months_count ?? null) : null;
+            const fullBenchCount = bs.rows.length;
+
+            if (subtitle) {
+                const baseSubtitle = 'Click any column header to sort · click an account row to inspect its monthly & annual returns below';
+                subtitle.textContent = hasBench ? `${baseSubtitle} · 🏆 beat S&P 500 (SPY)` : baseSubtitle;
+            }
+
             const sorted = sortAccountsList(view.accounts);
             const pctClass = (v) => v === null || v === undefined ? '' : (v > 0 ? 'val-positive' : (v < 0 ? 'val-negative' : ''));
 
@@ -3207,6 +3348,7 @@
                 const instText = acc.institution ? `${escapeHtml(acc.institution)} · ` : '';
                 const historyMonths = Array.isArray(acc.monthly_history) ? acc.monthly_history.length : 0;
                 const flowCount = Number(acc.flow_tx_count || 0);
+                const cmp = hasBench ? computeEntityBenchmarkComparison(acc.slice_monthly, benchMap) : null;
                 const methodTooltip = acc.return_method_badge === 'TWR'
                     ? `Time-Weighted Return: adjusted for ${flowCount} external deposit/withdrawal/transfer transaction${flowCount === 1 ? '' : 's'} (Modified Dietz), so cash moved in or out is not counted as investment gains or losses.`
                     : 'Balance-based return: no external deposits, withdrawals, or transfers were recorded for this account, so returns are month-over-month balance changes (identical to TWR when there are no cash flows).';
@@ -3223,34 +3365,31 @@
                         </div>
                     </th>
                     <td>${formatCurrency0(acc.current_balance)}<span class="cell-sub">${acc.scope_balance_share.toFixed(1)}% of view</span></td>
-                    <td class="${pctClass(acc.slice_1m)}">${formatSignedPct(acc.slice_1m, 2)}</td>
-                    <td class="${pctClass(acc.slice_ytd)}">${formatSignedPct(acc.slice_ytd, 2)}</td>
-                    <td class="${pctClass(acc.slice_1y)}">${formatSignedPct(acc.slice_1y, 2)}</td>
-                    <td class="${pctClass(acc.slice_period_return)}">${formatSignedPct(acc.slice_period_return, 2)}</td>
+                    <td class="${pctClass(acc.slice_1m)}">${renderBeatSpyBadge(cmp?.ret1m)}${formatSignedPct(acc.slice_1m, 2)}</td>
+                    <td class="${pctClass(acc.slice_ytd)}">${renderBeatSpyBadge(cmp?.retYtd, fullBenchYtdCount)}${formatSignedPct(acc.slice_ytd, 2)}</td>
+                    <td class="${pctClass(acc.slice_1y)}">${acc.slice_1y !== null && acc.slice_1y !== undefined ? renderBeatSpyBadge(cmp?.ret1y, 12) : ''}${formatSignedPct(acc.slice_1y, 2)}</td>
+                    <td class="${pctClass(acc.slice_period_return)}">${renderBeatSpyBadge(cmp?.periodReturn, fullBenchCount)}${formatSignedPct(acc.slice_period_return, 2)}</td>
                     <td class="${acc.slice_max_dd < -10 ? 'val-negative' : ''}">${formatPctOrDash(acc.slice_max_dd, 1)}</td>
                     <td>${formatPctOrDash(acc.slice_vol, 1)}</td>
                     <td class="${acc.ttm_passive_income > 0 ? 'val-positive' : ''}">${formatCurrency0(acc.ttm_passive_income)}/yr<span class="cell-sub">${acc.ttm_yield_percent.toFixed(2)}% yield</span></td>
                 </tr>`;
             }).join('');
 
-            const ps = view.portfolioStats;
-            const bs = view.benchmark.stats;
+            const portCmp = hasBench ? computeEntityBenchmarkComparison(ps.rows, benchMap) : null;
             const footRows = [
                 `<tr>
                     <th scope="row">Portfolio Total (Weighted)</th>
                     <td>${formatCurrency0(view.totalBal)}<span class="cell-sub">100.0%</span></td>
-                    <td class="${pctClass(ps.ret1m)}">${formatSignedPct(ps.ret1m, 2)}</td>
-                    <td class="${pctClass(ps.retYtd)}">${formatSignedPct(ps.retYtd, 2)}</td>
-                    <td class="${pctClass(ps.ret1y)}">${formatSignedPct(ps.ret1y, 2)}</td>
-                    <td class="${pctClass(ps.periodReturn)}">${formatSignedPct(ps.periodReturn, 2)}</td>
+                    <td class="${pctClass(ps.ret1m)}">${renderBeatSpyBadge(portCmp?.ret1m)}${formatSignedPct(ps.ret1m, 2)}</td>
+                    <td class="${pctClass(ps.retYtd)}">${renderBeatSpyBadge(portCmp?.retYtd, fullBenchYtdCount)}${formatSignedPct(ps.retYtd, 2)}</td>
+                    <td class="${pctClass(ps.ret1y)}">${ps.ret1y !== null && ps.ret1y !== undefined ? renderBeatSpyBadge(portCmp?.ret1y, 12) : ''}${formatSignedPct(ps.ret1y, 2)}</td>
+                    <td class="${pctClass(ps.periodReturn)}">${renderBeatSpyBadge(portCmp?.periodReturn, fullBenchCount)}${formatSignedPct(ps.periodReturn, 2)}</td>
                     <td class="${ps.maxDd < -10 ? 'val-negative' : ''}">${formatPctOrDash(ps.maxDd, 1)}</td>
                     <td>${formatPctOrDash(ps.vol, 1)}</td>
                     <td class="val-positive">${formatCurrency0(view.totalTtmIncome)}/yr<span class="cell-sub">${view.portfolioTtmYieldPct.toFixed(2)}%</span></td>
                 </tr>`
             ];
-            if (showBenchmark && bs.rows.length > 0) {
-                const portAnnKeys = Object.keys(ps.annualReturns || {}).sort();
-                const latestPortYr = portAnnKeys.length ? portAnnKeys[portAnnKeys.length - 1] : null;
+            if (hasBench) {
                 const portYtdMonths = latestPortYr ? (ps.annualReturns[latestPortYr]?.months_count || 0) : 0;
                 const benchYtdObj = latestPortYr ? bs.annualReturns?.[latestPortYr] : null;
                 const benchYtdSub = (benchYtdObj && portYtdMonths > (benchYtdObj.months_count || 0))
