@@ -5044,6 +5044,7 @@ async def get_spending_report_endpoint(
     from .services.currency import get_annual_average_rate
     from .services.spending_service import (
         DE_TAX_ESTIMATE_MIN_YEAR,
+        calculate_coupled_us_de_taxes,
         calculate_de_dividend_tax,
         calculate_de_gkv_liability,
     )
@@ -5065,44 +5066,88 @@ async def get_spending_report_endpoint(
             "message": f"No spending report found for {target_year}. Click Recalculate to generate one.",
         }
 
+    us_tax_estimate = None
     de_tax_estimate = None
     de_gkv_estimate = None
-    if (
-        report.year >= DE_TAX_ESTIMATE_MIN_YEAR
-        and isinstance(report.summary, dict)
-        and report.summary.get("de_taxable_income") is not None
-    ):
-        try:
-            fx_meta = await get_annual_average_rate("USD", "EUR", report.year)
-        except Exception as fx_err:
-            logger.warning(
-                f"Failed to fetch annual USD->EUR FX rate for {report.year}: {fx_err}"
+    combined_tax_summary = None
+    if report.year >= DE_TAX_ESTIMATE_MIN_YEAR and isinstance(report.summary, dict):
+        has_de_taxable = report.summary.get("de_taxable_income") is not None
+        us_breakdown = report.summary.get("taxable_earnings_breakdown")
+        has_us_breakdown = isinstance(us_breakdown, dict)
+        if has_de_taxable or has_us_breakdown:
+            try:
+                fx_meta = await get_annual_average_rate("USD", "EUR", report.year)
+            except Exception as fx_err:
+                logger.warning(
+                    f"Failed to fetch annual USD->EUR FX rate for {report.year}: {fx_err}"
+                )
+                fx_meta = {
+                    "rate": 0.92,
+                    "start_date": None,
+                    "end_date": None,
+                    "days_count": 0,
+                    "year": report.year,
+                    "source": "static_fallback",
+                    "is_fallback": True,
+                }
+            de_taxable_usd = report.summary.get("de_taxable_income")
+            de_gkv_estimate = (
+                calculate_de_gkv_liability(
+                    de_taxable_usd,
+                    year=report.year,
+                    usd_to_eur_rate=fx_meta["rate"],
+                    fx_meta=fx_meta,
+                )
+                if has_de_taxable
+                else None
             )
-            fx_meta = {
-                "rate": 0.92,
-                "start_date": None,
-                "end_date": None,
-                "days_count": 0,
-                "year": report.year,
-                "source": "static_fallback",
-                "is_fallback": True,
-            }
-        de_taxable_usd = report.summary.get("de_taxable_income")
-        de_gkv_estimate = calculate_de_gkv_liability(
-            de_taxable_usd,
-            year=report.year,
-            usd_to_eur_rate=fx_meta["rate"],
-            fx_meta=fx_meta,
-        )
-        de_tax_estimate = calculate_de_dividend_tax(
-            de_taxable_usd,
-            year=report.year,
-            usd_to_eur_rate=fx_meta["rate"],
-            fx_meta=fx_meta,
-            gkv_sonderausgaben_eur=(
-                de_gkv_estimate["already_paid_eur"] if de_gkv_estimate else 0.0
-            ),
-        )
+            if has_us_breakdown:
+                de_breakdown = report.summary.get("de_taxable_income_breakdown")
+                if isinstance(de_breakdown, dict):
+                    de_div_usd = float(de_breakdown.get("dividends", 0.0) or 0.0)
+                    de_cg_usd = float(de_breakdown.get("capital_gains", 0.0) or 0.0)
+                elif has_de_taxable:
+                    de_div_usd = float(de_taxable_usd or 0.0)
+                    de_cg_usd = 0.0
+                else:
+                    de_div_usd = 0.0
+                    de_cg_usd = 0.0
+
+                coupled = calculate_coupled_us_de_taxes(
+                    year=report.year,
+                    usd_to_eur_rate=fx_meta["rate"],
+                    us_dividends_usd=float(us_breakdown.get("dividends", 0.0) or 0.0),
+                    us_capital_gains_usd=float(
+                        us_breakdown.get("capital_gains", 0.0) or 0.0
+                    ),
+                    us_interest_usd=float(us_breakdown.get("interest", 0.0) or 0.0),
+                    us_wages_bonus_usd=float(
+                        us_breakdown.get("wages_bonus", 0.0) or 0.0
+                    ),
+                    de_dividends_usd=de_div_usd,
+                    de_capital_gains_usd=de_cg_usd,
+                    gkv_sonderausgaben_eur=(
+                        de_gkv_estimate["already_paid_eur"] if de_gkv_estimate else 0.0
+                    ),
+                    de_gkv_assessed_eur=(
+                        de_gkv_estimate["total_assessed_eur"] if de_gkv_estimate else 0.0
+                    ),
+                    fx_meta=fx_meta,
+                )
+                if coupled is not None:
+                    us_tax_estimate = coupled["us_tax_estimate"]
+                    de_tax_estimate = coupled["de_tax_estimate"] if has_de_taxable else None
+                    combined_tax_summary = coupled["combined_tax_summary"]
+            else:
+                de_tax_estimate = calculate_de_dividend_tax(
+                    de_taxable_usd,
+                    year=report.year,
+                    usd_to_eur_rate=fx_meta["rate"],
+                    fx_meta=fx_meta,
+                    gkv_sonderausgaben_eur=(
+                        de_gkv_estimate["already_paid_eur"] if de_gkv_estimate else 0.0
+                    ),
+                )
 
     return {
         "status": "ok",
@@ -5111,8 +5156,10 @@ async def get_spending_report_endpoint(
         "end_date": report.end_date,
         "include_hidden": report.include_hidden,
         "summary": report.summary,
+        "us_tax_estimate": us_tax_estimate,
         "de_tax_estimate": de_tax_estimate,
         "de_gkv_estimate": de_gkv_estimate,
+        "combined_tax_summary": combined_tax_summary,
         "category_groups": report.category_groups,
         "categories": report.categories,
         "category_to_group": report.category_to_group or {},

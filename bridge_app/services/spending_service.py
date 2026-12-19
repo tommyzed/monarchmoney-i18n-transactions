@@ -35,9 +35,12 @@ DE_TAXABLE_INCOME_ACCOUNT_IDS = {
     "260973477159650248",  # E*TRADE Stocks
 }
 
+DE_CAPITAL_GAINS_CATEGORY_ID = "207418185825534724"  # Capital Gains
+DE_DIVIDENDS_CATEGORY_ID = "169645499485667936"  # Dividends
+
 DE_TAXABLE_INCOME_CATEGORY_IDS = {
-    "207418185825534724",  # Capital Gains
-    "169645499485667936",  # Dividends
+    DE_CAPITAL_GAINS_CATEGORY_ID,
+    DE_DIVIDENDS_CATEGORY_ID,
 }
 
 EXPENSE_OFFSET_CATEGORY_IDS = {
@@ -88,6 +91,35 @@ _DE_GKV_CONFIGS: Dict[int, Dict[str, Any]] = {
         "pv_rate": 0.042,  # Childless 23+ (kinderlos: 3.60% + 0.60%)
         "monthly_floor_eur": 1318.33,
         "monthly_cap_eur": 5812.50,
+    },
+}
+
+US_TAX_ESTIMATE_MIN_YEAR = 2026
+US_QUALIFIED_DIVIDEND_RATIO = 0.85  # 85% qualified / 15% non-qualified (per 2025 return)
+US_STCG_RATIO = 1.0  # 100% short-term capital gains (amendable)
+US_NIIT_RATE = 0.038
+US_NIIT_THRESHOLD_SINGLE_USD = 200000.0
+DE_US_COUPLED_MAX_ITERATIONS = 10
+DE_US_COUPLED_CONVERGENCE_TOL = 0.005
+
+_US_TAX_PARAMS: Dict[int, Dict[str, Any]] = {
+    2026: {
+        "standard_deduction": 16100.0,
+        "ordinary_brackets": [
+            (12400.0, 0.10),
+            (50400.0, 0.12),
+            (105700.0, 0.22),
+            (201775.0, 0.24),
+            (256225.0, 0.32),
+            (640600.0, 0.35),
+            (float("inf"), 0.37),
+        ],
+        "preferential_brackets": [
+            (49450.0, 0.00),
+            (545500.0, 0.15),
+            (float("inf"), 0.20),
+        ],
+        "niit_threshold": US_NIIT_THRESHOLD_SINGLE_USD,
     },
 }
 
@@ -147,12 +179,18 @@ def calculate_de_dividend_tax(
     usd_to_eur_rate: float,
     fx_meta: Optional[Dict[str, Any]] = None,
     gkv_sonderausgaben_eur: float = 0.0,
+    us_credit_max_eur_override: Optional[float] = None,
+    de_dividends_share: float = 1.0,
+    us_credit_source: str = "treaty_cap_15pct",
+    us_actual_div_tax_usd: Optional[float] = None,
+    us_actual_div_effective_rate: Optional[float] = None,
 ) -> Optional[Dict[str, Any]]:
     """
     Estimate German dividend tax liability for years >= 2026 assuming 100% equity-ETF
     dividends, single filing status, no church tax, 30% Teilfreistellung, €1,000
     Sparer-Pauschbetrag, optional paid GKV Sonderausgaben (§ 10 Abs. 1 Nr. 3 EStG),
-    automatic Günstigerprüfung, and 15% US treaty credit.
+    automatic Günstigerprüfung, and 15% US treaty credit (or coupled actual US
+    dividend tax credit capped at DE ESt attributable to dividends).
     """
     if year < DE_TAX_ESTIMATE_MIN_YEAR or de_taxable_income_usd is None:
         return None
@@ -182,16 +220,27 @@ def calculate_de_dividend_tax(
     prog_total = prog["total_eur"]
 
     # Pro-rated 15% US treaty credit on the 70% taxable portion (§ 20 InvStG / § 34c EStG)
+    div_share = min(1.0, max(0.0, float(de_dividends_share)))
     us_credit_rate = round(
         DE_US_TREATY_WITHHOLDING_RATE * (1.0 - DE_EQUITY_ETF_TEILFREISTELLUNG_RATE), 4
     )
-    us_credit_max_eur = _round_currency(gross_eur * us_credit_rate)
+    if us_credit_max_eur_override is None:
+        us_credit_max_eur = _round_currency(gross_eur * us_credit_rate)
+        abg_est_cap = abg_est
+        prog_est_cap = prog_est
+    else:
+        us_credit_max_eur = _round_currency(max(0.0, float(us_credit_max_eur_override)))
+        # Per § 34c Abs. 1 Satz 2 EStG, US dividend credit only offsets DE ESt on dividends
+        abg_est_cap = _round_currency(abg_est * div_share)
+        prog_est_cap = _round_currency(prog_est * div_share)
 
-    abg_net_est = _round_currency(max(0.0, abg_est - us_credit_max_eur))
+    abg_credit_applied = _round_currency(min(us_credit_max_eur, abg_est_cap))
+    abg_net_est = _round_currency(max(0.0, abg_est - abg_credit_applied))
     abg_net_soli = calculate_de_soli(abg_net_est, None)
     abg_net_total = _round_currency(abg_net_est + abg_net_soli)
 
-    prog_net_est = _round_currency(max(0.0, prog_est - us_credit_max_eur))
+    prog_credit_applied = _round_currency(min(us_credit_max_eur, prog_est_cap))
+    prog_net_est = _round_currency(max(0.0, prog_est - prog_credit_applied))
     prog_net_soli = calculate_de_soli(prog_net_est, prog["soli_freigrenze_eur"])
     prog_net_total = _round_currency(prog_net_est + prog_net_soli)
 
@@ -216,6 +265,9 @@ def calculate_de_dividend_tax(
     )
     net_effective_rate = (
         round((net_total / gross_eur) * 100.0, 2) if gross_eur > 0 else 0.0
+    )
+    us_credit_effective_rate_pct = (
+        round((us_credit_applied_eur / gross_eur) * 100.0, 2) if gross_eur > 0 else 0.0
     )
 
     return {
@@ -266,6 +318,19 @@ def calculate_de_dividend_tax(
         "us_treaty_credit_rate": us_credit_rate,
         "us_treaty_credit_max_eur": us_credit_max_eur,
         "us_treaty_credit_applied_eur": us_credit_applied_eur,
+        "us_credit_source": us_credit_source,
+        "de_dividends_share": round(div_share, 6),
+        "us_actual_div_tax_usd": (
+            _round_currency(us_actual_div_tax_usd)
+            if us_actual_div_tax_usd is not None
+            else None
+        ),
+        "us_actual_div_effective_rate": (
+            round(float(us_actual_div_effective_rate), 2)
+            if us_actual_div_effective_rate is not None
+            else None
+        ),
+        "us_credit_effective_rate_pct": us_credit_effective_rate_pct,
         "net_est_eur": net_est,
         "net_soli_eur": net_soli,
         "net_tax_eur": net_total,
@@ -389,6 +454,481 @@ def calculate_de_gkv_liability(
         "remaining_owed_usd": remaining_owed_usd,
         "overpayment_eur": overpayment_eur,
         "effective_rate": effective_rate,
+    }
+
+
+def _calculate_progressive_tax_usd(
+    taxable_amount: float, brackets: list[tuple[float, float]]
+) -> float:
+    """Compute piecewise progressive US federal tax across (upper_bound, rate) tuples."""
+    if taxable_amount <= 0:
+        return 0.0
+    tax = 0.0
+    prev = 0.0
+    for upper, rate in brackets:
+        if taxable_amount <= prev:
+            break
+        slice_amt = min(taxable_amount, upper) - prev
+        if slice_amt > 0:
+            tax += slice_amt * rate
+        prev = upper
+    return tax
+
+
+def _marginal_rate_for_income(
+    taxable_amount: float, brackets: list[tuple[float, float]]
+) -> float:
+    """Return marginal bracket rate for the given taxable income."""
+    if taxable_amount <= 0:
+        return 0.0
+    for upper, rate in brackets:
+        if taxable_amount <= upper:
+            return rate
+    return brackets[-1][1] if brackets else 0.0
+
+
+def calculate_us_pre_ftc_tax(
+    *,
+    year: int,
+    dividends_usd: float,
+    capital_gains_usd: float,
+    interest_usd: float = 0.0,
+    wages_bonus_usd: float = 0.0,
+    qualified_dividend_ratio: float = US_QUALIFIED_DIVIDEND_RATIO,
+    stcg_ratio: float = US_STCG_RATIO,
+) -> Optional[Dict[str, Any]]:
+    """
+    Compute 2026+ US Federal income tax before Foreign Tax Credit (Single filer,
+    age 52, no children, no state tax) using IRS Rev. Proc. 2025-32 brackets and
+    the Form 1040 Qualified Dividends and Capital Gain Tax Worksheet ordering.
+    """
+    if year < US_TAX_ESTIMATE_MIN_YEAR:
+        return None
+
+    tariff_year = year if year in _US_TAX_PARAMS else max(_US_TAX_PARAMS.keys())
+    params = _US_TAX_PARAMS[tariff_year]
+
+    div_usd = max(0.0, float(dividends_usd))
+    cg_usd = max(0.0, float(capital_gains_usd))
+    int_usd = max(0.0, float(interest_usd))
+    wages_usd = max(0.0, float(wages_bonus_usd))
+    qd_ratio = min(1.0, max(0.0, float(qualified_dividend_ratio)))
+    stcg_r = min(1.0, max(0.0, float(stcg_ratio)))
+
+    qualified_dividends_usd = _round_currency(div_usd * qd_ratio)
+    non_qualified_dividends_usd = _round_currency(div_usd - qualified_dividends_usd)
+    stcg_usd = _round_currency(cg_usd * stcg_r)
+    ltcg_usd = _round_currency(cg_usd - stcg_usd)
+
+    ordinary_income_usd = _round_currency(
+        non_qualified_dividends_usd + stcg_usd + int_usd + wages_usd
+    )
+    preferential_income_usd = _round_currency(qualified_dividends_usd + ltcg_usd)
+    gross_income_usd = _round_currency(ordinary_income_usd + preferential_income_usd)
+
+    std_ded = float(params["standard_deduction"])
+    taxable_ordinary_usd = _round_currency(max(0.0, ordinary_income_usd - std_ded))
+    remaining_ded = max(0.0, std_ded - ordinary_income_usd)
+    taxable_preferential_usd = _round_currency(
+        max(0.0, preferential_income_usd - remaining_ded)
+    )
+    total_taxable_income_usd = _round_currency(
+        taxable_ordinary_usd + taxable_preferential_usd
+    )
+
+    ord_brackets = params["ordinary_brackets"]
+    pref_brackets = params["preferential_brackets"]
+
+    ordinary_tax_usd = _round_currency(
+        _calculate_progressive_tax_usd(taxable_ordinary_usd, ord_brackets)
+    )
+    preferential_tax_usd = _round_currency(
+        _calculate_progressive_tax_usd(
+            taxable_ordinary_usd + taxable_preferential_usd, pref_brackets
+        )
+        - _calculate_progressive_tax_usd(taxable_ordinary_usd, pref_brackets)
+    )
+    regular_tax_pre_ftc_usd = _round_currency(ordinary_tax_usd + preferential_tax_usd)
+
+    nii_usd = _round_currency(div_usd + cg_usd + int_usd)
+    niit_threshold = float(params["niit_threshold"])
+    niit_base_usd = _round_currency(
+        min(nii_usd, max(0.0, gross_income_usd - niit_threshold))
+    )
+    niit_usd = _round_currency(niit_base_usd * US_NIIT_RATE)
+    gross_tax_usd = _round_currency(regular_tax_pre_ftc_usd + niit_usd)
+
+    marginal_ordinary_rate = _marginal_rate_for_income(
+        taxable_ordinary_usd, ord_brackets
+    )
+    marginal_preferential_rate = (
+        _marginal_rate_for_income(total_taxable_income_usd, pref_brackets)
+        if taxable_preferential_usd > 0
+        else 0.0
+    )
+
+    return {
+        "tax_year": year,
+        "tariff_year": tariff_year,
+        "filing_status": "single",
+        "qualified_dividend_ratio": qd_ratio,
+        "stcg_ratio": stcg_r,
+        "dividends_usd": _round_currency(div_usd),
+        "qualified_dividends_usd": qualified_dividends_usd,
+        "non_qualified_dividends_usd": non_qualified_dividends_usd,
+        "capital_gains_usd": _round_currency(cg_usd),
+        "stcg_usd": stcg_usd,
+        "ltcg_usd": ltcg_usd,
+        "interest_usd": _round_currency(int_usd),
+        "wages_bonus_usd": _round_currency(wages_usd),
+        "ordinary_income_usd": ordinary_income_usd,
+        "preferential_income_usd": preferential_income_usd,
+        "gross_income_usd": gross_income_usd,
+        "standard_deduction_usd": std_ded,
+        "taxable_ordinary_usd": taxable_ordinary_usd,
+        "taxable_preferential_usd": taxable_preferential_usd,
+        "total_taxable_income_usd": total_taxable_income_usd,
+        "ordinary_tax_usd": ordinary_tax_usd,
+        "preferential_tax_usd": preferential_tax_usd,
+        "regular_tax_pre_ftc_usd": regular_tax_pre_ftc_usd,
+        "nii_usd": nii_usd,
+        "niit_threshold_usd": niit_threshold,
+        "niit_base_usd": niit_base_usd,
+        "niit_usd": niit_usd,
+        "gross_tax_usd": gross_tax_usd,
+        "marginal_ordinary_rate": marginal_ordinary_rate,
+        "marginal_preferential_rate": marginal_preferential_rate,
+    }
+
+
+def calculate_coupled_us_de_taxes(
+    *,
+    year: int,
+    usd_to_eur_rate: float,
+    us_dividends_usd: float,
+    us_capital_gains_usd: float,
+    us_interest_usd: float = 0.0,
+    us_wages_bonus_usd: float = 0.0,
+    de_dividends_usd: Optional[float] = None,
+    de_capital_gains_usd: Optional[float] = None,
+    gkv_sonderausgaben_eur: float = 0.0,
+    de_gkv_assessed_eur: Optional[float] = None,
+    fx_meta: Optional[Dict[str, Any]] = None,
+    qualified_dividend_ratio: float = US_QUALIFIED_DIVIDEND_RATIO,
+    stcg_ratio: float = US_STCG_RATIO,
+) -> Optional[Dict[str, Any]]:
+    """
+    Solve the coupled US <-> German income tax credit equilibrium for years >= 2026
+    using fixed-point iteration under the US-Germany Income Tax Treaty (Articles 10,
+    13(5), and 23(4)), German § 34c EStG / § 20 InvStG, and US Form 1116 (accrued method).
+    """
+    if year < US_TAX_ESTIMATE_MIN_YEAR:
+        return None
+    if usd_to_eur_rate <= 0:
+        raise ValueError("usd_to_eur_rate must be positive")
+
+    de_div_usd = (
+        max(0.0, float(us_dividends_usd))
+        if de_dividends_usd is None
+        else max(0.0, float(de_dividends_usd))
+    )
+    de_cg_usd = (
+        max(0.0, float(us_capital_gains_usd))
+        if de_capital_gains_usd is None
+        else max(0.0, float(de_capital_gains_usd))
+    )
+    qd_ratio = min(1.0, max(0.0, float(qualified_dividend_ratio)))
+    stcg_r = min(1.0, max(0.0, float(stcg_ratio)))
+
+    us_pre = calculate_us_pre_ftc_tax(
+        year=year,
+        dividends_usd=us_dividends_usd,
+        capital_gains_usd=us_capital_gains_usd,
+        interest_usd=us_interest_usd,
+        wages_bonus_usd=us_wages_bonus_usd,
+        qualified_dividend_ratio=qd_ratio,
+        stcg_ratio=stcg_r,
+    )
+    assert us_pre is not None
+
+    de_qd_usd = de_div_usd * qd_ratio
+    de_nqd_usd = de_div_usd * (1.0 - qd_ratio)
+    de_stcg_usd = de_cg_usd * stcg_r
+    de_ltcg_usd = de_cg_usd * (1.0 - stcg_r)
+
+    pref_inc = us_pre["preferential_income_usd"]
+    ord_inc = us_pre["ordinary_income_usd"]
+
+    us_tax_on_de_qd = (
+        us_pre["preferential_tax_usd"] * min(1.0, de_qd_usd / pref_inc)
+        if pref_inc > 0
+        else 0.0
+    )
+    us_tax_on_de_nqd = (
+        us_pre["ordinary_tax_usd"] * min(1.0, de_nqd_usd / ord_inc)
+        if ord_inc > 0
+        else 0.0
+    )
+    us_tax_on_de_div_usd = _round_currency(us_tax_on_de_qd + us_tax_on_de_nqd)
+
+    us_tax_on_de_cg_ord = (
+        us_pre["ordinary_tax_usd"] * min(1.0, de_stcg_usd / ord_inc)
+        if ord_inc > 0
+        else 0.0
+    )
+    us_tax_on_de_cg_pref = (
+        us_pre["preferential_tax_usd"] * min(1.0, de_ltcg_usd / pref_inc)
+        if pref_inc > 0
+        else 0.0
+    )
+    us_tax_on_de_cg_usd = _round_currency(us_tax_on_de_cg_ord + us_tax_on_de_cg_pref)
+    us_tax_on_other_usd = _round_currency(
+        max(
+            0.0,
+            us_pre["regular_tax_pre_ftc_usd"]
+            - us_tax_on_de_div_usd
+            - us_tax_on_de_cg_usd,
+        )
+    )
+
+    de_total_usd = _round_currency(de_div_usd + de_cg_usd)
+    div_share_of_de = (de_div_usd / de_total_usd) if de_total_usd > 0 else 0.0
+    cg_share_of_de = (1.0 - div_share_of_de) if de_total_usd > 0 else 0.0
+
+    net_us_div_tax_usd = us_tax_on_de_div_usd
+    prev_de_net_eur: Optional[float] = None
+    converged = False
+    iterations = 0
+
+    de_tax: Optional[Dict[str, Any]] = None
+    de_net_tax_on_cg_eur = 0.0
+    de_net_tax_on_div_eur = 0.0
+    de_net_tax_on_cg_usd = 0.0
+    de_net_tax_on_div_usd = 0.0
+    ftc_cg_limit_usd = 0.0
+    ftc_cg_applied_usd = 0.0
+    ftc_cg_headroom_usd = 0.0
+    ftc_cg_excess_usd = 0.0
+    us_div_first_bite_cap_usd = 0.0
+    ftc_div_limit_usd = 0.0
+    ftc_div_applied_usd = 0.0
+    ftc_div_headroom_usd = 0.0
+    ftc_div_excess_usd = 0.0
+
+    for it in range(1, DE_US_COUPLED_MAX_ITERATIONS + 1):
+        iterations = it
+        creditable_us_div_usd = min(
+            net_us_div_tax_usd, DE_US_TREATY_WITHHOLDING_RATE * de_div_usd
+        )
+        us_credit_max_eur = _round_currency(
+            creditable_us_div_usd
+            * usd_to_eur_rate
+            * (1.0 - DE_EQUITY_ETF_TEILFREISTELLUNG_RATE)
+        )
+        us_div_eff_rate = (
+            (net_us_div_tax_usd / de_div_usd * 100.0) if de_div_usd > 0 else 0.0
+        )
+
+        de_tax = calculate_de_dividend_tax(
+            de_total_usd,
+            year=year,
+            usd_to_eur_rate=usd_to_eur_rate,
+            fx_meta=fx_meta,
+            gkv_sonderausgaben_eur=gkv_sonderausgaben_eur,
+            us_credit_max_eur_override=us_credit_max_eur,
+            de_dividends_share=div_share_of_de,
+            us_credit_source="coupled_us_tax",
+            us_actual_div_tax_usd=net_us_div_tax_usd,
+            us_actual_div_effective_rate=us_div_eff_rate,
+        )
+        assert de_tax is not None
+
+        de_net_est_eur = de_tax["net_est_eur"]
+        de_net_soli_eur = de_tax["net_soli_eur"]
+        de_net_est_on_cg_eur = _round_currency(
+            min(de_net_est_eur, de_tax["gross_est_eur"] * cg_share_of_de)
+        )
+        de_net_est_on_div_eur = _round_currency(
+            max(0.0, de_net_est_eur - de_net_est_on_cg_eur)
+        )
+        de_net_soli_on_cg_eur = (
+            _round_currency(de_net_soli_eur * (de_net_est_on_cg_eur / de_net_est_eur))
+            if de_net_est_eur > 0
+            else 0.0
+        )
+        de_net_soli_on_div_eur = _round_currency(
+            max(0.0, de_net_soli_eur - de_net_soli_on_cg_eur)
+        )
+        de_net_tax_on_cg_eur = _round_currency(
+            de_net_est_on_cg_eur + de_net_soli_on_cg_eur
+        )
+        de_net_tax_on_div_eur = _round_currency(
+            de_net_est_on_div_eur + de_net_soli_on_div_eur
+        )
+        de_net_tax_on_cg_usd = _round_currency(de_net_tax_on_cg_eur / usd_to_eur_rate)
+        de_net_tax_on_div_usd = _round_currency(de_net_tax_on_div_eur / usd_to_eur_rate)
+
+        # US Form 1116 Accrued FTC (Treaty Art. 23(4))
+        ftc_cg_limit_usd = us_tax_on_de_cg_usd
+        ftc_cg_applied_usd = _round_currency(
+            min(de_net_tax_on_cg_usd, ftc_cg_limit_usd)
+        )
+        ftc_cg_headroom_usd = _round_currency(
+            max(0.0, ftc_cg_limit_usd - ftc_cg_applied_usd)
+        )
+        ftc_cg_excess_usd = _round_currency(
+            max(0.0, de_net_tax_on_cg_usd - ftc_cg_applied_usd)
+        )
+
+        us_div_first_bite_cap_usd = _round_currency(
+            DE_US_TREATY_WITHHOLDING_RATE * de_div_usd
+        )
+        ftc_div_limit_usd = _round_currency(
+            max(0.0, us_tax_on_de_div_usd - us_div_first_bite_cap_usd)
+        )
+        ftc_div_applied_usd = _round_currency(
+            min(de_net_tax_on_div_usd, ftc_div_limit_usd)
+        )
+        ftc_div_headroom_usd = _round_currency(
+            max(0.0, ftc_div_limit_usd - ftc_div_applied_usd)
+        )
+        ftc_div_excess_usd = _round_currency(
+            max(0.0, de_net_tax_on_div_usd - ftc_div_applied_usd)
+        )
+        new_net_us_div_tax_usd = _round_currency(
+            max(0.0, us_tax_on_de_div_usd - ftc_div_applied_usd)
+        )
+
+        if (
+            abs(new_net_us_div_tax_usd - net_us_div_tax_usd)
+            < DE_US_COUPLED_CONVERGENCE_TOL
+            and prev_de_net_eur is not None
+            and abs(de_tax["net_tax_eur"] - prev_de_net_eur)
+            < DE_US_COUPLED_CONVERGENCE_TOL
+        ):
+            converged = True
+            net_us_div_tax_usd = new_net_us_div_tax_usd
+            break
+
+        net_us_div_tax_usd = new_net_us_div_tax_usd
+        prev_de_net_eur = de_tax["net_tax_eur"]
+
+    assert de_tax is not None
+
+    ftc_limit_usd = _round_currency(ftc_cg_limit_usd + ftc_div_limit_usd)
+    ftc_applied_usd = _round_currency(
+        min(us_pre["regular_tax_pre_ftc_usd"], ftc_cg_applied_usd + ftc_div_applied_usd)
+    )
+    ftc_carryforward_headroom_usd = _round_currency(
+        ftc_cg_headroom_usd + ftc_div_headroom_usd
+    )
+    ftc_excess_carryforward_usd = _round_currency(
+        ftc_cg_excess_usd + ftc_div_excess_usd
+    )
+    net_regular_tax_usd = _round_currency(
+        max(0.0, us_pre["regular_tax_pre_ftc_usd"] - ftc_applied_usd)
+    )
+    net_tax_usd = _round_currency(net_regular_tax_usd + us_pre["niit_usd"])
+    net_tax_eur = _round_currency(net_tax_usd * usd_to_eur_rate)
+    gross_effective_rate = (
+        round((us_pre["gross_tax_usd"] / us_pre["gross_income_usd"]) * 100.0, 2)
+        if us_pre["gross_income_usd"] > 0
+        else 0.0
+    )
+    net_effective_rate = (
+        round((net_tax_usd / us_pre["gross_income_usd"]) * 100.0, 2)
+        if us_pre["gross_income_usd"] > 0
+        else 0.0
+    )
+
+    us_tax_estimate = {
+        **us_pre,
+        "usd_to_eur_rate": round(float(usd_to_eur_rate), 6),
+        "fx_start_date": (fx_meta or {}).get("start_date"),
+        "fx_end_date": (fx_meta or {}).get("end_date"),
+        "fx_days": (fx_meta or {}).get("days_count"),
+        "fx_source": (fx_meta or {}).get("source", "frankfurter_annual_avg"),
+        "fx_is_fallback": bool((fx_meta or {}).get("is_fallback", False)),
+        "de_dividends_usd": _round_currency(de_div_usd),
+        "de_capital_gains_usd": _round_currency(de_cg_usd),
+        "us_tax_on_de_div_usd": us_tax_on_de_div_usd,
+        "us_tax_on_de_cg_usd": us_tax_on_de_cg_usd,
+        "us_tax_on_other_usd": us_tax_on_other_usd,
+        "us_div_first_bite_cap_usd": us_div_first_bite_cap_usd,
+        "de_accrued_tax_eur": de_tax["net_tax_eur"],
+        "de_accrued_tax_usd": de_tax["net_tax_usd"],
+        "de_accrued_tax_on_cg_eur": de_net_tax_on_cg_eur,
+        "de_accrued_tax_on_cg_usd": de_net_tax_on_cg_usd,
+        "de_accrued_tax_on_div_eur": de_net_tax_on_div_eur,
+        "de_accrued_tax_on_div_usd": de_net_tax_on_div_usd,
+        "ftc_cg_limit_usd": ftc_cg_limit_usd,
+        "ftc_cg_applied_usd": ftc_cg_applied_usd,
+        "ftc_cg_headroom_usd": ftc_cg_headroom_usd,
+        "ftc_cg_excess_usd": ftc_cg_excess_usd,
+        "ftc_div_limit_usd": ftc_div_limit_usd,
+        "ftc_div_applied_usd": ftc_div_applied_usd,
+        "ftc_div_headroom_usd": ftc_div_headroom_usd,
+        "ftc_div_excess_usd": ftc_div_excess_usd,
+        "ftc_limit_usd": ftc_limit_usd,
+        "ftc_applied_usd": ftc_applied_usd,
+        "ftc_carryforward_headroom_usd": ftc_carryforward_headroom_usd,
+        "ftc_excess_carryforward_usd": ftc_excess_carryforward_usd,
+        "carryforward_2025_would_help": ftc_carryforward_headroom_usd > 0.0,
+        "net_regular_tax_usd": net_regular_tax_usd,
+        "net_tax_usd": net_tax_usd,
+        "net_tax_eur": net_tax_eur,
+        "gross_effective_rate": gross_effective_rate,
+        "net_effective_rate": net_effective_rate,
+        "coupled_iterations": iterations,
+        "coupled_converged": converged,
+    }
+
+    gkv_eur = (
+        _round_currency(float(de_gkv_assessed_eur))
+        if de_gkv_assessed_eur is not None
+        else 0.0
+    )
+    gkv_usd = (
+        _round_currency(gkv_eur / usd_to_eur_rate)
+        if de_gkv_assessed_eur is not None
+        else 0.0
+    )
+    total_tax_usd = _round_currency(net_tax_usd + de_tax["net_tax_usd"])
+    total_tax_eur = _round_currency(net_tax_eur + de_tax["net_tax_eur"])
+    combined_effective_rate = (
+        round((total_tax_usd / us_pre["gross_income_usd"]) * 100.0, 2)
+        if us_pre["gross_income_usd"] > 0
+        else 0.0
+    )
+
+    combined_tax_summary = {
+        "tax_year": year,
+        "usd_to_eur_rate": round(float(usd_to_eur_rate), 6),
+        "fx_start_date": (fx_meta or {}).get("start_date"),
+        "fx_end_date": (fx_meta or {}).get("end_date"),
+        "fx_days": (fx_meta or {}).get("days_count"),
+        "fx_source": (fx_meta or {}).get("source", "frankfurter_annual_avg"),
+        "fx_is_fallback": bool((fx_meta or {}).get("is_fallback", False)),
+        "us_net_tax_usd": net_tax_usd,
+        "us_net_tax_eur": net_tax_eur,
+        "de_net_tax_usd": de_tax["net_tax_usd"],
+        "de_net_tax_eur": de_tax["net_tax_eur"],
+        "total_tax_usd": total_tax_usd,
+        "total_tax_eur": total_tax_eur,
+        "gross_us_income_usd": us_pre["gross_income_usd"],
+        "combined_effective_rate": combined_effective_rate,
+        "de_gkv_assessed_eur": gkv_eur,
+        "de_gkv_assessed_usd": gkv_usd,
+        "total_tax_and_gkv_usd": _round_currency(total_tax_usd + gkv_usd),
+        "total_tax_and_gkv_eur": _round_currency(total_tax_eur + gkv_eur),
+        "coupled_iterations": iterations,
+        "coupled_converged": converged,
+    }
+
+    return {
+        "us_tax_estimate": us_tax_estimate,
+        "de_tax_estimate": de_tax,
+        "combined_tax_summary": combined_tax_summary,
     }
 
 
@@ -789,6 +1329,16 @@ async def calculate_and_save_spending_report(
             itemized_transfers_total = 0.0
             itemized_taxable_earnings_total = 0.0
             itemized_de_taxable_income_total = 0.0
+            taxable_earnings_breakdown = {
+                "dividends": 0.0,
+                "capital_gains": 0.0,
+                "interest": 0.0,
+                "wages_bonus": 0.0,
+            }
+            de_taxable_income_breakdown = {
+                "dividends": 0.0,
+                "capital_gains": 0.0,
+            }
 
             categorized_breakdown = {}
             category_group_breakdown = {}
@@ -847,6 +1397,19 @@ async def calculate_and_save_spending_report(
                 ):
                     if group_type == "income" or amount > 0:
                         itemized_taxable_earnings_total += amount
+                        if cat_name_clean in ("dividends", "dividend"):
+                            taxable_earnings_breakdown["dividends"] += amount
+                        elif cat_name_clean in ("capital gains", "capital gain"):
+                            taxable_earnings_breakdown["capital_gains"] += amount
+                        elif cat_name_clean == "interest":
+                            taxable_earnings_breakdown["interest"] += amount
+                        elif cat_name_clean in (
+                            "paychecks",
+                            "paycheck",
+                            "bonus",
+                            "bonuses",
+                        ):
+                            taxable_earnings_breakdown["wages_bonus"] += amount
 
                 # DE Taxable Income: total transactions matching specified accounts and categories
                 acc_id_str = str(acc_id or "")
@@ -870,6 +1433,10 @@ async def calculate_and_save_spending_report(
                     and cat_id_str in DE_TAXABLE_INCOME_CATEGORY_IDS
                 ):
                     itemized_de_taxable_income_total += amount
+                    if cat_id_str == DE_DIVIDENDS_CATEGORY_ID:
+                        de_taxable_income_breakdown["dividends"] += amount
+                    elif cat_id_str == DE_CAPITAL_GAINS_CATEGORY_ID:
+                        de_taxable_income_breakdown["capital_gains"] += amount
 
                 if (
                     is_offset_tx
@@ -920,6 +1487,13 @@ async def calculate_and_save_spending_report(
                 "savings_rate": sum_savings_rate,
                 "taxable_earnings": round(itemized_taxable_earnings_total, 2),
                 "de_taxable_income": round(itemized_de_taxable_income_total, 2),
+                "taxable_earnings_breakdown": {
+                    k: _round_currency(v) for k, v in taxable_earnings_breakdown.items()
+                },
+                "de_taxable_income_breakdown": {
+                    k: _round_currency(v)
+                    for k, v in de_taxable_income_breakdown.items()
+                },
                 "itemized_expense": itemized_expense_total,
                 "itemized_income": itemized_income_total,
                 "itemized_transfers": itemized_transfers_total,

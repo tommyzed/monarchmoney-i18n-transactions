@@ -7,14 +7,18 @@ import pytest
 from bridge_app.services.spending_service import (
     CC_ANNUAL_FEE_CATEGORY_ID,
     CC_BENEFIT_TAG_ID,
+    DE_CAPITAL_GAINS_CATEGORY_ID,
+    DE_DIVIDENDS_CATEGORY_ID,
     DE_TAXABLE_INCOME_ACCOUNT_IDS,
     DE_TAXABLE_INCOME_CATEGORY_IDS,
     EXPENSE_OFFSET_CATEGORY_IDS,
     calculate_and_save_spending_report,
+    calculate_coupled_us_de_taxes,
     calculate_de_dividend_tax,
     calculate_de_gkv_liability,
     calculate_de_income_tax_32a,
     calculate_de_soli,
+    calculate_us_pre_ftc_tax,
     compute_cc_fees_vs_benefits,
     is_credit_card_account,
     is_taxable_earnings_account,
@@ -995,11 +999,412 @@ def test_de_dividend_tax_with_gkv_sonderausgaben():
 def test_spending_html_de_tax_card_and_modal():
     html = Path("bridge_app/static/spending.html").read_text(encoding="utf-8")
     assert "DE_TAX_MIN_YEAR = 2026" in html
+    assert "usTaxModal" in html
     assert "deTaxModal" in html
+    assert "combinedTaxModal" in html
     assert "deGkvModal" in html
-    assert "kpi-grid-6" in html
+    assert "kpi-grid-8" in html
     assert "formatEur" in html
+    assert "US Tax Liability (Est.)" in html
     assert "DE Tax Liability (Est.)" in html
+    assert "Total Tax (US + DE)" in html
     assert "DE Health Ins. (Est.)" in html
+    assert "openUsTaxModal" in html
+    assert "openCombinedTaxModal" in html
     assert "openDeGkvModal" in html
     assert "gkv_sonderausgaben_eur" in html
+    assert "carryforward_2025_would_help" in html
+    assert '<div class="kpi-sub">≈ ${formatEur(usTax.net_tax_eur)}</div>' in html
+    assert '<div class="kpi-value" style="color: #fcd34d;">${formatEur(deTax.net_tax_eur)}</div>' in html
+    assert '<div class="kpi-sub">≈ ${formatCurrency(deTax.net_tax_usd)}</div>' in html
+    assert "Eff. Tax Rate: ${Number(deTax.net_effective_rate).toFixed(1)}%" in html
+    assert "Eff. Tax Rate: ${Number(deGkv.effective_rate).toFixed(1)}%" in html
+    assert "Statutory Burden: ${formatCurrency(combinedTax.total_tax_and_gkv_usd)}" in html
+    assert '<div class="kpi-sub">≈ ${formatEur(combinedTax.total_tax_and_gkv_eur)}</div>' in html
+    assert "US ${formatCurrency(combinedTax.us_net_tax_usd)} + DE" not in html
+    assert html.index("${deGkvCardHtml}") < html.index("${combinedTaxCardHtml}")
+
+
+def test_us_pre_ftc_tax_2026_scenarios():
+    # Year gate
+    assert (
+        calculate_us_pre_ftc_tax(year=2025, dividends_usd=50000.0, capital_gains_usd=0.0)
+        is None
+    )
+    y27 = calculate_us_pre_ftc_tax(year=2027, dividends_usd=50000.0, capital_gains_usd=0.0)
+    assert y27 is not None
+    assert y27["tax_year"] == 2027
+    assert y27["tariff_year"] == 2026
+
+    # Zero / below standard deduction ($16,100)
+    zero_res = calculate_us_pre_ftc_tax(
+        year=2026, dividends_usd=0.0, capital_gains_usd=0.0
+    )
+    assert zero_res["gross_tax_usd"] == 0.0
+    low_res = calculate_us_pre_ftc_tax(
+        year=2026, dividends_usd=10000.0, capital_gains_usd=5000.0, interest_usd=1000.0
+    )
+    assert low_res["total_taxable_income_usd"] == 0.0
+    assert low_res["gross_tax_usd"] == 0.0
+
+    # $50,000 dividends at 85% QD ($42,500) / 15% NQD ($7,500):
+    # Std ded ($16,100) wipes $7,500 NQD and leaves $8,600 against QD -> $33,900 taxable QD
+    # $33,900 <= $49,450 (0% QD bracket) -> $0 tax
+    qd_zero = calculate_us_pre_ftc_tax(
+        year=2026, dividends_usd=50000.0, capital_gains_usd=0.0
+    )
+    assert qd_zero["qualified_dividends_usd"] == 42500.0
+    assert qd_zero["non_qualified_dividends_usd"] == 7500.0
+    assert qd_zero["taxable_ordinary_usd"] == 0.0
+    assert qd_zero["taxable_preferential_usd"] == 33900.0
+    assert qd_zero["ordinary_tax_usd"] == 0.0
+    assert qd_zero["preferential_tax_usd"] == 0.0
+    assert qd_zero["niit_usd"] == 0.0
+    assert qd_zero["gross_tax_usd"] == 0.0
+
+    # Mixed Dividends ($40k) + STCG ($10k) + Interest ($5k):
+    # Ord = 6,000 NQD + 10,000 STCG + 5,000 Int = 21,000; taxable ord = 4,900 @ 10% = $490
+    # Pref = 34,000 QD stacked on 4,900 -> total 38,900 <= 49,450 -> $0 QD tax
+    mixed = calculate_us_pre_ftc_tax(
+        year=2026,
+        dividends_usd=40000.0,
+        capital_gains_usd=10000.0,
+        interest_usd=5000.0,
+    )
+    assert mixed["ordinary_income_usd"] == 21000.0
+    assert mixed["taxable_ordinary_usd"] == 4900.0
+    assert mixed["ordinary_tax_usd"] == 490.0
+    assert mixed["preferential_income_usd"] == 34000.0
+    assert mixed["preferential_tax_usd"] == 0.0
+    assert mixed["regular_tax_pre_ftc_usd"] == 490.0
+    assert mixed["marginal_ordinary_rate"] == 0.10
+    assert mixed["marginal_preferential_rate"] == 0.00
+
+    # High income (> $200k MAGI & > $545,500 QD threshold): verify NIIT & 20% QD bracket
+    high = calculate_us_pre_ftc_tax(
+        year=2026,
+        dividends_usd=600000.0,
+        capital_gains_usd=150000.0,
+        interest_usd=10000.0,
+    )
+    assert high["gross_income_usd"] == 760000.0
+    assert high["niit_base_usd"] == 560000.0
+    assert high["niit_usd"] == round(560000.0 * 0.038, 2)
+    assert high["marginal_preferential_rate"] == 0.20
+    assert high["gross_tax_usd"] == round(
+        high["regular_tax_pre_ftc_usd"] + high["niit_usd"], 2
+    )
+
+
+def test_coupled_us_de_taxes_scenarios():
+    # 1. Low income (0% US tax): $50,000 dividends only -> DE credit drops to €0 (not 10.5%!)
+    low = calculate_coupled_us_de_taxes(
+        year=2026,
+        usd_to_eur_rate=0.88,
+        us_dividends_usd=50000.0,
+        us_capital_gains_usd=0.0,
+        de_dividends_usd=50000.0,
+        de_capital_gains_usd=0.0,
+    )
+    assert low is not None
+    assert low["us_tax_estimate"]["gross_tax_usd"] == 0.0
+    assert low["us_tax_estimate"]["net_tax_usd"] == 0.0
+    assert low["de_tax_estimate"]["us_credit_source"] == "coupled_us_tax"
+    assert low["de_tax_estimate"]["us_treaty_credit_applied_eur"] == 0.0
+    assert low["de_tax_estimate"]["net_tax_eur"] == low["de_tax_estimate"]["gross_tax_eur"]
+    assert low["us_tax_estimate"]["coupled_converged"] is True
+    assert low["us_tax_estimate"]["carryforward_2025_would_help"] is False
+
+    # 2. Mid income (dividends + STCG + interest w/ GKV Sonderausgaben)
+    mid = calculate_coupled_us_de_taxes(
+        year=2026,
+        usd_to_eur_rate=0.88,
+        us_dividends_usd=40000.0,
+        us_capital_gains_usd=10000.0,
+        us_interest_usd=5000.0,
+        de_dividends_usd=40000.0,
+        de_capital_gains_usd=10000.0,
+        gkv_sonderausgaben_eur=2460.25,
+        de_gkv_assessed_eur=3565.25,
+    )
+    us_mid = mid["us_tax_estimate"]
+    de_mid = mid["de_tax_estimate"]
+    comb_mid = mid["combined_tax_summary"]
+    assert us_mid["coupled_converged"] is True
+    assert us_mid["coupled_iterations"] <= 10
+    # Actual US div eff rate is well under 15% (only NQD share of $490 ord tax)
+    assert 0.0 < de_mid["us_actual_div_effective_rate"] < 15.0
+    assert de_mid["us_credit_source"] == "coupled_us_tax"
+    assert de_mid["us_treaty_credit_applied_eur"] < de_mid["gross_eur"] * 0.105
+    # Accrued DE tax covers 100% of US STCG tax
+    assert us_mid["ftc_cg_applied_usd"] == us_mid["us_tax_on_de_cg_usd"]
+    assert comb_mid["total_tax_usd"] == round(
+        us_mid["net_tax_usd"] + de_mid["net_tax_usd"], 2
+    )
+    assert comb_mid["total_tax_and_gkv_eur"] == round(
+        comb_mid["total_tax_eur"] + 3565.25, 2
+    )
+
+    # 3. 2025 Carryforward headroom scenario: high ordinary interest + moderate DE STCG
+    #    US marginal rate on STCG reaches 22%/24%, while DE effective rate under Günstigerprüfung
+    #    with Grundfreibetrag + GKV is much lower -> shortfall > 0.
+    cf = calculate_coupled_us_de_taxes(
+        year=2026,
+        usd_to_eur_rate=0.88,
+        us_dividends_usd=0.0,
+        us_capital_gains_usd=35000.0,
+        us_interest_usd=120000.0,
+        de_dividends_usd=0.0,
+        de_capital_gains_usd=35000.0,
+        gkv_sonderausgaben_eur=2460.25,
+    )
+    us_cf = cf["us_tax_estimate"]
+    assert us_cf["carryforward_2025_would_help"] is True
+    assert us_cf["ftc_carryforward_headroom_usd"] > 0.0
+    assert us_cf["ftc_cg_headroom_usd"] > 0.0
+    assert us_cf["coupled_converged"] is True
+
+    # 4. High income (> $200k MAGI, > 15% US div tax, NIIT, DE Abgeltungsteuer)
+    high = calculate_coupled_us_de_taxes(
+        year=2026,
+        usd_to_eur_rate=0.88,
+        us_dividends_usd=400000.0,
+        us_capital_gains_usd=300000.0,
+        de_dividends_usd=400000.0,
+        de_capital_gains_usd=300000.0,
+    )
+    us_hi = high["us_tax_estimate"]
+    de_hi = high["de_tax_estimate"]
+    assert de_hi["applied_method"] == "abgeltungsteuer"
+    assert us_hi["niit_usd"] > 0.0
+    # NIIT cannot be offset by Form 1116 FTC
+    assert us_hi["net_tax_usd"] >= us_hi["niit_usd"]
+    # Effective US tax on dividends > 15% triggers Bite-3 re-sourcing & caps DE US credit at 15% * 70%
+    assert us_hi["ftc_div_limit_usd"] > 0.0
+    assert us_hi["ftc_div_applied_usd"] > 0.0
+    expected_de_div_credit_cap = round(400000.0 * 0.15 * 0.88 * 0.70, 2)
+    assert de_hi["us_treaty_credit_max_eur"] == expected_de_div_credit_cap
+    assert us_hi["coupled_converged"] is True
+
+
+async def test_calculate_and_save_spending_report_persists_tax_breakdowns():
+    de_acc_id = next(iter(DE_TAXABLE_INCOME_ACCOUNT_IDS))
+    mock_categories = {
+        "categories": [
+            {
+                "id": DE_DIVIDENDS_CATEGORY_ID,
+                "name": "Dividends",
+                "group": {"id": "grp_inc", "name": "Income", "type": "income"},
+            },
+            {
+                "id": DE_CAPITAL_GAINS_CATEGORY_ID,
+                "name": "Capital Gains",
+                "group": {"id": "grp_inc", "name": "Income", "type": "income"},
+            },
+            {
+                "id": "cat_interest",
+                "name": "Interest",
+                "group": {"id": "grp_inc", "name": "Income", "type": "income"},
+            },
+            {
+                "id": "cat_pay",
+                "name": "Paychecks",
+                "group": {"id": "grp_inc", "name": "Income", "type": "income"},
+            },
+        ]
+    }
+    mock_accounts = {
+        "accounts": [
+            {
+                "id": de_acc_id,
+                "displayName": "Taxable Brokerage",
+                "type": {"name": "brokerage", "display": "Investments"},
+                "subtype": {"name": "brokerage", "display": "Brokerage"},
+            },
+            {
+                "id": "hysa_1",
+                "displayName": "HYSA",
+                "type": {"name": "depository", "display": "Cash"},
+                "subtype": {"name": "savings", "display": "Savings"},
+            },
+        ]
+    }
+    mock_cashflow = {
+        "summary": [
+            {
+                "summary": {
+                    "sumExpense": 0.0,
+                    "sumIncome": 65000.0,
+                    "savings": 65000.0,
+                    "savingsRate": 1.0,
+                }
+            }
+        ],
+        "byCategoryGroup": [],
+    }
+    mock_transactions = {
+        "allTransactions": {
+            "totalCount": 5,
+            "results": [
+                {
+                    "date": "2026-03-01",
+                    "amount": 40000.0,
+                    "category": {"id": DE_DIVIDENDS_CATEGORY_ID, "name": "Dividends"},
+                    "account": {"id": de_acc_id, "displayName": "Taxable Brokerage"},
+                    "tags": [],
+                },
+                {
+                    "date": "2026-04-01",
+                    "amount": 10000.0,
+                    "category": {"id": DE_CAPITAL_GAINS_CATEGORY_ID, "name": "Capital Gains"},
+                    "account": {"id": de_acc_id, "displayName": "Taxable Brokerage"},
+                    "tags": [],
+                },
+                {
+                    "date": "2026-05-01",
+                    "amount": 5000.0,
+                    "category": {"id": "cat_interest", "name": "Interest"},
+                    "account": {"id": "hysa_1", "displayName": "HYSA"},
+                    "tags": [],
+                },
+                {
+                    "date": "2026-06-01",
+                    "amount": 2000.0,
+                    "category": {"id": DE_DIVIDENDS_CATEGORY_ID, "name": "Dividends"},
+                    "account": {"id": "hysa_1", "displayName": "HYSA"},
+                    "tags": [],
+                },
+                {
+                    "date": "2026-07-01",
+                    "amount": 8000.0,
+                    "category": {"id": "cat_pay", "name": "Paychecks"},
+                    "account": {"id": "hysa_1", "displayName": "HYSA"},
+                    "tags": [],
+                },
+            ],
+        }
+    }
+
+    mock_mm = SimpleNamespace(
+        get_transaction_categories=AsyncMock(return_value=mock_categories),
+        get_accounts=AsyncMock(return_value=mock_accounts),
+        get_cashflow=AsyncMock(return_value=mock_cashflow),
+        get_transactions=AsyncMock(return_value=mock_transactions),
+    )
+
+    with (
+        patch(
+            "bridge_app.services.spending_service.get_latest_credentials",
+            new=AsyncMock(return_value=SimpleNamespace(id=1)),
+        ),
+        patch(
+            "bridge_app.services.spending_service.get_monarch_client",
+            new=AsyncMock(return_value=mock_mm),
+        ),
+    ):
+        result = await calculate_and_save_spending_report(year=2026)
+
+    assert result["status"] == "success"
+    summary = result["summary"]
+    assert summary["taxable_earnings"] == 65000.0
+    assert summary["de_taxable_income"] == 50000.0
+    assert summary["taxable_earnings_breakdown"] == {
+        "dividends": 42000.0,
+        "capital_gains": 10000.0,
+        "interest": 5000.0,
+        "wages_bonus": 8000.0,
+    }
+    assert summary["de_taxable_income_breakdown"] == {
+        "dividends": 40000.0,
+        "capital_gains": 10000.0,
+    }
+
+
+async def test_spending_api_coupled_us_de_tax_estimates():
+    from sqlalchemy import delete
+    from bridge_app.database import AsyncSessionLocal
+    from bridge_app.main import get_spending_report_endpoint
+    from bridge_app.models import SpendingReport
+
+    async with AsyncSessionLocal() as db:
+        await db.execute(delete(SpendingReport).where(SpendingReport.year.in_([2025, 2026])))
+        db.add(
+            SpendingReport(
+                user_id=1,
+                year=2025,
+                start_date="2025-01-01",
+                end_date="2025-12-31",
+                summary={
+                    "de_taxable_income": 50000.0,
+                    "taxable_earnings": 55000.0,
+                    "taxable_earnings_breakdown": {
+                        "dividends": 40000.0,
+                        "capital_gains": 10000.0,
+                        "interest": 5000.0,
+                        "wages_bonus": 0.0,
+                    },
+                    "de_taxable_income_breakdown": {
+                        "dividends": 40000.0,
+                        "capital_gains": 10000.0,
+                    },
+                },
+                sync_status="ready",
+            )
+        )
+        db.add(
+            SpendingReport(
+                user_id=1,
+                year=2026,
+                start_date="2026-01-01",
+                end_date="2026-12-31",
+                summary={
+                    "de_taxable_income": 50000.0,
+                    "taxable_earnings": 55000.0,
+                    "taxable_earnings_breakdown": {
+                        "dividends": 40000.0,
+                        "capital_gains": 10000.0,
+                        "interest": 5000.0,
+                        "wages_bonus": 0.0,
+                    },
+                    "de_taxable_income_breakdown": {
+                        "dividends": 40000.0,
+                        "capital_gains": 10000.0,
+                    },
+                },
+                sync_status="ready",
+            )
+        )
+        await db.commit()
+
+    fx_mock = AsyncMock(
+        return_value={
+            "rate": 0.88,
+            "start_date": "2026-01-02",
+            "end_date": "2026-12-17",
+            "days_count": 245,
+            "year": 2026,
+            "source": "frankfurter_annual_avg",
+            "is_fallback": False,
+        }
+    )
+
+    dummy_request = SimpleNamespace()
+    with patch("bridge_app.services.currency.get_annual_average_rate", new=fx_mock):
+        async with AsyncSessionLocal() as db:
+            res_2025 = await get_spending_report_endpoint(dummy_request, year=2025, db=db)
+            assert res_2025["us_tax_estimate"] is None
+            assert res_2025["de_tax_estimate"] is None
+            assert res_2025["combined_tax_summary"] is None
+            assert fx_mock.call_count == 0
+
+            res_2026 = await get_spending_report_endpoint(dummy_request, year=2026, db=db)
+            assert res_2026["us_tax_estimate"] is not None
+            assert res_2026["de_tax_estimate"] is not None
+            assert res_2026["combined_tax_summary"] is not None
+            assert res_2026["de_tax_estimate"]["us_credit_source"] == "coupled_us_tax"
+            assert res_2026["combined_tax_summary"]["total_tax_usd"] == round(
+                res_2026["us_tax_estimate"]["net_tax_usd"]
+                + res_2026["de_tax_estimate"]["net_tax_usd"],
+                2,
+            )
+            assert fx_mock.call_count == 1

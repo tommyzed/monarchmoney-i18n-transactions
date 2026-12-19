@@ -848,8 +848,32 @@
             margin-bottom: 2rem;
         }
 
-        .kpi-grid.kpi-grid-6 {
-            grid-template-columns: repeat(3, minmax(0, 1fr));
+        .kpi-grid.kpi-grid-8 {
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 12px;
+        }
+
+        .kpi-grid.kpi-grid-8 .kpi-card {
+            padding: 1.05rem 1rem;
+        }
+
+        .kpi-grid.kpi-grid-8 .kpi-label {
+            font-size: 0.78rem;
+        }
+
+        .kpi-grid.kpi-grid-8 .kpi-value {
+            font-size: clamp(1.2rem, 2.1vw, 1.55rem);
+        }
+
+        .kpi-grid.kpi-grid-8 .kpi-info-chip {
+            font-size: 0.68rem;
+            padding: 2px 6px;
+        }
+
+        @media (max-width: 900px) {
+            .kpi-grid.kpi-grid-8 {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
         }
 
         .kpi-card {
@@ -885,6 +909,16 @@
             outline-offset: 2px;
         }
 
+        .kpi-card-clickable-sky:focus-visible {
+            outline: 2px solid #38bdf8;
+            outline-offset: 2px;
+        }
+
+        .kpi-card-clickable-pink:focus-visible {
+            outline: 2px solid #ec4899;
+            outline-offset: 2px;
+        }
+
         .kpi-label-row {
             display: flex;
             align-items: center;
@@ -911,6 +945,18 @@
             color: #5eead4;
             background: rgba(20, 184, 166, 0.14);
             border-color: rgba(20, 184, 166, 0.32);
+        }
+
+        .kpi-info-chip-sky {
+            color: #7dd3fc;
+            background: rgba(56, 189, 248, 0.14);
+            border-color: rgba(56, 189, 248, 0.32);
+        }
+
+        .kpi-info-chip-pink {
+            color: #f9a8d4;
+            background: rgba(236, 72, 153, 0.14);
+            border-color: rgba(236, 72, 153, 0.32);
         }
 
         .de-gkv-tag {
@@ -1064,6 +1110,23 @@
             font-size: 0.75rem;
             color: var(--text-muted);
             line-height: 1.45;
+        }
+
+        .us-tax-callout {
+            background: rgba(59, 130, 246, 0.1);
+            border: 1px solid rgba(59, 130, 246, 0.28);
+            color: #bfdbfe;
+            border-radius: 10px;
+            padding: 10px 12px;
+            font-size: 0.76rem;
+            line-height: 1.45;
+            margin-bottom: 0.85rem;
+        }
+
+        .us-tax-callout.is-opportunity {
+            background: rgba(245, 158, 11, 0.12);
+            border-color: rgba(245, 158, 11, 0.35);
+            color: #fde68a;
         }
 
         .kpi-card::before {
@@ -1775,7 +1838,7 @@
             }
 
             .kpi-grid,
-            .kpi-grid.kpi-grid-6 {
+            .kpi-grid.kpi-grid-8 {
                 grid-template-columns: repeat(2, minmax(0, 1fr));
                 gap: 10px;
                 margin-bottom: 1.5rem;
@@ -2198,6 +2261,17 @@
         </div>
     </div>
 
+    <!-- US Tax Breakdown Modal -->
+    <div class="modal-overlay" id="usTaxModal" role="dialog" aria-modal="true" aria-labelledby="usTaxModalTitle">
+        <div class="modal-card de-tax-modal-card">
+            <button class="modal-close" onclick="closeUsTaxModal()" title="Close" aria-label="Close">✕</button>
+            <div class="modal-title" id="usTaxModalTitle">🇺🇸 US Federal Tax Breakdown</div>
+            <div class="modal-subtitle" id="usTaxModalSubtitle">Estimated US federal tax liability with accrued German
+                Form 1116 credit.</div>
+            <div id="usTaxModalBody"></div>
+        </div>
+    </div>
+
     <!-- DE Tax Breakdown Modal -->
     <div class="modal-overlay" id="deTaxModal" role="dialog" aria-modal="true" aria-labelledby="deTaxModalTitle">
         <div class="modal-card de-tax-modal-card">
@@ -2206,6 +2280,18 @@
             <div class="modal-subtitle" id="deTaxModalSubtitle">Estimated German tax liability on equity-ETF dividends.
             </div>
             <div id="deTaxModalBody"></div>
+        </div>
+    </div>
+
+    <!-- Combined US + DE Tax Breakdown Modal -->
+    <div class="modal-overlay" id="combinedTaxModal" role="dialog" aria-modal="true"
+        aria-labelledby="combinedTaxModalTitle">
+        <div class="modal-card de-tax-modal-card">
+            <button class="modal-close" onclick="closeCombinedTaxModal()" title="Close" aria-label="Close">✕</button>
+            <div class="modal-title" id="combinedTaxModalTitle">🌍 Total Tax Breakdown (US + DE)</div>
+            <div class="modal-subtitle" id="combinedTaxModalSubtitle">Coupled US–Germany treaty tax equilibrium summary.
+            </div>
+            <div id="combinedTaxModalBody"></div>
         </div>
     </div>
 
@@ -2266,7 +2352,9 @@
         let currentYear = 2026;
         let availableYears = [...DEFAULT_YEARS];
         let reportData = null;
+        let currentUsTaxEstimate = null;
         let currentDeTaxEstimate = null;
+        let currentCombinedTaxSummary = null;
         let currentDeGkvEstimate = null;
         let cachedPrevYearData = null;
         let selectedMonth = null;
@@ -2533,11 +2621,23 @@
                 });
             }
 
-            // Setup DE Tax & GKV Modal dismiss handlers
+            // Setup US/DE Tax, Combined Tax & GKV Modal dismiss handlers
+            const usTaxModalEl = document.getElementById('usTaxModal');
+            if (usTaxModalEl) {
+                usTaxModalEl.addEventListener('click', (e) => {
+                    if (e.target === usTaxModalEl) closeUsTaxModal();
+                });
+            }
             const deTaxModalEl = document.getElementById('deTaxModal');
             if (deTaxModalEl) {
                 deTaxModalEl.addEventListener('click', (e) => {
                     if (e.target === deTaxModalEl) closeDeTaxModal();
+                });
+            }
+            const combinedTaxModalEl = document.getElementById('combinedTaxModal');
+            if (combinedTaxModalEl) {
+                combinedTaxModalEl.addEventListener('click', (e) => {
+                    if (e.target === combinedTaxModalEl) closeCombinedTaxModal();
                 });
             }
             const deGkvModalEl = document.getElementById('deGkvModal');
@@ -2548,7 +2648,9 @@
             }
             document.addEventListener('keydown', (e) => {
                 if (e.key === 'Escape') {
+                    closeUsTaxModal();
                     closeDeTaxModal();
+                    closeCombinedTaxModal();
                     closeDeGkvModal();
                 }
             });
@@ -2697,7 +2799,9 @@
 
         // Render Full Dashboard
         async function renderDashboard(data, prevYearData = null) {
+            closeUsTaxModal();
             closeDeTaxModal();
+            closeCombinedTaxModal();
             closeDeGkvModal();
             const sum = data.summary || {};
             const monthly = data.monthly_spending || {};
@@ -2713,28 +2817,54 @@
 
             const reportYear = Number(data.year || currentYear);
             const showDeCards = reportYear >= DE_TAX_MIN_YEAR;
+            const usTax = showDeCards ? (data.us_tax_estimate || null) : null;
             const deTax = showDeCards ? (data.de_tax_estimate || null) : null;
+            const combinedTax = showDeCards ? (data.combined_tax_summary || null) : null;
             const deGkv = showDeCards ? (data.de_gkv_estimate || null) : null;
+            currentUsTaxEstimate = usTax;
             currentDeTaxEstimate = deTax;
+            currentCombinedTaxSummary = combinedTax;
             currentDeGkvEstimate = deGkv;
 
+            let usTaxCardHtml = '';
             let deTaxCardHtml = '';
+            let combinedTaxCardHtml = '';
             let deGkvCardHtml = '';
             if (showDeCards) {
+                if (usTax) {
+                    usTaxCardHtml = `
+                    <div class="kpi-card kpi-card-clickable kpi-card-clickable-sky" style="--card-accent: #38bdf8;" role="button" tabindex="0" onclick="openUsTaxModal()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openUsTaxModal();}">
+                        <div class="kpi-label kpi-label-row">
+                            <span>US Tax (Est.)</span>
+                            <span class="kpi-info-chip kpi-info-chip-sky">ⓘ Details</span>
+                        </div>
+                        <div class="kpi-value" style="color: #7dd3fc;">${formatCurrency(usTax.net_tax_usd)}</div>
+                        <div class="kpi-sub">≈ ${formatEur(usTax.net_tax_eur)}</div>
+                        <div class="kpi-sub">Pre-FTC: ${formatCurrency(usTax.gross_tax_usd)}</div>
+                        <div class="kpi-sub">DE FTC: -${formatCurrency(usTax.ftc_applied_usd)}</div>
+                        <div class="kpi-sub">Eff. Tax Rate: ${Number(usTax.net_effective_rate).toFixed(1)}%</div>
+                    </div>`;
+                } else {
+                    usTaxCardHtml = `
+                    <div class="kpi-card" style="--card-accent: #38bdf8;">
+                        <div class="kpi-label">US Tax Liability (Est.)</div>
+                        <div class="kpi-value" style="color: #7dd3fc;">—</div>
+                        <div class="kpi-sub">Needs recalculation</div>
+                    </div>`;
+                }
+
                 if (deTax) {
-                    const methodShort = deTax.applied_method === 'tax_free'
-                        ? 'Tax-Free'
-                        : (deTax.applied_method === 'guenstigerpruefung' ? 'Günstigerprüfung' : 'Abgeltung 26.4%');
-                    const gkvNote = deTax.gkv_sonderausgaben_eur > 0 ? ' · w/ GKV ded.' : '';
                     deTaxCardHtml = `
                     <div class="kpi-card kpi-card-clickable" style="--card-accent: #f59e0b;" role="button" tabindex="0" onclick="openDeTaxModal()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDeTaxModal();}">
                         <div class="kpi-label kpi-label-row">
-                            <span>DE Tax Liability (Est.)</span>
-                            <span class="kpi-info-chip">ⓘ Breakdown</span>
+                            <span>DE Tax (Est.)</span>
+                            <span class="kpi-info-chip">ⓘ Details</span>
                         </div>
-                        <div class="kpi-value" style="color: #fcd34d;">${formatEur(deTax.gross_tax_eur)}</div>
-                        <div class="kpi-sub">≈ ${formatCurrency(deTax.gross_tax_usd)}</div>
-                        <div class="kpi-sub">Total: ${formatEur(deTax.net_tax_eur)} (net w/ US credit)</div>
+                        <div class="kpi-value" style="color: #fcd34d;">${formatEur(deTax.net_tax_eur)}</div>
+                        <div class="kpi-sub">≈ ${formatCurrency(deTax.net_tax_usd)}</div>
+                        <div class="kpi-sub">Gross Tax: ${formatEur(deTax.gross_tax_eur)}</div>
+                        <div class="kpi-sub">US Credit: −${formatEur(deTax.us_treaty_credit_applied_eur)}</div>
+                        <div class="kpi-sub">Eff. Tax Rate: ${Number(deTax.net_effective_rate).toFixed(1)}%</div>
                     </div>`;
                 } else {
                     deTaxCardHtml = `
@@ -2745,29 +2875,54 @@
                     </div>`;
                 }
 
+                if (combinedTax) {
+                    combinedTaxCardHtml = `
+                    <div class="kpi-card kpi-card-clickable kpi-card-clickable-pink" style="--card-accent: #ec4899;" role="button" tabindex="0" onclick="openCombinedTaxModal()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openCombinedTaxModal();}">
+                        <div class="kpi-label kpi-label-row">
+                            <span>Total Tax (Est.)</span>
+                            <span class="kpi-info-chip kpi-info-chip-pink">ⓘ Details</span>
+                        </div>
+                        <div class="kpi-value" style="color: #f9a8d4;">${formatCurrency(combinedTax.total_tax_usd)}</div>
+                        <div class="kpi-sub">≈ ${formatEur(combinedTax.total_tax_eur)}</div>
+                        <div class="kpi-sub">Statutory Burden: ${formatCurrency(combinedTax.total_tax_and_gkv_usd)}</div>
+                        <div class="kpi-sub">≈ ${formatEur(combinedTax.total_tax_and_gkv_eur)}</div>
+                        <div class="kpi-sub">Eff. Tax Rate: ${Number(combinedTax.combined_effective_rate).toFixed(1)}%</div>
+                    </div>`;
+                } else {
+                    combinedTaxCardHtml = `
+                    <div class="kpi-card" style="--card-accent: #ec4899;">
+                        <div class="kpi-label">Total Tax (US + DE)</div>
+                        <div class="kpi-value" style="color: #f9a8d4;">—</div>
+                        <div class="kpi-sub">Needs recalculation</div>
+                    </div>`;
+                }
+
                 if (deGkv) {
                     const ratePct = (Number(deGkv.combined_rate || 0) * 100).toFixed(2);
                     if (deGkv.already_paid_eur > 0) {
                         deGkvCardHtml = `
                     <div class="kpi-card kpi-card-clickable kpi-card-clickable-teal" style="--card-accent: #14b8a6;" role="button" tabindex="0" onclick="openDeGkvModal()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDeGkvModal();}">
                         <div class="kpi-label kpi-label-row">
-                            <span>DE Health Ins. (Est.)</span>
-                            <span class="kpi-info-chip kpi-info-chip-teal">ⓘ Breakdown</span>
+                            <span>DE Health (Est.)</span>
+                            <span class="kpi-info-chip kpi-info-chip-teal">ⓘ Details</span>
                         </div>
                         <div class="kpi-value" style="color: #5eead4;">${formatEur(deGkv.remaining_owed_eur)}</div>
                         <div class="kpi-sub">≈ ${formatCurrency(deGkv.remaining_owed_usd)}</div>
-                        <div class="kpi-sub">Total: ${formatEur(deGkv.total_assessed_eur)} (−${formatEur(deGkv.already_paid_eur)} paid)</div>
+                        <div class="kpi-sub">Total: ${formatEur(deGkv.total_assessed_eur)}</div>
+                        <div class="kpi-sub">Paid: −${formatEur(deGkv.already_paid_eur)}</div>
+                        <div class="kpi-sub">Eff. Tax Rate: ${Number(deGkv.effective_rate).toFixed(1)}%</div>
                     </div>`;
                     } else {
                         deGkvCardHtml = `
                     <div class="kpi-card kpi-card-clickable kpi-card-clickable-teal" style="--card-accent: #14b8a6;" role="button" tabindex="0" onclick="openDeGkvModal()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDeGkvModal();}">
                         <div class="kpi-label kpi-label-row">
                             <span>DE Health Ins. (Est.)</span>
-                            <span class="kpi-info-chip kpi-info-chip-teal">ⓘ Breakdown</span>
+                            <span class="kpi-info-chip kpi-info-chip-teal">ⓘ Details</span>
                         </div>
                         <div class="kpi-value" style="color: #5eead4;">${formatEur(deGkv.total_assessed_eur)}</div>
                         <div class="kpi-sub">≈ ${formatCurrency(deGkv.total_assessed_usd)} · ${formatEur(deGkv.monthly_total_eur)}/mo</div>
                         <div class="kpi-sub">TK ${ratePct}% · Full year (12 mo) · 30% ETF TFS</div>
+                        <div class="kpi-sub">Eff. Tax Rate: ${Number(deGkv.effective_rate).toFixed(1)}%</div>
                     </div>`;
                     }
                 } else {
@@ -2797,7 +2952,7 @@
             const contentArea = document.getElementById('contentArea');
             contentArea.innerHTML = `
                 <!-- KPI Grid -->
-                <div class="kpi-grid${showDeCards ? ' kpi-grid-6' : ''}">
+                <div class="kpi-grid${showDeCards ? ' kpi-grid-8' : ''}">
                     <div class="kpi-card" style="--card-accent: #f43f5e;">
                         <div class="kpi-label">Total Spending (Net)</div>
                         <div class="kpi-value" style="color: #fda4af;">${formatCurrency(totalExpense)}</div>
@@ -2818,8 +2973,10 @@
                         <div class="kpi-value" style="color: #93c5fd;">${formatCurrency(deTaxableIncome)}</div>
                         <div class="kpi-sub">${hasDeTaxable ? 'Only dividends & capital gains' : 'Needs recalculation'}</div>
                     </div>
+                    ${usTaxCardHtml}
                     ${deTaxCardHtml}
                     ${deGkvCardHtml}
+                    ${combinedTaxCardHtml}
                 </div>
 
                 <!-- Monthly Spending Trend Chart -->
@@ -4176,7 +4333,9 @@
                         <span class="de-tax-val" style="color: #fcd34d;">${formatEur(deTax.gross_tax_eur)} (≈ ${formatCurrency(deTax.gross_tax_usd)})</span>
                     </div>
                     <div class="de-tax-row">
-                        <span>Less US Treaty Credit (15% × 70% = 10.5%, max DE ESt)</span>
+                        <span>${deTax.us_credit_source === 'coupled_us_tax'
+                    ? `Less US Treaty Credit (actual US div. tax ${Number(deTax.us_actual_div_effective_rate || 0).toFixed(1)}%${Number(deTax.us_actual_div_effective_rate || 0) >= 15.0 ? ', capped 15%' : ''} × 70%, max DE div. ESt)`
+                    : 'Less US Treaty Credit (15% × 70% = 10.5%, max DE ESt)'}</span>
                         <span class="de-tax-val">−${formatEur(deTax.us_treaty_credit_applied_eur)}</span>
                     </div>
                     <div class="de-tax-divider"></div>
@@ -4191,7 +4350,9 @@
                 </div>
 
                 <div class="de-tax-note">
-                    Assumes single filing status, no Kirchensteuer, 100% equity-ETF dividends (30% Teilfreistellung), Grundfreibetrag ${formatEur(prog.grundfreibetrag_eur)}, paid GKV/PV Sonderausgaben deducted under Günstigerprüfung (§ 10 Abs. 1 Nr. 3 EStG) only, and no other German taxable income. Estimate only — not tax advice.
+                    ${deTax.us_credit_source === 'coupled_us_tax'
+                    ? `US treaty credit is dynamically coupled with the US tax estimate (0% US credit on capital gains per Art. 13(5); actual US dividend tax capped at 15% × 70% on dividends per § 34c EStG / § 20 InvStG). Assumes single filing status, no Kirchensteuer, 100% equity-ETF holdings (30% Teilfreistellung), Grundfreibetrag ${formatEur(prog.grundfreibetrag_eur)}, paid GKV/PV Sonderausgaben deducted under Günstigerprüfung (§ 10 Abs. 1 Nr. 3 EStG) only, and no other German taxable income. Estimate only — not tax advice.`
+                    : `Assumes single filing status, no Kirchensteuer, 100% equity-ETF dividends (30% Teilfreistellung), Grundfreibetrag ${formatEur(prog.grundfreibetrag_eur)}, paid GKV/PV Sonderausgaben deducted under Günstigerprüfung (§ 10 Abs. 1 Nr. 3 EStG) only, and no other German taxable income. Estimate only — not tax advice.`}
                 </div>
             `;
 
@@ -4325,6 +4486,238 @@
 
         function closeDeGkvModal() {
             const modal = document.getElementById('deGkvModal');
+            if (modal) modal.classList.remove('show');
+        }
+
+        function openUsTaxModal() {
+            const usTax = currentUsTaxEstimate;
+            if (!usTax) return;
+            const modal = document.getElementById('usTaxModal');
+            const subtitle = document.getElementById('usTaxModalSubtitle');
+            const body = document.getElementById('usTaxModalBody');
+            if (!modal || !body) return;
+
+            const tariffNote = usTax.tariff_year && usTax.tariff_year < usTax.tax_year
+                ? ` · using ${usTax.tariff_year} IRS brackets`
+                : '';
+            const qdPct = Math.round(Number(usTax.qualified_dividend_ratio || 0) * 100);
+            const nqdPct = 100 - qdPct;
+            const stcgPct = Math.round(Number(usTax.stcg_ratio || 0) * 100);
+            if (subtitle) {
+                subtitle.textContent = `Tax Year ${usTax.tax_year} · Single, age 52, no state tax · ${qdPct}% QD / ${stcgPct}% STCG${tariffNote}`;
+            }
+
+            const fxRateText = `1 USD = ${Number(usTax.usd_to_eur_rate).toFixed(4)} EUR`;
+            const fxRangeText = (usTax.fx_start_date && usTax.fx_end_date && usTax.fx_days)
+                ? ` (${usTax.fx_start_date} – ${usTax.fx_end_date}, ${usTax.fx_days}d)`
+                : '';
+            const fxBadgeText = usTax.fx_is_fallback
+                ? `Fallback Frankfurter Rate (IRS § 986(a)): ${fxRateText}`
+                : `Avg ${usTax.tax_year} Frankfurter Rate (IRS § 986(a)): ${fxRateText}${fxRangeText}`;
+
+            const carryforwardHtml = usTax.carryforward_2025_would_help
+                ? `<div class="us-tax-callout is-opportunity">
+                    <strong>💡 2025 Form 1116 Carryforward Opportunity:</strong> Up to <strong>${formatCurrency(usTax.ftc_carryforward_headroom_usd)}</strong> of your ${usTax.tax_year} US tax on treaty re-sourced income (STCG${usTax.ftc_div_headroom_usd > 0 ? ' &amp; excess div.' : ''}) is uncovered by accrued ${usTax.tax_year} DE tax. A 2025 carryforward in the <em>Treaty Re-Sourced (Passive)</em> basket could offset this shortfall dollar-for-dollar (General-category wage carryforwards cannot offset passive income).
+                </div>`
+                : `<div class="us-tax-callout">
+                    <strong>ℹ️ 2025 Form 1116 Carryforward Note:</strong> Because all equities are assumed 100% US-source (the US keeps the first 15% dividend bite) and accrued ${usTax.tax_year} DE tax already covers 100% of the treaty re-sourced FTC limit, a 2025 Form 1116 carryforward would not reduce ${usTax.tax_year} US tax unless you have foreign-source passive income.
+                </div>`;
+
+            body.innerHTML = `
+                <div class="de-tax-fx-pill${usTax.fx_is_fallback ? ' is-fallback' : ''}">
+                    <span>💱</span>
+                    <span>${escHtml(fxBadgeText)}</span>
+                </div>
+
+                <div class="de-tax-waterfall">
+                    <div class="de-tax-row">
+                        <span>Qualified Dividends (${qdPct}%)</span>
+                        <span class="de-tax-val">${formatCurrency(usTax.qualified_dividends_usd)}</span>
+                    </div>
+                    <div class="de-tax-row">
+                        <span>Non-Qualified Dividends (${nqdPct}%)</span>
+                        <span class="de-tax-val">${formatCurrency(usTax.non_qualified_dividends_usd)}</span>
+                    </div>
+                    <div class="de-tax-row">
+                        <span>Short-Term Capital Gains (${stcgPct}%)</span>
+                        <span class="de-tax-val">${formatCurrency(usTax.stcg_usd)}</span>
+                    </div>
+                    ${Number(usTax.ltcg_usd || 0) > 0 ? `
+                    <div class="de-tax-row">
+                        <span>Long-Term Capital Gains (${100 - stcgPct}%)</span>
+                        <span class="de-tax-val">${formatCurrency(usTax.ltcg_usd)}</span>
+                    </div>` : ''}
+                    <div class="de-tax-row">
+                        <span>Interest</span>
+                        <span class="de-tax-val">${formatCurrency(usTax.interest_usd)}</span>
+                    </div>
+                    ${Number(usTax.wages_bonus_usd || 0) > 0 ? `
+                    <div class="de-tax-row">
+                        <span>Wages / Bonus</span>
+                        <span class="de-tax-val">${formatCurrency(usTax.wages_bonus_usd)}</span>
+                    </div>` : ''}
+                    <div class="de-tax-divider"></div>
+                    <div class="de-tax-row highlight">
+                        <span>Total US Taxable Income</span>
+                        <span class="de-tax-val">${formatCurrency(usTax.gross_income_usd)}</span>
+                    </div>
+                    <div class="de-tax-row">
+                        <span>Less Standard Deduction (Single)</span>
+                        <span class="de-tax-val">−${formatCurrency(usTax.standard_deduction_usd)}</span>
+                    </div>
+                    <div class="de-tax-row">
+                        <span>Taxable Ordinary Income</span>
+                        <span class="de-tax-val">${formatCurrency(usTax.taxable_ordinary_usd)}</span>
+                    </div>
+                    <div class="de-tax-row">
+                        <span>Taxable Preferential Income (QD/LTCG)</span>
+                        <span class="de-tax-val">${formatCurrency(usTax.taxable_preferential_usd)}</span>
+                    </div>
+                </div>
+
+                <div class="de-tax-waterfall">
+                    <div class="de-tax-row">
+                        <span>Ordinary Income Tax (10%–37%)</span>
+                        <span class="de-tax-val">${formatCurrency(usTax.ordinary_tax_usd)}</span>
+                    </div>
+                    <div class="de-tax-row">
+                        <span>Qualified Dividends Tax (0/15/20%, stacked)</span>
+                        <span class="de-tax-val">${formatCurrency(usTax.preferential_tax_usd)}</span>
+                    </div>
+                    ${Number(usTax.niit_usd || 0) > 0 ? `
+                    <div class="de-tax-row">
+                        <span>NIIT (3.8%, MAGI &gt; ${formatCurrency(usTax.niit_threshold_usd)}; not FTC-offsettable)</span>
+                        <span class="de-tax-val">${formatCurrency(usTax.niit_usd)}</span>
+                    </div>` : ''}
+                    <div class="de-tax-divider"></div>
+                    <div class="de-tax-row highlight">
+                        <span>Pre-FTC US Federal Tax (${Number(usTax.gross_effective_rate).toFixed(1)}% eff.)</span>
+                        <span class="de-tax-val" style="color: #7dd3fc;">${formatCurrency(usTax.gross_tax_usd)}</span>
+                    </div>
+                </div>
+
+                <div class="de-tax-waterfall">
+                    <div class="de-tax-row">
+                        <span>Accrued Net DE Tax (${formatEur(usTax.de_accrued_tax_eur)})</span>
+                        <span class="de-tax-val">≈ ${formatCurrency(usTax.de_accrued_tax_usd)}</span>
+                    </div>
+                    <div class="de-tax-row">
+                        <span>Re-Sourced STCG Credit (Art. 13(5) + 23(4))</span>
+                        <span class="de-tax-val">−${formatCurrency(usTax.ftc_cg_applied_usd)}</span>
+                    </div>
+                    <div class="de-tax-row" style="font-size: 0.74rem; opacity: 0.85;">
+                        <span>STCG FTC limit vs. DE tax on STCG</span>
+                        <span class="de-tax-val">${formatCurrency(usTax.ftc_cg_limit_usd)} lim · ${formatCurrency(usTax.de_accrued_tax_on_cg_usd)} DE</span>
+                    </div>
+                    <div class="de-tax-row">
+                        <span>Re-Sourced Excess US Div. Credit (&gt;15% bite)</span>
+                        <span class="de-tax-val">−${formatCurrency(usTax.ftc_div_applied_usd)}</span>
+                    </div>
+                    <div class="de-tax-divider"></div>
+                    <div class="de-tax-row highlight">
+                        <span>Total Accrued DE FTC Applied</span>
+                        <span class="de-tax-val">−${formatCurrency(usTax.ftc_applied_usd)}</span>
+                    </div>
+                    ${Number(usTax.ftc_excess_carryforward_usd || 0) > 0 ? `
+                    <div class="de-tax-row" style="font-size: 0.76rem;">
+                        <span>New ${usTax.tax_year} Excess DE FTC Carryforward (10-yr)</span>
+                        <span class="de-tax-val">${formatCurrency(usTax.ftc_excess_carryforward_usd)}</span>
+                    </div>` : ''}
+                </div>
+
+                <div class="de-tax-summary-box">
+                    <div class="de-tax-row highlight">
+                        <span>Net US Federal Tax Owed (${Number(usTax.net_effective_rate).toFixed(1)}% eff.)</span>
+                        <span class="de-tax-val" style="color: #7dd3fc;">${formatCurrency(usTax.net_tax_usd)} (≈ ${formatEur(usTax.net_tax_eur)})</span>
+                    </div>
+                    <div class="de-tax-row" style="font-size: 0.76rem;">
+                        <span>Coupled US ↔ DE solver</span>
+                        <span class="de-tax-val">${usTax.coupled_converged ? 'Converged' : 'Max iter.'} in ${usTax.coupled_iterations} step${usTax.coupled_iterations === 1 ? '' : 's'}</span>
+                    </div>
+                </div>
+
+                ${carryforwardHtml}
+
+                <div class="de-tax-note">
+                    Assumes single filing status, age 52, no children, no US state tax, ${formatCurrency(usTax.standard_deduction_usd)} standard deduction, 100% US-source equities/ETFs, ${qdPct}% qualified dividends, ${stcgPct}% short-term capital gains, and Form 1116 accrued method. Estimate only — not tax advice.
+                </div>
+            `;
+
+            modal.classList.add('show');
+        }
+
+        function closeUsTaxModal() {
+            const modal = document.getElementById('usTaxModal');
+            if (modal) modal.classList.remove('show');
+        }
+
+        function openCombinedTaxModal() {
+            const combined = currentCombinedTaxSummary;
+            if (!combined) return;
+            const modal = document.getElementById('combinedTaxModal');
+            const subtitle = document.getElementById('combinedTaxModalSubtitle');
+            const body = document.getElementById('combinedTaxModalBody');
+            if (!modal || !body) return;
+
+            if (subtitle) {
+                subtitle.textContent = `Tax Year ${combined.tax_year} · Coupled US–Germany Treaty Equilibrium (Art. 23)`;
+            }
+
+            const fxRateText = `1 USD = ${Number(combined.usd_to_eur_rate).toFixed(4)} EUR`;
+            const fxRangeText = (combined.fx_start_date && combined.fx_end_date && combined.fx_days)
+                ? ` (${combined.fx_start_date} – ${combined.fx_end_date}, ${combined.fx_days}d)`
+                : '';
+            const fxBadgeText = combined.fx_is_fallback
+                ? `Fallback Frankfurter Rate: ${fxRateText}`
+                : `Avg ${combined.tax_year} Frankfurter Rate: ${fxRateText}${fxRangeText}`;
+
+            const hasGkv = Number(combined.de_gkv_assessed_eur || 0) > 0;
+
+            body.innerHTML = `
+                <div class="de-tax-fx-pill${combined.fx_is_fallback ? ' is-fallback' : ''}">
+                    <span>💱</span>
+                    <span>${escHtml(fxBadgeText)}</span>
+                </div>
+
+                <div class="de-tax-waterfall">
+                    <div class="de-tax-row">
+                        <span>Net US Federal Tax (after Form 1116 FTC)</span>
+                        <span class="de-tax-val">${formatCurrency(combined.us_net_tax_usd)} (≈ ${formatEur(combined.us_net_tax_eur)})</span>
+                    </div>
+                    <div class="de-tax-row">
+                        <span>Net DE Income Tax + Soli (after US credit)</span>
+                        <span class="de-tax-val">${formatEur(combined.de_net_tax_eur)} (≈ ${formatCurrency(combined.de_net_tax_usd)})</span>
+                    </div>
+                    <div class="de-tax-divider"></div>
+                    <div class="de-tax-row highlight">
+                        <span>Combined Net Income Tax (${Number(combined.combined_effective_rate).toFixed(1)}% eff.)</span>
+                        <span class="de-tax-val" style="color: #f9a8d4;">${formatCurrency(combined.total_tax_usd)} (≈ ${formatEur(combined.total_tax_eur)})</span>
+                    </div>
+                </div>
+
+                ${hasGkv ? `
+                <div class="de-tax-summary-box">
+                    <div class="de-tax-row">
+                        <span>DE Voluntary Health Ins. (TK GKV + PV assessed)</span>
+                        <span class="de-tax-val">${formatEur(combined.de_gkv_assessed_eur)} (≈ ${formatCurrency(combined.de_gkv_assessed_usd)})</span>
+                    </div>
+                    <div class="de-tax-divider"></div>
+                    <div class="de-tax-row highlight">
+                        <span>Total Statutory Burden (Taxes + GKV)</span>
+                        <span class="de-tax-val" style="color: #6ee7b7;">${formatCurrency(combined.total_tax_and_gkv_usd)} (≈ ${formatEur(combined.total_tax_and_gkv_eur)})</span>
+                    </div>
+                </div>` : ''}
+
+                <div class="de-tax-note">
+                    Solved iteratively (${combined.coupled_converged ? 'converged' : 'max iterations'} in ${combined.coupled_iterations} step${combined.coupled_iterations === 1 ? '' : 's'}) using US–Germany Treaty Articles 10, 13(5), and 23(4), § 34c EStG / § 20 InvStG, and US Form 1116 accrued method. Effective rate is measured against gross US taxable income (${formatCurrency(combined.gross_us_income_usd)}). Estimate only — not tax advice.
+                </div>
+            `;
+
+            modal.classList.add('show');
+        }
+
+        function closeCombinedTaxModal() {
+            const modal = document.getElementById('combinedTaxModal');
             if (modal) modal.classList.remove('show');
         }
 
