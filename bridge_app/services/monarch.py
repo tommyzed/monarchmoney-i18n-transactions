@@ -15,6 +15,20 @@ _CASHFLOW_SUMMARY_CACHE: TTLCache = TTLCache(maxsize=64, ttl=300)
 _CATEGORIES_CACHE: TTLCache = TTLCache(maxsize=32, ttl=300)
 _TAGS_CACHE: TTLCache = TTLCache(maxsize=32, ttl=300)
 
+DEFAULT_MONARCH_TIMEOUT = 30
+
+
+def _get_monarch_timeout() -> int:
+    """Return configured Monarch API timeout in seconds, falling back to DEFAULT_MONARCH_TIMEOUT."""
+    raw = os.getenv("MONARCH_API_TIMEOUT", "").strip()
+    if not raw:
+        return DEFAULT_MONARCH_TIMEOUT
+    try:
+        value = int(raw)
+        return value if value > 0 else DEFAULT_MONARCH_TIMEOUT
+    except ValueError:
+        return DEFAULT_MONARCH_TIMEOUT
+
 
 async def _get_accounts_cached(mm: MonarchMoney, force_refresh: bool = False):
     if isinstance(mm, MonarchMoney):
@@ -88,7 +102,7 @@ async def get_monarch_client(db: AsyncSession, user_id: int):
     if not creds:
         raise ValueError("No credentials found for user")
 
-    mm = MonarchMoney()
+    mm = MonarchMoney(timeout=_get_monarch_timeout())
 
     # --- Strategy 1: Cookie-based auth (NEW — Monarch security update 2025) ---
     # Restores the cookie jar captured at login time (csrftoken + session cookie).

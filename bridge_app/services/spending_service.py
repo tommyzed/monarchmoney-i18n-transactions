@@ -2,6 +2,7 @@ import asyncio
 import logging
 import math
 import re
+import time
 from typing import Optional, Dict, Any
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
@@ -1190,22 +1191,377 @@ async def get_or_create_spending_report(
     return res.scalars().first()
 
 
+DEFAULT_TRANSACTION_PAGE_CONCURRENCY = 4
+
+
 async def _retry_monarch_call(func, *args, max_retries=4, initial_delay=1.5, **kwargs):
     """Execute a Monarch API call with automatic retries on transient errors."""
     delay = initial_delay
     last_err = None
+    func_name = getattr(func, "__name__", str(func))
+    offset_ctx = f" (offset={kwargs['offset']})" if "offset" in kwargs else ""
     for attempt in range(1, max_retries + 1):
         try:
             return await func(*args, **kwargs)
         except Exception as e:
             last_err = e
+            err_detail = f"{type(e).__name__}: {e}" if str(e) else type(e).__name__
             logger.warning(
-                f"Monarch call {func.__name__} attempt {attempt}/{max_retries} failed: {e}. Retrying in {delay:.1f}s..."
+                f"Monarch call {func_name}{offset_ctx} attempt {attempt}/{max_retries} failed: {err_detail}. Retrying in {delay:.1f}s..."
             )
             if attempt < max_retries:
                 await asyncio.sleep(delay)
                 delay *= 2
     raise last_err
+
+
+async def fetch_and_compute_spending_report(
+    mm,
+    start_date: str,
+    end_date: str,
+    include_hidden: bool = False,
+    page_concurrency: int = DEFAULT_TRANSACTION_PAGE_CONCURRENCY,
+) -> Dict[str, Any]:
+    """
+    Fetch categories, accounts, cash flow aggregates, and paginated transactions
+    from Monarch Money with bounded concurrency and retries, then compute the
+    spending report payload.
+    """
+    # 1. Read Categories, Accounts, and Cash Flow Aggregates concurrently (READ-ONLY)
+    t_meta = time.monotonic()
+    logger.info(
+        f"Fetching categories, accounts, and cashflow ({start_date} to {end_date})..."
+    )
+    cat_res, accounts_res, cashflow_res = await asyncio.gather(
+        _retry_monarch_call(mm.get_transaction_categories),
+        _retry_monarch_call(mm.get_accounts),
+        _retry_monarch_call(
+            mm.get_cashflow, start_date=start_date, end_date=end_date
+        ),
+    )
+    categories_map = {c["id"]: c for c in cat_res.get("categories", [])}
+    accounts_map = {acc["id"]: acc for acc in accounts_res.get("accounts", [])}
+    summary_list = cashflow_res.get("summary", [])
+    server_sum = summary_list[0].get("summary", {}) if summary_list else {}
+    by_group_list = cashflow_res.get("byCategoryGroup", [])
+    logger.info(
+        f"Fetched metadata in {time.monotonic() - t_meta:.2f}s "
+        f"({len(categories_map)} categories, {len(accounts_map)} accounts, "
+        f"{len(by_group_list)} cashflow groups)"
+    )
+
+    server_group_aggregates = []
+    for item in by_group_list:
+        group = item.get("groupBy", {}).get("categoryGroup", {})
+        g_sum = item.get("summary", {}).get("sum", 0.0)
+        server_group_aggregates.append(
+            {
+                "name": group.get("name") or UNCATEGORIZED,
+                "type": group.get("type") or "other",
+                "amount": (
+                    abs(g_sum)
+                    if (group.get("type") == "expense" and g_sum < 0)
+                    else g_sum
+                ),
+                "raw_sum": g_sum,
+            }
+        )
+
+    # 2. Read Itemized Transactions (READ-ONLY)
+    limit = 100
+    hidden_filter = None if include_hidden else False
+
+    t_tx_start = time.monotonic()
+    logger.info(
+        f"Fetching transactions page 1 (offset=0, limit={limit}, "
+        f"hidden_from_reports={hidden_filter})..."
+    )
+    first_res = await _retry_monarch_call(
+        mm.get_transactions,
+        start_date=start_date,
+        end_date=end_date,
+        hidden_from_reports=hidden_filter,
+        limit=limit,
+        offset=0,
+    )
+    first_data = first_res.get("allTransactions", {})
+    total_count = first_data.get("totalCount", 0)
+    all_txs = list(first_data.get("results", []))
+    total_pages = max(1, math.ceil(total_count / limit)) if total_count > 0 else 1
+    logger.info(
+        f"Fetched page 1/{total_pages} (offset=0): {len(all_txs)} txs "
+        f"(totalCount={total_count}) in {time.monotonic() - t_tx_start:.2f}s"
+    )
+
+    if total_count > limit:
+        remaining_offsets = list(range(limit, total_count, limit))
+        effective_concurrency = max(1, page_concurrency)
+        page_sem = asyncio.Semaphore(effective_concurrency)
+        completed_pages = 1
+        logger.info(
+            f"Fetching {len(remaining_offsets)} remaining transaction pages "
+            f"(offsets {remaining_offsets[0]}..{remaining_offsets[-1]}, "
+            f"concurrency={effective_concurrency})..."
+        )
+
+        async def _fetch_page(page_num: int, off: int):
+            nonlocal completed_pages
+            async with page_sem:
+                t_page = time.monotonic()
+                res = await _retry_monarch_call(
+                    mm.get_transactions,
+                    start_date=start_date,
+                    end_date=end_date,
+                    hidden_from_reports=hidden_filter,
+                    limit=limit,
+                    offset=off,
+                )
+                page_txs = res.get("allTransactions", {}).get("results", [])
+                completed_pages += 1
+                logger.info(
+                    f"Fetched page {page_num}/{total_pages} (offset={off}): "
+                    f"{len(page_txs)} txs in {time.monotonic() - t_page:.2f}s "
+                    f"[{completed_pages}/{total_pages} pages done]"
+                )
+                return res
+
+        tasks = [
+            _fetch_page(idx, off)
+            for idx, off in enumerate(remaining_offsets, start=2)
+        ]
+        pages = await asyncio.gather(*tasks)
+        for page in pages:
+            all_txs.extend(page.get("allTransactions", {}).get("results", []))
+        logger.info(
+            f"Finished fetching {len(all_txs)} transactions across {total_pages} pages "
+            f"in {time.monotonic() - t_tx_start:.2f}s"
+        )
+
+    # 3. Aggregate Calculations
+    t_agg = time.monotonic()
+    itemized_expense_total = 0.0
+    itemized_income_total = 0.0
+    itemized_transfers_total = 0.0
+    itemized_taxable_earnings_total = 0.0
+    itemized_de_taxable_income_total = 0.0
+    taxable_earnings_breakdown = {
+        "dividends": 0.0,
+        "capital_gains": 0.0,
+        "interest": 0.0,
+        "wages_bonus": 0.0,
+    }
+    de_taxable_income_breakdown = {
+        "dividends": 0.0,
+        "capital_gains": 0.0,
+    }
+
+    categorized_breakdown = {}
+    category_group_breakdown = {}
+    category_to_group_map = {}
+    category_ids_map: Dict[str, str] = {}
+    expense_offset_categories: set[str] = set()
+    expense_offset_groups: set[str] = set()
+    monthly_breakdown = {}
+    monthly_category_group_breakdown = {}
+    monthly_categorized_breakdown = {}
+
+    # Pre-populate category -> group mapping from categories dictionary
+    for c in cat_res.get("categories", []):
+        c_id = str(c.get("id") or "")
+        c_name = c.get("name")
+        g = c.get("group") or {}
+        g_id = str(g.get("id") or "")
+        g_name = g.get("name")
+        if c_name and g_name:
+            category_to_group_map[c_name] = g_name
+        if c_name and c_id:
+            category_ids_map[c_name] = c_id
+        if g_name and is_expense_offset_match(group_id=g_id, group_name=g_name):
+            expense_offset_groups.add(g_name)
+        if c_name and is_expense_offset_match(cat_id=c_id, group_id=g_id, group_name=g_name):
+            expense_offset_categories.add(c_name)
+
+    for tx in all_txs:
+        amount = tx.get("amount", 0.0)
+        tx_date = tx.get("date", "")
+        month_key = tx_date[:7] if tx_date else "Unknown"
+        cat_info = tx.get("category") or {}
+        cat_id = cat_info.get("id")
+
+        full_cat = categories_map.get(cat_id, {})
+        cat_name = full_cat.get("name") or cat_info.get("name") or UNCATEGORIZED
+        group = full_cat.get("group") or {}
+        group_id_str = str(group.get("id") or "")
+        group_name = group.get("name") or "Other"
+        group_type = group.get("type", "unknown")
+
+        if cat_name and group_name:
+            category_to_group_map[cat_name] = group_name
+
+        # Taxable Earnings calculation:
+        # Match "Interest", "Dividends", "Capital Gains", "Paychecks", or "Bonus"
+        # in non-credit, non-retirement, non-tax-sheltered accounts.
+        cat_name_clean = (cat_name or "").strip().lower()
+        tx_acc = tx.get("account") or {}
+        acc_id = tx_acc.get("id")
+        full_acc = accounts_map.get(acc_id) or tx_acc
+
+        if (
+            cat_name_clean in TAXABLE_EARNINGS_CATEGORIES
+            and is_taxable_earnings_account(full_acc)
+        ):
+            if group_type == "income" or amount > 0:
+                itemized_taxable_earnings_total += amount
+                if cat_name_clean in ("dividends", "dividend"):
+                    taxable_earnings_breakdown["dividends"] += amount
+                elif cat_name_clean in ("capital gains", "capital gain"):
+                    taxable_earnings_breakdown["capital_gains"] += amount
+                elif cat_name_clean == "interest":
+                    taxable_earnings_breakdown["interest"] += amount
+                elif cat_name_clean in (
+                    "paychecks",
+                    "paycheck",
+                    "bonus",
+                    "bonuses",
+                ):
+                    taxable_earnings_breakdown["wages_bonus"] += amount
+
+        # DE Taxable Income: total transactions matching specified accounts and categories
+        acc_id_str = str(acc_id or "")
+        cat_id_str = str(cat_id or "")
+        if cat_name and cat_id_str:
+            category_ids_map[cat_name] = cat_id_str
+
+        is_offset_tx = is_expense_offset_match(
+            cat_id=cat_id_str, group_id=group_id_str, group_name=group_name
+        )
+        if is_offset_tx:
+            if cat_name:
+                expense_offset_categories.add(cat_name)
+            if group_name and is_expense_offset_match(
+                group_id=group_id_str, group_name=group_name
+            ):
+                expense_offset_groups.add(group_name)
+
+        if (
+            acc_id_str in DE_TAXABLE_INCOME_ACCOUNT_IDS
+            and cat_id_str in DE_TAXABLE_INCOME_CATEGORY_IDS
+        ):
+            itemized_de_taxable_income_total += amount
+            if cat_id_str == DE_DIVIDENDS_CATEGORY_ID:
+                de_taxable_income_breakdown["dividends"] += amount
+            elif cat_id_str == DE_CAPITAL_GAINS_CATEGORY_ID:
+                de_taxable_income_breakdown["capital_gains"] += amount
+
+        if (
+            is_offset_tx
+            or group_type == "expense"
+            or (group_type not in ("income", "transfer") and amount < 0)
+        ):
+            expense_val = -amount
+            itemized_expense_total += expense_val
+            categorized_breakdown[cat_name] = (
+                categorized_breakdown.get(cat_name, 0.0) + expense_val
+            )
+            category_group_breakdown[group_name] = (
+                category_group_breakdown.get(group_name, 0.0) + expense_val
+            )
+            monthly_breakdown[month_key] = (
+                monthly_breakdown.get(month_key, 0.0) + expense_val
+            )
+            if month_key not in monthly_category_group_breakdown:
+                monthly_category_group_breakdown[month_key] = {}
+            monthly_category_group_breakdown[month_key][group_name] = (
+                monthly_category_group_breakdown[month_key].get(group_name, 0.0)
+                + expense_val
+            )
+            if month_key not in monthly_categorized_breakdown:
+                monthly_categorized_breakdown[month_key] = {}
+            monthly_categorized_breakdown[month_key][cat_name] = (
+                monthly_categorized_breakdown[month_key].get(cat_name, 0.0)
+                + expense_val
+            )
+        elif group_type == "income" or (
+            group_type not in ("expense", "transfer") and amount >= 0
+        ):
+            itemized_income_total += amount
+        elif group_type == "transfer":
+            itemized_transfers_total += amount
+
+    sum_expense = abs(server_sum.get("sumExpense") or 0.0)
+    sum_income = server_sum.get("sumIncome") or 0.0
+    sum_savings = server_sum.get("savings") or 0.0
+    sum_savings_rate = server_sum.get("savingsRate") or 0.0
+    cc_fees_vs_benefits = compute_cc_fees_vs_benefits(all_txs, accounts_map)
+    logger.info(
+        f"Aggregated {len(all_txs)} transactions across {len(categorized_breakdown)} "
+        f"categories and {len(monthly_breakdown)} months in {time.monotonic() - t_agg:.2f}s"
+    )
+
+    taxable_earnings_breakdown_rounded = {
+        k: _round_currency(v) for k, v in taxable_earnings_breakdown.items()
+    }
+    de_taxable_income_breakdown_rounded = {
+        k: _round_currency(v) for k, v in de_taxable_income_breakdown.items()
+    }
+    sorted_offset_categories = sorted(expense_offset_categories)
+    sorted_offset_groups = sorted(expense_offset_groups)
+    rounded_taxable_earnings = round(itemized_taxable_earnings_total, 2)
+    rounded_de_taxable_income = round(itemized_de_taxable_income_total, 2)
+
+    summary = {
+        "total_expense": sum_expense,
+        "total_income": sum_income,
+        "net_savings": sum_savings,
+        "savings_rate": sum_savings_rate,
+        "taxable_earnings": rounded_taxable_earnings,
+        "de_taxable_income": rounded_de_taxable_income,
+        "taxable_earnings_breakdown": taxable_earnings_breakdown_rounded,
+        "de_taxable_income_breakdown": de_taxable_income_breakdown_rounded,
+        "itemized_expense": itemized_expense_total,
+        "itemized_income": itemized_income_total,
+        "itemized_transfers": itemized_transfers_total,
+        "total_transactions": len(all_txs),
+        "category_ids": category_ids_map,
+        "expense_offset_categories": sorted_offset_categories,
+        "expense_offset_groups": sorted_offset_groups,
+        "cc_fees_vs_benefits": cc_fees_vs_benefits,
+    }
+
+    return {
+        "period": {"start_date": start_date, "end_date": end_date},
+        "include_hidden": include_hidden,
+        "total_transactions": len(all_txs),
+        "summary": summary,
+        "server_summary": {
+            "total_expense": sum_expense,
+            "total_income": sum_income,
+            "net_savings": sum_savings,
+            "savings_rate": sum_savings_rate,
+            "taxable_earnings": rounded_taxable_earnings,
+            "de_taxable_income": rounded_de_taxable_income,
+        },
+        "itemized_summary": {
+            "total_expense": itemized_expense_total,
+            "total_income": itemized_income_total,
+            "total_transfers": itemized_transfers_total,
+            "taxable_earnings": rounded_taxable_earnings,
+            "de_taxable_income": rounded_de_taxable_income,
+            "taxable_earnings_breakdown": taxable_earnings_breakdown_rounded,
+            "de_taxable_income_breakdown": de_taxable_income_breakdown_rounded,
+            "category_ids": category_ids_map,
+            "expense_offset_categories": sorted_offset_categories,
+            "expense_offset_groups": sorted_offset_groups,
+            "cc_fees_vs_benefits": cc_fees_vs_benefits,
+        },
+        "server_group_aggregates": server_group_aggregates,
+        "category_groups": category_group_breakdown,
+        "category_to_group": category_to_group_map,
+        "categories": categorized_breakdown,
+        "monthly_spending": monthly_breakdown,
+        "monthly_category_groups": monthly_category_group_breakdown,
+        "monthly_categories": monthly_categorized_breakdown,
+    }
 
 
 async def calculate_and_save_spending_report(
@@ -1256,260 +1612,21 @@ async def calculate_and_save_spending_report(
 
         try:
             mm = await get_monarch_client(db, resolved_user_id)
-
-            # 3. Read Categories, Accounts, and Cash Flow Aggregates concurrently (READ-ONLY)
-            cat_res, accounts_res, cashflow_res = await asyncio.gather(
-                _retry_monarch_call(mm.get_transaction_categories),
-                _retry_monarch_call(mm.get_accounts),
-                _retry_monarch_call(
-                    mm.get_cashflow, start_date=start_date, end_date=end_date
-                ),
-            )
-            categories_map = {c["id"]: c for c in cat_res.get("categories", [])}
-            accounts_map = {acc["id"]: acc for acc in accounts_res.get("accounts", [])}
-            summary_list = cashflow_res.get("summary", [])
-            server_sum = summary_list[0].get("summary", {}) if summary_list else {}
-
-            server_group_aggregates = []
-            for item in cashflow_res.get("byCategoryGroup", []):
-                group = item.get("groupBy", {}).get("categoryGroup", {})
-                g_sum = item.get("summary", {}).get("sum", 0.0)
-                server_group_aggregates.append(
-                    {
-                        "name": group.get("name") or UNCATEGORIZED,
-                        "type": group.get("type") or "other",
-                        "amount": (
-                            abs(g_sum)
-                            if (group.get("type") == "expense" and g_sum < 0)
-                            else g_sum
-                        ),
-                        "raw_sum": g_sum,
-                    }
-                )
-
-            # 5. Read Itemized Transactions (READ-ONLY)
-            limit = 100
-            hidden_filter = None if include_hidden else False
-
-            first_res = await _retry_monarch_call(
-                mm.get_transactions,
+            computed = await fetch_and_compute_spending_report(
+                mm,
                 start_date=start_date,
                 end_date=end_date,
-                hidden_from_reports=hidden_filter,
-                limit=limit,
-                offset=0,
+                include_hidden=include_hidden,
             )
-            first_data = first_res.get("allTransactions", {})
-            total_count = first_data.get("totalCount", 0)
-            all_txs = list(first_data.get("results", []))
 
-            if total_count > limit:
-                remaining_offsets = range(limit, total_count, limit)
-                page_sem = asyncio.Semaphore(5)
-
-                async def _fetch_page(off: int):
-                    async with page_sem:
-                        return await _retry_monarch_call(
-                            mm.get_transactions,
-                            start_date=start_date,
-                            end_date=end_date,
-                            hidden_from_reports=hidden_filter,
-                            limit=limit,
-                            offset=off,
-                        )
-
-                tasks = [_fetch_page(off) for off in remaining_offsets]
-                pages = await asyncio.gather(*tasks)
-                for page in pages:
-                    all_txs.extend(page.get("allTransactions", {}).get("results", []))
-
-            # 6. Aggregate Calculations
-            itemized_expense_total = 0.0
-            itemized_income_total = 0.0
-            itemized_transfers_total = 0.0
-            itemized_taxable_earnings_total = 0.0
-            itemized_de_taxable_income_total = 0.0
-            taxable_earnings_breakdown = {
-                "dividends": 0.0,
-                "capital_gains": 0.0,
-                "interest": 0.0,
-                "wages_bonus": 0.0,
-            }
-            de_taxable_income_breakdown = {
-                "dividends": 0.0,
-                "capital_gains": 0.0,
-            }
-
-            categorized_breakdown = {}
-            category_group_breakdown = {}
-            category_to_group_map = {}
-            category_ids_map: Dict[str, str] = {}
-            expense_offset_categories: set[str] = set()
-            expense_offset_groups: set[str] = set()
-            monthly_breakdown = {}
-            monthly_category_group_breakdown = {}
-            monthly_categorized_breakdown = {}
-
-            # Pre-populate category -> group mapping from categories dictionary
-            for c in cat_res.get("categories", []):
-                c_id = str(c.get("id") or "")
-                c_name = c.get("name")
-                g = c.get("group") or {}
-                g_id = str(g.get("id") or "")
-                g_name = g.get("name")
-                if c_name and g_name:
-                    category_to_group_map[c_name] = g_name
-                if c_name and c_id:
-                    category_ids_map[c_name] = c_id
-                if g_name and is_expense_offset_match(group_id=g_id, group_name=g_name):
-                    expense_offset_groups.add(g_name)
-                if c_name and is_expense_offset_match(cat_id=c_id, group_id=g_id, group_name=g_name):
-                    expense_offset_categories.add(c_name)
-
-            for tx in all_txs:
-                amount = tx.get("amount", 0.0)
-                tx_date = tx.get("date", "")
-                month_key = tx_date[:7] if tx_date else "Unknown"
-                cat_info = tx.get("category") or {}
-                cat_id = cat_info.get("id")
-
-                full_cat = categories_map.get(cat_id, {})
-                cat_name = full_cat.get("name") or cat_info.get("name") or UNCATEGORIZED
-                group = full_cat.get("group") or {}
-                group_id_str = str(group.get("id") or "")
-                group_name = group.get("name") or "Other"
-                group_type = group.get("type", "unknown")
-
-                if cat_name and group_name:
-                    category_to_group_map[cat_name] = group_name
-
-                # Taxable Earnings calculation:
-                # Match "Interest", "Dividends", "Capital Gains", "Paychecks", or "Bonus"
-                # in non-credit, non-retirement, non-tax-sheltered accounts.
-                cat_name_clean = (cat_name or "").strip().lower()
-                tx_acc = tx.get("account") or {}
-                acc_id = tx_acc.get("id")
-                full_acc = accounts_map.get(acc_id) or tx_acc
-
-                if (
-                    cat_name_clean in TAXABLE_EARNINGS_CATEGORIES
-                    and is_taxable_earnings_account(full_acc)
-                ):
-                    if group_type == "income" or amount > 0:
-                        itemized_taxable_earnings_total += amount
-                        if cat_name_clean in ("dividends", "dividend"):
-                            taxable_earnings_breakdown["dividends"] += amount
-                        elif cat_name_clean in ("capital gains", "capital gain"):
-                            taxable_earnings_breakdown["capital_gains"] += amount
-                        elif cat_name_clean == "interest":
-                            taxable_earnings_breakdown["interest"] += amount
-                        elif cat_name_clean in (
-                            "paychecks",
-                            "paycheck",
-                            "bonus",
-                            "bonuses",
-                        ):
-                            taxable_earnings_breakdown["wages_bonus"] += amount
-
-                # DE Taxable Income: total transactions matching specified accounts and categories
-                acc_id_str = str(acc_id or "")
-                cat_id_str = str(cat_id or "")
-                if cat_name and cat_id_str:
-                    category_ids_map[cat_name] = cat_id_str
-
-                is_offset_tx = is_expense_offset_match(
-                    cat_id=cat_id_str, group_id=group_id_str, group_name=group_name
-                )
-                if is_offset_tx:
-                    if cat_name:
-                        expense_offset_categories.add(cat_name)
-                    if group_name and is_expense_offset_match(
-                        group_id=group_id_str, group_name=group_name
-                    ):
-                        expense_offset_groups.add(group_name)
-
-                if (
-                    acc_id_str in DE_TAXABLE_INCOME_ACCOUNT_IDS
-                    and cat_id_str in DE_TAXABLE_INCOME_CATEGORY_IDS
-                ):
-                    itemized_de_taxable_income_total += amount
-                    if cat_id_str == DE_DIVIDENDS_CATEGORY_ID:
-                        de_taxable_income_breakdown["dividends"] += amount
-                    elif cat_id_str == DE_CAPITAL_GAINS_CATEGORY_ID:
-                        de_taxable_income_breakdown["capital_gains"] += amount
-
-                if (
-                    is_offset_tx
-                    or group_type == "expense"
-                    or (group_type not in ("income", "transfer") and amount < 0)
-                ):
-                    expense_val = -amount
-                    itemized_expense_total += expense_val
-                    categorized_breakdown[cat_name] = (
-                        categorized_breakdown.get(cat_name, 0.0) + expense_val
-                    )
-                    category_group_breakdown[group_name] = (
-                        category_group_breakdown.get(group_name, 0.0) + expense_val
-                    )
-                    monthly_breakdown[month_key] = (
-                        monthly_breakdown.get(month_key, 0.0) + expense_val
-                    )
-                    if month_key not in monthly_category_group_breakdown:
-                        monthly_category_group_breakdown[month_key] = {}
-                    monthly_category_group_breakdown[month_key][group_name] = (
-                        monthly_category_group_breakdown[month_key].get(group_name, 0.0)
-                        + expense_val
-                    )
-                    if month_key not in monthly_categorized_breakdown:
-                        monthly_categorized_breakdown[month_key] = {}
-                    monthly_categorized_breakdown[month_key][cat_name] = (
-                        monthly_categorized_breakdown[month_key].get(cat_name, 0.0)
-                        + expense_val
-                    )
-                elif group_type == "income" or (
-                    group_type not in ("expense", "transfer") and amount >= 0
-                ):
-                    itemized_income_total += amount
-                elif group_type == "transfer":
-                    itemized_transfers_total += amount
-
-            sum_expense = abs(server_sum.get("sumExpense") or 0.0)
-            sum_income = server_sum.get("sumIncome") or 0.0
-            sum_savings = server_sum.get("savings") or 0.0
-            sum_savings_rate = server_sum.get("savingsRate") or 0.0
-            cc_fees_vs_benefits = compute_cc_fees_vs_benefits(all_txs, accounts_map)
-
-            # 7. Update and Commit Report Record
-            report.summary = {
-                "total_expense": sum_expense,
-                "total_income": sum_income,
-                "net_savings": sum_savings,
-                "savings_rate": sum_savings_rate,
-                "taxable_earnings": round(itemized_taxable_earnings_total, 2),
-                "de_taxable_income": round(itemized_de_taxable_income_total, 2),
-                "taxable_earnings_breakdown": {
-                    k: _round_currency(v) for k, v in taxable_earnings_breakdown.items()
-                },
-                "de_taxable_income_breakdown": {
-                    k: _round_currency(v)
-                    for k, v in de_taxable_income_breakdown.items()
-                },
-                "itemized_expense": itemized_expense_total,
-                "itemized_income": itemized_income_total,
-                "itemized_transfers": itemized_transfers_total,
-                "total_transactions": len(all_txs),
-                "category_ids": category_ids_map,
-                "expense_offset_categories": sorted(expense_offset_categories),
-                "expense_offset_groups": sorted(expense_offset_groups),
-                "cc_fees_vs_benefits": cc_fees_vs_benefits,
-            }
-
-            report.category_groups = category_group_breakdown
-            report.categories = categorized_breakdown
-            report.category_to_group = category_to_group_map
-            report.monthly_spending = monthly_breakdown
-            report.monthly_category_groups = monthly_category_group_breakdown
-            report.monthly_categories = monthly_categorized_breakdown
+            # Update and Commit Report Record
+            report.summary = computed["summary"]
+            report.category_groups = computed["category_groups"]
+            report.categories = computed["categories"]
+            report.category_to_group = computed["category_to_group"]
+            report.monthly_spending = computed["monthly_spending"]
+            report.monthly_category_groups = computed["monthly_category_groups"]
+            report.monthly_categories = computed["monthly_categories"]
             report.sync_status = "ready"
             report.error_message = None
 
@@ -1530,6 +1647,6 @@ async def calculate_and_save_spending_report(
                 f"Error calculating spending report for {year}: {e}", exc_info=True
             )
             report.sync_status = "error"
-            report.error_message = str(e)
+            report.error_message = str(e) or type(e).__name__
             await db.commit()
             raise e

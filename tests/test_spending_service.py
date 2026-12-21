@@ -1408,3 +1408,441 @@ async def test_spending_api_coupled_us_de_tax_estimates():
                 2,
             )
             assert fx_mock.call_count == 1
+
+
+async def test_script_fetch_spending_report_retries_paginated_timeout():
+    mock_categories = {
+        "categories": [
+            {
+                "id": "cat_exp",
+                "name": "Groceries",
+                "group": {"id": "grp_exp", "name": "Food", "type": "expense"},
+            }
+        ]
+    }
+    mock_accounts = {"accounts": []}
+    mock_cashflow = {
+        "summary": [
+            {
+                "summary": {
+                    "sumExpense": -300.0,
+                    "sumIncome": 0.0,
+                    "savings": -300.0,
+                    "savingsRate": 0.0,
+                }
+            }
+        ],
+        "byCategoryGroup": [],
+    }
+
+    attempts_by_offset: dict[int, int] = {}
+
+    async def fake_get_transactions(
+        start_date, end_date, hidden_from_reports, limit, offset
+    ):
+        attempts_by_offset[offset] = attempts_by_offset.get(offset, 0) + 1
+        if offset == 100 and attempts_by_offset[offset] == 1:
+            raise TimeoutError()
+        return {
+            "allTransactions": {
+                "totalCount": 250,
+                "results": [
+                    {
+                        "date": "2026-06-01",
+                        "amount": -100.0,
+                        "category": {"id": "cat_exp", "name": "Groceries"},
+                        "account": {"id": "acc_1", "displayName": "Checking"},
+                        "tags": [],
+                    }
+                ],
+            }
+        }
+
+    mock_mm = SimpleNamespace(
+        get_transaction_categories=AsyncMock(return_value=mock_categories),
+        get_accounts=AsyncMock(return_value=mock_accounts),
+        get_cashflow=AsyncMock(return_value=mock_cashflow),
+        get_transactions=fake_get_transactions,
+    )
+
+    with (
+        patch(
+            "scripts.spending_report.get_latest_credentials",
+            new=AsyncMock(return_value=SimpleNamespace(id=1)),
+        ),
+        patch(
+            "scripts.spending_report.get_monarch_client",
+            new=AsyncMock(return_value=mock_mm),
+        ),
+        patch("bridge_app.services.spending_service.asyncio.sleep", new=AsyncMock()),
+    ):
+        result = await spending_report_script.fetch_spending_report(
+            start_date="2026-01-01",
+            end_date="2026-12-31",
+            save_db=False,
+        )
+
+    assert attempts_by_offset[0] == 1
+    assert attempts_by_offset[100] == 2
+    assert attempts_by_offset[200] == 1
+    assert result["total_transactions"] == 3
+    assert result["itemized_summary"]["total_expense"] == 300.0
+
+
+async def test_fetch_and_compute_spending_report_enforces_page_concurrency():
+    import asyncio as _asyncio
+    from bridge_app.services.spending_service import fetch_and_compute_spending_report
+
+    mock_categories = {"categories": []}
+    mock_accounts = {"accounts": []}
+    mock_cashflow = {
+        "summary": [
+            {
+                "summary": {
+                    "sumExpense": 0.0,
+                    "sumIncome": 0.0,
+                    "savings": 0.0,
+                    "savingsRate": 0.0,
+                }
+            }
+        ],
+        "byCategoryGroup": [],
+    }
+
+    in_flight = 0
+    max_in_flight = 0
+    page_concurrency = 3
+    total_count = 1200
+
+    async def fake_get_transactions(
+        start_date, end_date, hidden_from_reports, limit, offset
+    ):
+        nonlocal in_flight, max_in_flight
+        in_flight += 1
+        max_in_flight = max(max_in_flight, in_flight)
+        await _asyncio.sleep(0.01)
+        in_flight -= 1
+        return {
+            "allTransactions": {
+                "totalCount": total_count,
+                "results": [
+                    {
+                        "date": "2026-01-01",
+                        "amount": -1.0,
+                        "category": {},
+                        "account": {},
+                        "tags": [],
+                    }
+                ],
+            }
+        }
+
+    mock_mm = SimpleNamespace(
+        get_transaction_categories=AsyncMock(return_value=mock_categories),
+        get_accounts=AsyncMock(return_value=mock_accounts),
+        get_cashflow=AsyncMock(return_value=mock_cashflow),
+        get_transactions=fake_get_transactions,
+    )
+
+    computed = await fetch_and_compute_spending_report(
+        mock_mm,
+        start_date="2026-01-01",
+        end_date="2026-12-31",
+        include_hidden=False,
+        page_concurrency=page_concurrency,
+    )
+
+    assert computed["total_transactions"] == 12
+    assert max_in_flight <= page_concurrency
+    assert max_in_flight > 1
+
+
+async def test_script_fetch_spending_report_save_db_persists_tax_breakdowns():
+    from sqlalchemy.future import select
+    from bridge_app.database import AsyncSessionLocal
+    from bridge_app.models import SpendingReport
+
+    de_acc_id = next(iter(DE_TAXABLE_INCOME_ACCOUNT_IDS))
+    mock_categories = {
+        "categories": [
+            {
+                "id": DE_DIVIDENDS_CATEGORY_ID,
+                "name": "Dividends",
+                "group": {"id": "grp_inc", "name": "Income", "type": "income"},
+            },
+            {
+                "id": DE_CAPITAL_GAINS_CATEGORY_ID,
+                "name": "Capital Gains",
+                "group": {"id": "grp_inc", "name": "Income", "type": "income"},
+            },
+            {
+                "id": "cat_interest",
+                "name": "Interest",
+                "group": {"id": "grp_inc", "name": "Income", "type": "income"},
+            },
+            {
+                "id": "cat_pay",
+                "name": "Paychecks",
+                "group": {"id": "grp_inc", "name": "Income", "type": "income"},
+            },
+        ]
+    }
+    mock_accounts = {
+        "accounts": [
+            {
+                "id": de_acc_id,
+                "displayName": "Taxable Brokerage",
+                "type": {"name": "brokerage", "display": "Investments"},
+                "subtype": {"name": "brokerage", "display": "Brokerage"},
+            },
+            {
+                "id": "hysa_1",
+                "displayName": "HYSA",
+                "type": {"name": "depository", "display": "Cash"},
+                "subtype": {"name": "savings", "display": "Savings"},
+            },
+        ]
+    }
+    mock_cashflow = {
+        "summary": [
+            {
+                "summary": {
+                    "sumExpense": 0.0,
+                    "sumIncome": 15000.0,
+                    "savings": 15000.0,
+                    "savingsRate": 1.0,
+                }
+            }
+        ],
+        "byCategoryGroup": [],
+    }
+    mock_transactions = {
+        "allTransactions": {
+            "totalCount": 4,
+            "results": [
+                {
+                    "date": "2026-03-01",
+                    "amount": 5000.0,
+                    "category": {"id": DE_DIVIDENDS_CATEGORY_ID, "name": "Dividends"},
+                    "account": {"id": de_acc_id, "displayName": "Taxable Brokerage"},
+                    "tags": [],
+                },
+                {
+                    "date": "2026-04-01",
+                    "amount": 3000.0,
+                    "category": {"id": DE_CAPITAL_GAINS_CATEGORY_ID, "name": "Capital Gains"},
+                    "account": {"id": de_acc_id, "displayName": "Taxable Brokerage"},
+                    "tags": [],
+                },
+                {
+                    "date": "2026-05-01",
+                    "amount": 2000.0,
+                    "category": {"id": "cat_interest", "name": "Interest"},
+                    "account": {"id": "hysa_1", "displayName": "HYSA"},
+                    "tags": [],
+                },
+                {
+                    "date": "2026-06-01",
+                    "amount": 5000.0,
+                    "category": {"id": "cat_pay", "name": "Paychecks"},
+                    "account": {"id": "hysa_1", "displayName": "HYSA"},
+                    "tags": [],
+                },
+            ],
+        }
+    }
+
+    mock_mm = SimpleNamespace(
+        get_transaction_categories=AsyncMock(return_value=mock_categories),
+        get_accounts=AsyncMock(return_value=mock_accounts),
+        get_cashflow=AsyncMock(return_value=mock_cashflow),
+        get_transactions=AsyncMock(return_value=mock_transactions),
+    )
+
+    with (
+        patch(
+            "scripts.spending_report.get_latest_credentials",
+            new=AsyncMock(return_value=SimpleNamespace(id=1)),
+        ),
+        patch(
+            "scripts.spending_report.get_monarch_client",
+            new=AsyncMock(return_value=mock_mm),
+        ),
+    ):
+        result = await spending_report_script.fetch_spending_report(
+            start_date="2026-01-01",
+            end_date="2026-12-31",
+            save_db=True,
+        )
+
+    assert result["itemized_summary"]["taxable_earnings_breakdown"] == {
+        "dividends": 5000.0,
+        "capital_gains": 3000.0,
+        "interest": 2000.0,
+        "wages_bonus": 5000.0,
+    }
+    assert result["itemized_summary"]["de_taxable_income_breakdown"] == {
+        "dividends": 5000.0,
+        "capital_gains": 3000.0,
+    }
+
+    async with AsyncSessionLocal() as db:
+        res = await db.execute(
+            select(SpendingReport)
+            .where(SpendingReport.year == 2026)
+            .order_by(SpendingReport.updated_at.desc())
+        )
+        saved = res.scalars().first()
+        assert saved is not None
+        assert saved.summary["taxable_earnings_breakdown"] == {
+            "dividends": 5000.0,
+            "capital_gains": 3000.0,
+            "interest": 2000.0,
+            "wages_bonus": 5000.0,
+        }
+        assert saved.summary["de_taxable_income_breakdown"] == {
+            "dividends": 5000.0,
+            "capital_gains": 3000.0,
+        }
+
+
+def test_monarch_default_timeout_and_env_override(monkeypatch):
+    from monarchmoney import MonarchMoney
+    from bridge_app.services.monarch import (
+        DEFAULT_MONARCH_TIMEOUT,
+        _get_monarch_timeout,
+    )
+
+    assert DEFAULT_MONARCH_TIMEOUT == 30
+    assert MonarchMoney().timeout == 30
+
+    monkeypatch.delenv("MONARCH_API_TIMEOUT", raising=False)
+    assert _get_monarch_timeout() == 30
+
+    monkeypatch.setenv("MONARCH_API_TIMEOUT", "60")
+    assert _get_monarch_timeout() == 60
+
+    monkeypatch.setenv("MONARCH_API_TIMEOUT", "abc")
+    assert _get_monarch_timeout() == 30
+
+    monkeypatch.setenv("MONARCH_API_TIMEOUT", "0")
+    assert _get_monarch_timeout() == 30
+
+    monkeypatch.setenv("MONARCH_API_TIMEOUT", "-5")
+    assert _get_monarch_timeout() == 30
+
+
+async def test_fetch_and_compute_spending_report_logs_progress_and_retry_offset(caplog):
+    import logging
+    from bridge_app.services.spending_service import fetch_and_compute_spending_report
+
+    mock_categories = {
+        "categories": [
+            {
+                "id": "cat_exp",
+                "name": "Groceries",
+                "group": {"id": "grp_exp", "name": "Food", "type": "expense"},
+            }
+        ]
+    }
+    mock_accounts = {"accounts": []}
+    mock_cashflow = {
+        "summary": [
+            {
+                "summary": {
+                    "sumExpense": -300.0,
+                    "sumIncome": 0.0,
+                    "savings": -300.0,
+                    "savingsRate": 0.0,
+                }
+            }
+        ],
+        "byCategoryGroup": [],
+    }
+
+    attempts_by_offset: dict[int, int] = {}
+
+    async def fake_get_transactions(
+        start_date, end_date, hidden_from_reports, limit, offset
+    ):
+        attempts_by_offset[offset] = attempts_by_offset.get(offset, 0) + 1
+        if offset == 100 and attempts_by_offset[offset] == 1:
+            raise TimeoutError()
+        return {
+            "allTransactions": {
+                "totalCount": 250,
+                "results": [
+                    {
+                        "date": "2026-06-01",
+                        "amount": -100.0,
+                        "category": {"id": "cat_exp", "name": "Groceries"},
+                        "account": {"id": "acc_1", "displayName": "Checking"},
+                        "tags": [],
+                    }
+                ],
+            }
+        }
+
+    mock_mm = SimpleNamespace(
+        get_transaction_categories=AsyncMock(return_value=mock_categories),
+        get_accounts=AsyncMock(return_value=mock_accounts),
+        get_cashflow=AsyncMock(return_value=mock_cashflow),
+        get_transactions=fake_get_transactions,
+    )
+
+    with (
+        caplog.at_level(logging.INFO, logger="spending_service"),
+        patch("bridge_app.services.spending_service.asyncio.sleep", new=AsyncMock()),
+    ):
+        await fetch_and_compute_spending_report(
+            mock_mm,
+            start_date="2026-01-01",
+            end_date="2026-12-31",
+            include_hidden=False,
+        )
+
+    messages = [r.getMessage() for r in caplog.records]
+    assert any("Fetched metadata" in m for m in messages)
+    assert any("(offset=100)" in m and "attempt 1/4 failed: TimeoutError" in m for m in messages)
+    assert any("Fetched page 2/3 (offset=100)" in m for m in messages)
+    assert any("Fetched page 3/3 (offset=200)" in m for m in messages)
+    assert any("Aggregated 3 transactions" in m for m in messages)
+
+
+async def test_script_parse_args_debug_and_logs_lifecycle(caplog):
+    import logging
+
+    assert spending_report_script.parse_args([]).debug is False
+    assert spending_report_script.parse_args(["--debug"]).debug is True
+
+    mock_mm = SimpleNamespace(
+        timeout=30,
+        get_transaction_categories=AsyncMock(return_value={"categories": []}),
+        get_accounts=AsyncMock(return_value={"accounts": []}),
+        get_cashflow=AsyncMock(return_value={"summary": [], "byCategoryGroup": []}),
+        get_transactions=AsyncMock(
+            return_value={"allTransactions": {"totalCount": 0, "results": []}}
+        ),
+    )
+
+    with (
+        caplog.at_level(logging.INFO, logger="spending_report"),
+        patch(
+            "scripts.spending_report.get_latest_credentials",
+            new=AsyncMock(return_value=SimpleNamespace(id=1)),
+        ),
+        patch(
+            "scripts.spending_report.get_monarch_client",
+            new=AsyncMock(return_value=mock_mm),
+        ),
+    ):
+        await spending_report_script.fetch_spending_report(
+            start_date="2026-01-01",
+            end_date="2026-12-31",
+            save_db=False,
+        )
+
+    messages = [r.getMessage() for r in caplog.records]
+    assert any("Starting spending report run" in m for m in messages)
+    assert any("Monarch client ready" in m and "timeout=30s" in m for m in messages)
+    assert any("Completed spending report run" in m for m in messages)
