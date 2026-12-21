@@ -720,3 +720,115 @@ class TestInvestmentAccountsService(unittest.TestCase):
         self.assertIn("cnbc.com", called_urls[0])
         self.assertIn("yahoo.com", called_urls[1])
         self.assertIn("nasdaq.com", called_urls[2])
+
+    def test_cli_parse_args_debug_flag(self):
+        import scripts.investments_report as cli
+
+        self.assertFalse(cli.parse_args([]).debug)
+        self.assertTrue(cli.parse_args(["--debug"]).debug)
+
+    def test_fetch_and_compute_shared_page_concurrency_and_retry_logging(self):
+        import asyncio
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock, patch
+        from bridge_app.services.investment_accounts_service import (
+            fetch_and_compute_investments_analytics,
+        )
+
+        real_sleep = asyncio.sleep
+        in_flight = 0
+        max_in_flight = 0
+        attempts: dict[tuple[str, int], int] = {}
+
+        async def fake_get_transactions(
+            start_date, end_date, account_ids, hidden_from_reports, limit, offset
+        ):
+            nonlocal in_flight, max_in_flight
+            key = (start_date, offset)
+            attempts[key] = attempts.get(key, 0) + 1
+            in_flight += 1
+            max_in_flight = max(max_in_flight, in_flight)
+            await real_sleep(0.01)
+            try:
+                if start_date == "2025-01-01" and offset == 100 and attempts[key] == 1:
+                    raise TimeoutError()
+            finally:
+                in_flight -= 1
+            return {
+                "allTransactions": {
+                    "totalCount": 400,
+                    "results": [
+                        {
+                            "date": start_date,
+                            "amount": 10.0,
+                            "account": {"id": "a1", "displayName": "Brokerage"},
+                            "category": {"id": "c_div", "name": "Dividends"},
+                        }
+                    ],
+                }
+            }
+
+        fake_mm = SimpleNamespace(
+            get_accounts=AsyncMock(
+                return_value={
+                    "accounts": [
+                        {
+                            "id": "a1",
+                            "displayName": "Brokerage",
+                            "type": {"name": "brokerage"},
+                        }
+                    ]
+                }
+            ),
+            get_account_history=AsyncMock(
+                return_value={
+                    "snapshots": [
+                        {"date": "2025-01-31", "signedBalance": 100000.0},
+                        {"date": "2026-01-31", "signedBalance": 110000.0},
+                    ]
+                }
+            ),
+            get_transaction_categories=AsyncMock(
+                return_value={
+                    "categories": [
+                        {
+                            "id": "c_div",
+                            "name": "Dividends",
+                            "group": {"type": "income"},
+                        }
+                    ]
+                }
+            ),
+            get_transactions=fake_get_transactions,
+        )
+
+        with (
+            self.assertLogs(level="INFO") as cm,
+            patch(
+                "bridge_app.services.investment_accounts_service.fetch_sp500_monthly_returns",
+                new=AsyncMock(return_value=({}, "mock")),
+            ),
+            patch(
+                "bridge_app.services.net_worth_service.asyncio.sleep",
+                new=AsyncMock(),
+            ),
+        ):
+            asyncio.run(
+                fetch_and_compute_investments_analytics(
+                    fake_mm,
+                    start_date="2024-01-01",
+                    refresh_years=[2025, 2026],
+                    existing_accounts=[{"id": "a1", "name": "Brokerage"}],
+                    page_concurrency=3,
+                )
+            )
+
+        self.assertLessEqual(max_in_flight, 3)
+        self.assertGreater(max_in_flight, 1)
+        self.assertEqual(attempts[("2025-01-01", 100)], 2)
+        joined = "\n".join(cm.output)
+        self.assertIn("TimeoutError", joined)
+        self.assertIn("(offset=100)", joined)
+        self.assertIn("fetched page 2/4 (offset=100)", joined)
+        self.assertIn("Finished window 2025-01-01..2025-12-31", joined)
+        self.assertIn("Finished window 2026-01-01..", joined)

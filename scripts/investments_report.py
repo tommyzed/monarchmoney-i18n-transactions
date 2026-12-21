@@ -20,9 +20,13 @@ import argparse
 import asyncio
 import datetime
 import json
+import logging
 import os
 import sys
+import time
 from typing import List, Optional
+
+logger = logging.getLogger("investments_report")
 
 # Ensure repository root is on sys.path
 repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -92,6 +96,12 @@ def parse_args(argv=None):
         default=None,
         help="Optional Monarch account email to query credentials for.",
     )
+    parser.add_argument(
+        "--debug",
+        action="store_true",
+        default=False,
+        help="Enable verbose debug logging.",
+    )
     return parser.parse_args(argv)
 
 
@@ -110,8 +120,14 @@ async def fetch_investments_report(
     years: Optional[List[int]] = None,
     full: bool = False,
 ):
+    t_start = time.monotonic()
     if email:
         os.environ["MM_EMAIL"] = email
+
+    logger.info(
+        f"Starting investments report run: start_date={start_date}, "
+        f"save_db={save_db}, years={years}, full={full}"
+    )
 
     try:
         if save_db:
@@ -128,6 +144,9 @@ async def fetch_investments_report(
                 email=email,
                 years=target_years,
             )
+            logger.info(
+                f"Completed investments report run (save_db=True) in {time.monotonic() - t_start:.2f}s"
+            )
             if not quiet:
                 refreshed = payload.get("refreshed_years")
                 if refreshed:
@@ -143,14 +162,25 @@ async def fetch_investments_report(
             return payload
 
         async with AsyncSessionLocal() as session:
+            logger.debug("Looking up latest Monarch Money credentials in database...")
             creds = await get_latest_credentials(session)
             if not creds:
                 raise RuntimeError(
                     "No Monarch Money credentials found in database. Run 'python scripts/cookie_login.py' first."
                 )
+            logger.debug(f"Found credentials record id={creds.id}")
 
+            t_auth = time.monotonic()
             mm = await get_monarch_client(session, creds.id)
-            return await fetch_and_compute_investments_analytics(mm, start_date=start_date)
+            logger.info(
+                f"Monarch client ready in {time.monotonic() - t_auth:.2f}s "
+                f"(timeout={getattr(mm, 'timeout', '?')}s)"
+            )
+            payload = await fetch_and_compute_investments_analytics(mm, start_date=start_date)
+            logger.info(
+                f"Completed investments report run (read-only) in {time.monotonic() - t_start:.2f}s"
+            )
+            return payload
     finally:
         await engine.dispose()
 
@@ -217,6 +247,21 @@ def print_formatted_report(data: dict):
 def main():
     args = parse_args()
 
+    if args.debug:
+        log_level = logging.DEBUG
+    else:
+        env_level = os.getenv("LOG_LEVEL", "INFO").strip().upper()
+        log_level = getattr(logging, env_level, logging.INFO)
+
+    logging.basicConfig(
+        level=log_level,
+        format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
+        datefmt="%H:%M:%S",
+        stream=sys.stderr if args.json else sys.stdout,
+        force=True,
+    )
+    logging.getLogger("gql").setLevel(logging.WARNING)
+
     try:
         parsed_years = parse_years_arg(args.years)
         report_data = asyncio.run(
@@ -238,7 +283,8 @@ def main():
     except Exception as e:
         import traceback
 
-        print(f"❌ Error generating investments report: {e}", file=sys.stderr)
+        err_detail = f"{type(e).__name__}: {e}" if str(e) else type(e).__name__
+        print(f"❌ Error generating investments report: {err_detail}", file=sys.stderr)
         traceback.print_exc()
         sys.exit(1)
 

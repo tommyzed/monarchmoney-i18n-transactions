@@ -1,7 +1,9 @@
 import asyncio
 import io
 import logging
+import math
 import re
+import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from cachetools import TTLCache
@@ -9,6 +11,8 @@ from cachetools import TTLCache
 logger = logging.getLogger("net_worth_service")
 _SCHEMA_INITIALIZED = False
 _NET_WORTH_PNG_CACHE = TTLCache(maxsize=8, ttl=600)
+DEFAULT_TRANSACTION_PAGE_CONCURRENCY = 4
+DEFAULT_ACCOUNT_SNAPSHOT_CONCURRENCY = 4
 
 
 def format_utc_iso(dt: Optional[datetime]) -> Optional[str]:
@@ -199,13 +203,23 @@ async def _retry_monarch_call(func, *args, max_retries: int = 4, initial_delay: 
     """Execute a Monarch API call with automatic retries on transient errors."""
     delay = initial_delay
     last_err = None
+    func_name = getattr(func, "__name__", str(func))
+    if "offset" in kwargs:
+        ctx = f" (offset={kwargs['offset']})"
+    elif isinstance(kwargs.get("variables"), dict) and "id" in kwargs["variables"]:
+        ctx = f" (account_id={kwargs['variables']['id']})"
+    elif args:
+        ctx = f" (arg={args[0]})"
+    else:
+        ctx = ""
     for attempt in range(1, max_retries + 1):
         try:
             return await func(*args, **kwargs)
         except Exception as e:
             last_err = e
+            err_detail = f"{type(e).__name__}: {e}" if str(e) else type(e).__name__
             logger.warning(
-                f"Monarch call {getattr(func, '__name__', str(func))} attempt {attempt}/{max_retries} failed: {e}. Retrying in {delay:.1f}s..."
+                f"Monarch call {func_name}{ctx} attempt {attempt}/{max_retries} failed: {err_detail}. Retrying in {delay:.1f}s..."
             )
             if attempt < max_retries:
                 await asyncio.sleep(delay)
@@ -1029,15 +1043,28 @@ async def calculate_and_save_net_worth_report(
         await db.refresh(report)
 
         try:
+            t_start = time.monotonic()
+            logger.info(f"Starting net worth report calculation (start_date={start_date})...")
+
+            t_auth = time.monotonic()
             mm = await get_monarch_client(db, resolved_user_id)
+            logger.info(
+                f"Monarch client ready in {time.monotonic() - t_auth:.2f}s "
+                f"(timeout={getattr(mm, 'timeout', '?')}s)"
+            )
             end_date = datetime.now().strftime("%Y-%m-%d")
 
+            t_snaps = time.monotonic()
+            logger.info(f"Fetching aggregate snapshots ({start_date} to {end_date})...")
             res = await _retry_monarch_call(
                 mm.get_aggregate_snapshots,
                 start_date=start_date,
                 end_date=end_date,
             )
             snapshots = res.get("aggregateSnapshots", []) if isinstance(res, dict) else []
+            logger.info(
+                f"Fetched {len(snapshots)} aggregate snapshots in {time.monotonic() - t_snaps:.2f}s"
+            )
 
             snapshots_by_type: List[Dict[str, Any]] = []
             account_types: List[Dict[str, Any]] = []
@@ -1048,6 +1075,8 @@ async def calculate_and_save_net_worth_report(
 
             if hasattr(mm, "get_account_snapshots_by_type"):
                 try:
+                    t_type = time.monotonic()
+                    logger.info(f"Fetching account snapshots by type (start_date={start_date})...")
                     type_res = await _retry_monarch_call(
                         mm.get_account_snapshots_by_type,
                         start_date=start_date,
@@ -1056,11 +1085,17 @@ async def calculate_and_save_net_worth_report(
                     if isinstance(type_res, dict):
                         snapshots_by_type = type_res.get("snapshotsByAccountType") or []
                         account_types = type_res.get("accountTypes") or []
+                    logger.info(
+                        f"Fetched {len(snapshots_by_type)} snapshots-by-type records "
+                        f"({len(account_types)} account types) in {time.monotonic() - t_type:.2f}s"
+                    )
                 except Exception as e:
                     logger.warning(f"Failed to fetch account snapshots by type: {e}")
 
             if hasattr(mm, "get_accounts"):
                 try:
+                    t_accs = time.monotonic()
+                    logger.info("Fetching accounts list for brokerage/retirement breakdown...")
                     acc_res = await _retry_monarch_call(mm.get_accounts)
                     raw_accounts = (
                         acc_res.get("accounts") or []
@@ -1081,14 +1116,28 @@ async def calculate_and_save_net_worth_report(
                             and acc.get("id") is not None
                         ):
                             inv_accounts.append((str(acc["id"]), acc_cat))
+                    logger.info(
+                        f"Fetched {len(raw_accounts)} accounts ({len(inv_accounts)} investment accounts) "
+                        f"in {time.monotonic() - t_accs:.2f}s"
+                    )
 
                     if inv_accounts:
-                        acc_sem = asyncio.Semaphore(5)
+                        acc_sem = asyncio.Semaphore(DEFAULT_ACCOUNT_SNAPSHOT_CONCURRENCY)
+                        t_acc_snaps = time.monotonic()
+                        completed_acc_snaps = 0
+                        total_inv_accounts = len(inv_accounts)
+                        logger.info(
+                            f"Fetching snapshots for {total_inv_accounts} investment accounts "
+                            f"(concurrency={DEFAULT_ACCOUNT_SNAPSHOT_CONCURRENCY})..."
+                        )
 
                         async def _fetch_acc_snapshots(
                             acc_id: str,
                         ) -> List[Dict[str, Any]]:
+                            nonlocal completed_acc_snaps
                             async with acc_sem:
+                                t_one = time.monotonic()
+                                snaps: List[Dict[str, Any]] = []
                                 if hasattr(mm, "gql_call"):
                                     try:
                                         from gql import gql
@@ -1112,24 +1161,34 @@ async def calculate_and_save_net_worth_report(
                                         if isinstance(r, dict) and isinstance(
                                             r.get("snapshots"), list
                                         ):
-                                            return r["snapshots"]
+                                            snaps = r["snapshots"]
                                     except Exception as gql_err:
                                         logger.debug(
                                             f"gql_call GetAccountSnapshots failed for {acc_id}, falling back: {gql_err}"
                                         )
-                                if hasattr(mm, "get_account_history"):
+                                if not snaps and hasattr(mm, "get_account_history"):
                                     r = await _retry_monarch_call(
                                         mm.get_account_history, acc_id
                                     )
                                     if isinstance(r, dict) and isinstance(
                                         r.get("snapshots"), list
                                     ):
-                                        return r["snapshots"]
-                                return []
+                                        snaps = r["snapshots"]
+                                completed_acc_snaps += 1
+                                logger.info(
+                                    f"Fetched account snapshots (account_id={acc_id}): "
+                                    f"{len(snaps)} points in {time.monotonic() - t_one:.2f}s "
+                                    f"[{completed_acc_snaps}/{total_inv_accounts} accounts done]"
+                                )
+                                return snaps
 
                         snap_results = await asyncio.gather(
                             *[_fetch_acc_snapshots(aid) for aid, _ in inv_accounts],
                             return_exceptions=True,
+                        )
+                        logger.info(
+                            f"Finished fetching snapshots for {total_inv_accounts} investment accounts "
+                            f"in {time.monotonic() - t_acc_snaps:.2f}s"
                         )
 
                         target_months_set = {
@@ -1259,9 +1318,14 @@ async def calculate_and_save_net_worth_report(
 
             if hasattr(mm, "get_transaction_categories"):
                 try:
+                    t_cats = time.monotonic()
+                    logger.info("Fetching transaction categories...")
                     cat_res = await _retry_monarch_call(mm.get_transaction_categories)
                     if isinstance(cat_res, dict):
                         categories = cat_res.get("categories") or []
+                    logger.info(
+                        f"Fetched {len(categories)} transaction categories in {time.monotonic() - t_cats:.2f}s"
+                    )
                 except Exception as e:
                     logger.warning(
                         f"Failed to fetch transaction categories for net worth: {e}"
@@ -1270,6 +1334,11 @@ async def calculate_and_save_net_worth_report(
             if hasattr(mm, "get_transactions"):
                 try:
                     limit = 100
+                    t_tx_start = time.monotonic()
+                    logger.info(
+                        f"Fetching transactions page 1 (offset=0, limit={limit}, "
+                        f"start_date={start_date}, end_date={end_date})..."
+                    )
                     first_res = await _retry_monarch_call(
                         mm.get_transactions,
                         start_date=start_date,
@@ -1282,13 +1351,32 @@ async def calculate_and_save_net_worth_report(
                         first_data = first_res.get("allTransactions") or {}
                         total_count = int(first_data.get("totalCount") or 0)
                         all_txs = list(first_data.get("results") or [])
+                        total_pages = (
+                            max(1, math.ceil(total_count / limit))
+                            if total_count > 0
+                            else 1
+                        )
+                        logger.info(
+                            f"Fetched page 1/{total_pages} (offset=0): {len(all_txs)} txs "
+                            f"(totalCount={total_count}) in {time.monotonic() - t_tx_start:.2f}s"
+                        )
                         if total_count > limit:
-                            remaining_offsets = range(limit, total_count, limit)
-                            page_sem = asyncio.Semaphore(5)
+                            remaining_offsets = list(range(limit, total_count, limit))
+                            page_sem = asyncio.Semaphore(
+                                DEFAULT_TRANSACTION_PAGE_CONCURRENCY
+                            )
+                            completed_pages = 1
+                            logger.info(
+                                f"Fetching {len(remaining_offsets)} remaining transaction pages "
+                                f"(offsets {remaining_offsets[0]}..{remaining_offsets[-1]}, "
+                                f"concurrency={DEFAULT_TRANSACTION_PAGE_CONCURRENCY})..."
+                            )
 
-                            async def _fetch_page(off: int):
+                            async def _fetch_page(page_num: int, off: int):
+                                nonlocal completed_pages
                                 async with page_sem:
-                                    return await _retry_monarch_call(
+                                    t_page = time.monotonic()
+                                    res_page = await _retry_monarch_call(
                                         mm.get_transactions,
                                         start_date=start_date,
                                         end_date=end_date,
@@ -1296,9 +1384,27 @@ async def calculate_and_save_net_worth_report(
                                         limit=limit,
                                         offset=off,
                                     )
+                                    page_txs = (
+                                        (res_page.get("allTransactions") or {}).get(
+                                            "results"
+                                        )
+                                        or []
+                                        if isinstance(res_page, dict)
+                                        else []
+                                    )
+                                    completed_pages += 1
+                                    logger.info(
+                                        f"Fetched page {page_num}/{total_pages} (offset={off}): "
+                                        f"{len(page_txs)} txs in {time.monotonic() - t_page:.2f}s "
+                                        f"[{completed_pages}/{total_pages} pages done]"
+                                    )
+                                    return res_page
 
                             pages = await asyncio.gather(
-                                *[_fetch_page(off) for off in remaining_offsets]
+                                *[
+                                    _fetch_page(idx, off)
+                                    for idx, off in enumerate(remaining_offsets, start=2)
+                                ]
                             )
                             for page in pages:
                                 if isinstance(page, dict):
@@ -1308,11 +1414,16 @@ async def calculate_and_save_net_worth_report(
                                         )
                                         or []
                                     )
+                            logger.info(
+                                f"Finished fetching {len(all_txs)} transactions across "
+                                f"{total_pages} pages in {time.monotonic() - t_tx_start:.2f}s"
+                            )
                 except Exception as e:
                     logger.warning(
                         f"Failed to fetch transactions for net worth report: {e}"
                     )
 
+            t_calc = time.monotonic()
             analytics = compute_net_worth_analytics(
                 snapshots,
                 start_date_filter=start_date,
@@ -1322,6 +1433,10 @@ async def calculate_and_save_net_worth_report(
                 categories=categories,
                 account_monthly_balances=account_monthly_balances or None,
                 account_daily_balances=account_daily_balances or None,
+            )
+            logger.info(
+                f"Computed net worth analytics ({len(analytics['history'])} months) "
+                f"in {time.monotonic() - t_calc:.2f}s"
             )
 
             retirement_analytics = analytics.get("retirement_analytics") or {}
@@ -1345,8 +1460,13 @@ async def calculate_and_save_net_worth_report(
             report.error_message = None
             report.updated_at = datetime.now(timezone.utc)
 
+            t_db = time.monotonic()
             await db.commit()
             await db.refresh(report)
+            logger.info(
+                f"Saved net worth report to database in {time.monotonic() - t_db:.2f}s "
+                f"(total run {time.monotonic() - t_start:.2f}s)"
+            )
 
             return {
                 "status": "ok",
@@ -1361,12 +1481,13 @@ async def calculate_and_save_net_worth_report(
             }
 
         except Exception as e:
+            err_detail = f"{type(e).__name__}: {e}" if str(e) else type(e).__name__
             logger.error(
-                f"Error calculating net worth report (start_date={start_date}): {e}",
+                f"Error calculating net worth report (start_date={start_date}): {err_detail}",
                 exc_info=True,
             )
             report.sync_status = "error"
-            report.error_message = str(e)
+            report.error_message = str(e) or type(e).__name__
             await db.commit()
             raise e
 

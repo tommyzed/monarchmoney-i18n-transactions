@@ -717,6 +717,34 @@ class TestNetWorthService(unittest.TestCase):
         )
         self.assertEqual(res, expected_payload)
 
+    def test_parse_args_debug_flag(self):
+        self.assertFalse(net_worth_report_script.parse_args([]).debug)
+        self.assertTrue(net_worth_report_script.parse_args(["--debug"]).debug)
+
+    def test_retry_monarch_call_logs_bare_timeout_and_offset(self):
+        from bridge_app.services.net_worth_service import _retry_monarch_call
+
+        calls = 0
+
+        async def flaky_fetch(offset=0):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise TimeoutError()
+            return {"ok": True, "offset": offset}
+
+        with (
+            self.assertLogs("net_worth_service", level="WARNING") as cm,
+            patch("bridge_app.services.net_worth_service.asyncio.sleep", new=AsyncMock()),
+        ):
+            result = asyncio.run(_retry_monarch_call(flaky_fetch, offset=100))
+
+        self.assertEqual(result, {"ok": True, "offset": 100})
+        self.assertEqual(calls, 2)
+        joined = "\n".join(cm.output)
+        self.assertIn("TimeoutError", joined)
+        self.assertIn("(offset=100)", joined)
+
 
 if __name__ == "__main__":
     unittest.main()

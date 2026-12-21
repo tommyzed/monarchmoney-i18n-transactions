@@ -9,6 +9,7 @@ import asyncio
 import calendar
 import logging
 import math
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -19,6 +20,8 @@ logger = logging.getLogger(__name__)
 _SCHEMA_INITIALIZED = False
 _SP500_CACHE_TTL_SECONDS = 3600
 _SP500_CACHE: Dict[str, Tuple[float, Dict[str, float], str]] = {}
+DEFAULT_TRANSACTION_PAGE_CONCURRENCY = 4
+DEFAULT_ACCOUNT_SNAPSHOT_CONCURRENCY = 4
 
 # Verified completed monthly SPY (S&P 500 ETF) Total Return % via Yahoo adjclose
 # for 2024-01 through 2026-11 (excludes incomplete/future months so placeholders
@@ -1296,6 +1299,7 @@ async def fetch_and_compute_investments_analytics(
     refresh_years: Optional[List[int]] = None,
     existing_accounts: Optional[List[Dict[str, Any]]] = None,
     existing_benchmark: Optional[Dict[str, Any]] = None,
+    page_concurrency: int = DEFAULT_TRANSACTION_PAGE_CONCURRENCY,
 ) -> Dict[str, Any]:
     """
     Fetch per-account historical snapshots, transactions, and S&P 500 benchmark data
@@ -1310,14 +1314,23 @@ async def fetch_and_compute_investments_analytics(
         sorted({int(y) for y in refresh_years}) if refresh_years else None
     )
     is_incremental = bool(normalized_years) and bool(existing_accounts)
+    logger.info(
+        f"Starting investments analytics fetch: start_date={start_date}, end_date={end_date}, "
+        f"incremental={is_incremental}, refresh_years={normalized_years}"
+    )
 
     raw_accounts: List[Dict[str, Any]] = []
     if hasattr(mm, "get_accounts"):
+        t_accs = time.monotonic()
+        logger.info("Fetching accounts list...")
         acc_res = await _retry_monarch_call(mm.get_accounts)
         raw_accounts = (
             acc_res.get("accounts") or []
             if isinstance(acc_res, dict)
             else []
+        )
+        logger.info(
+            f"Fetched {len(raw_accounts)} accounts in {time.monotonic() - t_accs:.2f}s"
         )
 
     inv_account_ids: List[str] = []
@@ -1331,12 +1344,24 @@ async def fetch_and_compute_investments_analytics(
         if classify_account(acc) in ("taxable_brokerage", "retirement"):
             inv_account_ids.append(str(acc["id"]))
 
+    logger.info(f"Selected {len(inv_account_ids)} investment accounts for analysis")
+
     account_snapshots_by_id: Dict[str, List[Dict[str, Any]]] = {}
     if inv_account_ids:
-        acc_sem = asyncio.Semaphore(5)
+        acc_sem = asyncio.Semaphore(DEFAULT_ACCOUNT_SNAPSHOT_CONCURRENCY)
+        t_snaps = time.monotonic()
+        completed_snaps = 0
+        total_inv = len(inv_account_ids)
+        logger.info(
+            f"Fetching snapshots for {total_inv} investment accounts "
+            f"(concurrency={DEFAULT_ACCOUNT_SNAPSHOT_CONCURRENCY})..."
+        )
 
         async def _fetch_acc_snaps(acc_id: str) -> List[Dict[str, Any]]:
+            nonlocal completed_snaps
             async with acc_sem:
+                t_one = time.monotonic()
+                snaps: List[Dict[str, Any]] = []
                 if hasattr(mm, "gql_call"):
                     try:
                         from gql import gql
@@ -1358,16 +1383,22 @@ async def fetch_and_compute_investments_analytics(
                             variables={"id": str(acc_id)},
                         )
                         if isinstance(r, dict) and isinstance(r.get("snapshots"), list):
-                            return r["snapshots"]
+                            snaps = r["snapshots"]
                     except Exception as gql_err:
                         logger.debug(
                             f"GetAccountSnapshots fallback for {acc_id}: {gql_err}"
                         )
-                if hasattr(mm, "get_account_history"):
+                if not snaps and hasattr(mm, "get_account_history"):
                     r = await _retry_monarch_call(mm.get_account_history, acc_id)
                     if isinstance(r, dict) and isinstance(r.get("snapshots"), list):
-                        return r["snapshots"]
-                return []
+                        snaps = r["snapshots"]
+                completed_snaps += 1
+                logger.info(
+                    f"Fetched account snapshots (account_id={acc_id}): "
+                    f"{len(snaps)} points in {time.monotonic() - t_one:.2f}s "
+                    f"[{completed_snaps}/{total_inv} accounts done]"
+                )
+                return snaps
 
         snap_results = await asyncio.gather(
             *[_fetch_acc_snaps(aid) for aid in inv_account_ids],
@@ -1376,15 +1407,27 @@ async def fetch_and_compute_investments_analytics(
         for aid, s_res in zip(inv_account_ids, snap_results):
             if not isinstance(s_res, Exception) and isinstance(s_res, list):
                 account_snapshots_by_id[aid] = s_res
+        logger.info(
+            f"Finished fetching snapshots for {len(account_snapshots_by_id)}/{total_inv} "
+            f"investment accounts in {time.monotonic() - t_snaps:.2f}s"
+        )
 
     categories: List[Dict[str, Any]] = []
     if hasattr(mm, "get_transaction_categories"):
         try:
+            t_cats = time.monotonic()
+            logger.info("Fetching transaction categories...")
             cat_res = await _retry_monarch_call(mm.get_transaction_categories)
             if isinstance(cat_res, dict):
                 categories = cat_res.get("categories") or []
+            logger.info(
+                f"Fetched {len(categories)} transaction categories in {time.monotonic() - t_cats:.2f}s"
+            )
         except Exception as e:
             logger.warning(f"Failed to fetch transaction categories: {e}")
+
+    effective_page_concurrency = max(1, page_concurrency)
+    tx_page_sem = asyncio.Semaphore(effective_page_concurrency)
 
     async def _fetch_tx_window(
         account_ids_subset: List[str],
@@ -1394,28 +1437,47 @@ async def fetch_and_compute_investments_analytics(
         if not account_ids_subset or win_start > win_end:
             return []
         limit = 100
+        win_label = f"{win_start}..{win_end}"
+        t_win = time.monotonic()
+        logger.info(
+            f"Fetching transactions window {win_label} "
+            f"({len(account_ids_subset)} accounts, page_concurrency={effective_page_concurrency})..."
+        )
         # hidden_from_reports=None ensures investment transfers/dividends hidden
         # from spending reports are still included for accurate TWR & yield.
-        first_res = await _retry_monarch_call(
-            mm.get_transactions,
-            start_date=win_start,
-            end_date=win_end,
-            account_ids=account_ids_subset,
-            hidden_from_reports=None,
-            limit=limit,
-            offset=0,
-        )
+        async with tx_page_sem:
+            first_res = await _retry_monarch_call(
+                mm.get_transactions,
+                start_date=win_start,
+                end_date=win_end,
+                account_ids=account_ids_subset,
+                hidden_from_reports=None,
+                limit=limit,
+                offset=0,
+            )
         if not isinstance(first_res, dict):
             return []
         first_data = first_res.get("allTransactions") or {}
         total_count = int(first_data.get("totalCount") or 0)
         window_txs = list(first_data.get("results") or [])
+        total_pages = max(1, math.ceil(total_count / limit)) if total_count > 0 else 1
+        logger.info(
+            f"Window {win_label} fetched page 1/{total_pages} (offset=0): "
+            f"{len(window_txs)} txs (totalCount={total_count}) in {time.monotonic() - t_win:.2f}s"
+        )
         if total_count > limit:
-            page_sem = asyncio.Semaphore(5)
+            remaining_offsets = list(range(limit, total_count, limit))
+            completed_pages = 1
+            logger.info(
+                f"Window {win_label} fetching {len(remaining_offsets)} remaining pages "
+                f"(offsets {remaining_offsets[0]}..{remaining_offsets[-1]})..."
+            )
 
-            async def _fetch_page(off: int):
-                async with page_sem:
-                    return await _retry_monarch_call(
+            async def _fetch_page(page_num: int, off: int):
+                nonlocal completed_pages
+                async with tx_page_sem:
+                    t_page = time.monotonic()
+                    res_page = await _retry_monarch_call(
                         mm.get_transactions,
                         start_date=win_start,
                         end_date=win_end,
@@ -1424,19 +1486,39 @@ async def fetch_and_compute_investments_analytics(
                         limit=limit,
                         offset=off,
                     )
+                    page_txs = (
+                        (res_page.get("allTransactions") or {}).get("results") or []
+                        if isinstance(res_page, dict)
+                        else []
+                    )
+                    completed_pages += 1
+                    logger.info(
+                        f"Window {win_label} fetched page {page_num}/{total_pages} "
+                        f"(offset={off}): {len(page_txs)} txs in {time.monotonic() - t_page:.2f}s "
+                        f"[{completed_pages}/{total_pages} pages done]"
+                    )
+                    return res_page
 
             pages = await asyncio.gather(
-                *[_fetch_page(off) for off in range(limit, total_count, limit)]
+                *[
+                    _fetch_page(idx, off)
+                    for idx, off in enumerate(remaining_offsets, start=2)
+                ]
             )
             for page in pages:
                 if isinstance(page, dict):
                     window_txs.extend(
                         (page.get("allTransactions") or {}).get("results") or []
                     )
+        logger.info(
+            f"Finished window {win_label}: {len(window_txs)} txs across "
+            f"{total_pages} pages in {time.monotonic() - t_win:.2f}s"
+        )
         return window_txs
 
     all_txs: List[Dict[str, Any]] = []
     if hasattr(mm, "get_transactions") and inv_account_ids:
+        t_all_txs = time.monotonic()
         try:
             if is_incremental and normalized_years:
                 existing_ids = {
@@ -1462,12 +1544,23 @@ async def fetch_and_compute_investments_analytics(
                         all_txs.extend(chunk)
             else:
                 all_txs = await _fetch_tx_window(inv_account_ids, start_date, end_date)
+            logger.info(
+                f"Finished fetching {len(all_txs)} total investment transactions "
+                f"in {time.monotonic() - t_all_txs:.2f}s"
+            )
         except Exception as e:
             logger.warning(f"Failed to fetch per-account transactions: {e}")
 
+    t_bench = time.monotonic()
+    logger.info(f"Fetching S&P 500 benchmark returns (start_date={start_date})...")
     sp500_map, sp500_source = await fetch_sp500_monthly_returns(start_date=start_date)
+    logger.info(
+        f"Fetched S&P 500 benchmark ({len(sp500_map)} months, source={sp500_source}) "
+        f"in {time.monotonic() - t_bench:.2f}s"
+    )
 
-    return compute_investment_accounts_analytics(
+    t_calc = time.monotonic()
+    analytics = compute_investment_accounts_analytics(
         raw_accounts=raw_accounts,
         account_snapshots_by_id=account_snapshots_by_id,
         transactions=all_txs,
@@ -1479,6 +1572,11 @@ async def fetch_and_compute_investments_analytics(
         existing_accounts=existing_accounts if is_incremental else None,
         existing_benchmark=existing_benchmark if is_incremental else None,
     )
+    logger.info(
+        f"Computed investment analytics for {len(analytics.get('accounts') or [])} accounts "
+        f"in {time.monotonic() - t_calc:.2f}s"
+    )
+    return analytics
 
 
 async def calculate_and_save_investments_report(
@@ -1548,8 +1646,19 @@ async def calculate_and_save_investments_report(
             await db.commit()
 
         try:
+            t_start = time.monotonic()
+            logger.info(
+                f"Starting investments report calculation (start_date={start_date}, years={years})..."
+            )
+            t_auth = time.monotonic()
             mm = await get_monarch_client(db, resolved_user_id)
+            logger.info(
+                f"Monarch client ready in {time.monotonic() - t_auth:.2f}s "
+                f"(timeout={getattr(mm, 'timeout', '?')}s)"
+            )
             effective_years = sorted({int(y) for y in years}) if (years and existing_accounts_snapshot) else None
+            mode_label = f"incremental ({effective_years})" if effective_years else "full"
+            logger.info(f"Running investments analytics in {mode_label} mode...")
             analytics = await fetch_and_compute_investments_analytics(
                 mm,
                 start_date=start_date,
@@ -1565,8 +1674,13 @@ async def calculate_and_save_investments_report(
             report.sync_status = "ready"
             report.error_message = None
             report.updated_at = datetime.now(timezone.utc)
+            t_db = time.monotonic()
             await db.commit()
             await db.refresh(report)
+            logger.info(
+                f"Saved investments report to database in {time.monotonic() - t_db:.2f}s "
+                f"(total run {time.monotonic() - t_start:.2f}s)"
+            )
 
             return {
                 "status": "ok",
@@ -1582,6 +1696,6 @@ async def calculate_and_save_investments_report(
         except Exception as e:
             logger.exception("Failed to calculate investments report")
             report.sync_status = "error"
-            report.error_message = str(e)
+            report.error_message = str(e) or type(e).__name__
             await db.commit()
             raise

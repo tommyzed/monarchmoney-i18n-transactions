@@ -15,8 +15,12 @@ import argparse
 import asyncio
 import datetime
 import json
+import logging
 import os
 import sys
+import time
+
+logger = logging.getLogger("net_worth_report")
 
 # Ensure repository root is on sys.path
 repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -33,7 +37,7 @@ from bridge_app.services.net_worth_service import (
 )
 
 
-def parse_args():
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(
         description="Generate read-only Net Worth Performance analytics from Monarch Money."
     )
@@ -67,7 +71,13 @@ def parse_args():
         default=None,
         help="Optional Monarch account email to query credentials for.",
     )
-    return parser.parse_args()
+    parser.add_argument(
+        "--debug",
+        action="store_true",
+        default=False,
+        help="Enable verbose debug logging.",
+    )
+    return parser.parse_args(argv)
 
 
 async def fetch_net_worth_report(
@@ -76,35 +86,61 @@ async def fetch_net_worth_report(
     save_db: bool = False,
     quiet: bool = False,
 ):
+    t_start = time.monotonic()
     if email:
         os.environ["MM_EMAIL"] = email
+
+    logger.info(
+        f"Starting net worth report run: start_date={start_date}, save_db={save_db}"
+    )
 
     if save_db:
         payload = await calculate_and_save_net_worth_report(
             start_date=start_date,
             email=email,
         )
+        logger.info(
+            f"Completed net worth report run (save_db=True) in {time.monotonic() - t_start:.2f}s"
+        )
         if not quiet:
             print(f"💾 Successfully saved Net Worth report (since {start_date}) to database.")
         return payload
 
     async with AsyncSessionLocal() as session:
+        logger.debug("Looking up latest Monarch Money credentials in database...")
         creds = await get_latest_credentials(session)
         if not creds:
             raise RuntimeError(
                 "No Monarch Money credentials found in database. Run 'python scripts/cookie_login.py' first."
             )
+        logger.debug(f"Found credentials record id={creds.id}")
 
+        t_auth = time.monotonic()
         mm = await get_monarch_client(session, creds.id)
+        logger.info(
+            f"Monarch client ready in {time.monotonic() - t_auth:.2f}s "
+            f"(timeout={getattr(mm, 'timeout', '?')}s)"
+        )
         end_date = datetime.date.today().strftime("%Y-%m-%d")
 
+        t_snaps = time.monotonic()
+        logger.info(f"Fetching aggregate snapshots ({start_date} to {end_date})...")
         res = await _retry_monarch_call(
             mm.get_aggregate_snapshots,
             start_date=start_date,
             end_date=end_date,
         )
         snapshots = res.get("aggregateSnapshots", []) if isinstance(res, dict) else []
+        logger.info(
+            f"Fetched {len(snapshots)} aggregate snapshots in {time.monotonic() - t_snaps:.2f}s"
+        )
+
+        t_calc = time.monotonic()
         payload = compute_net_worth_analytics(snapshots, start_date_filter=start_date)
+        logger.info(
+            f"Computed net worth analytics in {time.monotonic() - t_calc:.2f}s "
+            f"(total run {time.monotonic() - t_start:.2f}s)"
+        )
 
         return payload
 
@@ -170,6 +206,21 @@ def print_formatted_report(data: dict):
 def main():
     args = parse_args()
 
+    if args.debug:
+        log_level = logging.DEBUG
+    else:
+        env_level = os.getenv("LOG_LEVEL", "INFO").strip().upper()
+        log_level = getattr(logging, env_level, logging.INFO)
+
+    logging.basicConfig(
+        level=log_level,
+        format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
+        datefmt="%H:%M:%S",
+        stream=sys.stderr if args.json else sys.stdout,
+        force=True,
+    )
+    logging.getLogger("gql").setLevel(logging.WARNING)
+
     try:
         report_data = asyncio.run(
             fetch_net_worth_report(
@@ -201,7 +252,8 @@ def main():
     except Exception as e:
         import traceback
 
-        print(f"❌ Error generating net worth report: {e}", file=sys.stderr)
+        err_detail = f"{type(e).__name__}: {e}" if str(e) else type(e).__name__
+        print(f"❌ Error generating net worth report: {err_detail}", file=sys.stderr)
         traceback.print_exc()
         sys.exit(1)
 
