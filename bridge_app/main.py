@@ -5172,6 +5172,96 @@ async def get_spending_report_endpoint(
     }
 
 
+class TaxSimulatorEvent(BaseModel):
+    event_type: str
+    amount: float
+    currency: str = "USD"
+
+
+class TaxSimulatorRequest(BaseModel):
+    year: Optional[int] = None
+    events: list[TaxSimulatorEvent]
+
+
+@app.post("/api/spending/tax-simulator")
+async def tax_simulator_endpoint(
+    payload: TaxSimulatorRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    """Simulate the marginal US tax, German tax, and TK GKV/PV impact of incremental income events."""
+    from .services.currency import get_annual_average_rate
+    from .services.spending_service import (
+        DE_TAX_ESTIMATE_MIN_YEAR,
+        simulate_tax_impact,
+    )
+
+    target_year = payload.year or datetime.now().year
+    if target_year < DE_TAX_ESTIMATE_MIN_YEAR:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Tax simulator is only available for {DE_TAX_ESTIMATE_MIN_YEAR} and later.",
+        )
+
+    stmt = (
+        select(SpendingReport)
+        .where(SpendingReport.year == target_year)
+        .order_by(SpendingReport.updated_at.desc())
+    )
+    res = await db.execute(stmt)
+    report = res.scalars().first()
+    if not report:
+        raise HTTPException(
+            status_code=404,
+            detail=f"No spending report found for {target_year}. Click Refresh Data to generate one.",
+        )
+
+    summary = report.summary if isinstance(report.summary, dict) else {}
+    us_breakdown = summary.get("taxable_earnings_breakdown")
+    if not isinstance(us_breakdown, dict):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Spending report for {target_year} needs recalculation before running the tax simulator.",
+        )
+
+    de_breakdown = summary.get("de_taxable_income_breakdown")
+    if not isinstance(de_breakdown, dict):
+        de_breakdown = {
+            "dividends": float(summary.get("de_taxable_income") or 0.0),
+            "capital_gains": 0.0,
+        }
+
+    try:
+        fx_meta = await get_annual_average_rate("USD", "EUR", report.year)
+    except Exception as fx_err:
+        logger.warning(
+            f"Failed to fetch annual USD->EUR FX rate for {report.year}: {fx_err}"
+        )
+        fx_meta = {
+            "rate": 0.92,
+            "start_date": None,
+            "end_date": None,
+            "days_count": 0,
+            "year": report.year,
+            "source": "static_fallback",
+            "is_fallback": True,
+        }
+
+    try:
+        result = simulate_tax_impact(
+            year=report.year,
+            usd_to_eur_rate=fx_meta["rate"],
+            baseline_us_breakdown=us_breakdown,
+            baseline_de_breakdown=de_breakdown,
+            events=[ev.model_dump() for ev in payload.events],
+            fx_meta=fx_meta,
+        )
+    except ValueError as val_err:
+        raise HTTPException(status_code=400, detail=str(val_err))
+
+    return {"status": "ok", **(result or {})}
+
+
 @app.post("/api/spending/recalculate")
 async def recalculate_spending_report_endpoint(
     background_tasks: BackgroundTasks,

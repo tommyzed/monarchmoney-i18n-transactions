@@ -22,6 +22,7 @@ from bridge_app.services.spending_service import (
     compute_cc_fees_vs_benefits,
     is_credit_card_account,
     is_taxable_earnings_account,
+    simulate_tax_impact,
 )
 from scripts import spending_report as spending_report_script
 
@@ -1846,3 +1847,276 @@ async def test_script_parse_args_debug_and_logs_lifecycle(caplog):
     assert any("Starting spending report run" in m for m in messages)
     assert any("Monarch client ready" in m and "timeout=30s" in m for m in messages)
     assert any("Completed spending report run" in m for m in messages)
+
+
+def test_simulate_tax_impact_stcg_stock_1000():
+    # 1. Zero-event baseline matches calculate_coupled_us_de_taxes and calculate_de_gkv_liability
+    base_us = {
+        "dividends": 40000.0,
+        "capital_gains": 10000.0,
+        "interest": 5000.0,
+        "wages_bonus": 0.0,
+    }
+    base_de = {
+        "dividends": 40000.0,
+        "capital_gains": 10000.0,
+    }
+    rate = 0.88
+    coupled = calculate_coupled_us_de_taxes(
+        year=2026,
+        usd_to_eur_rate=rate,
+        us_dividends_usd=40000.0,
+        us_capital_gains_usd=10000.0,
+        us_interest_usd=5000.0,
+        de_dividends_usd=40000.0,
+        de_capital_gains_usd=10000.0,
+        gkv_sonderausgaben_eur=2460.25,
+    )
+    gkv = calculate_de_gkv_liability(50000.0, year=2026, usd_to_eur_rate=rate)
+
+    zero_sim = simulate_tax_impact(
+        year=2026,
+        usd_to_eur_rate=rate,
+        baseline_us_breakdown=base_us,
+        baseline_de_breakdown=base_de,
+        events=[],
+    )
+    assert zero_sim is not None
+    assert zero_sim["baseline"]["converged"] is True
+    assert abs(zero_sim["baseline"]["us_net_tax_usd"] - coupled["us_tax_estimate"]["net_tax_usd"]) <= 0.01
+    assert abs(zero_sim["baseline"]["de_net_tax_eur"] - coupled["de_tax_estimate"]["net_tax_eur"]) <= 0.01
+    assert abs(zero_sim["baseline"]["gkv_total_assessed_eur"] - gkv["total_assessed_eur"]) <= 0.01
+    assert all(v == 0.0 for v in zero_sim["delta"].values())
+
+    # 2. +$1,000 STCG stock (0% DE TFS) vs +$1,000 STCG equity ETF (30% DE TFS)
+    stock_sim = simulate_tax_impact(
+        year=2026,
+        usd_to_eur_rate=rate,
+        baseline_us_breakdown=base_us,
+        baseline_de_breakdown=base_de,
+        events=[{"event_type": "stcg_stock", "amount": 1000.0, "currency": "USD"}],
+    )
+    etf_sim = simulate_tax_impact(
+        year=2026,
+        usd_to_eur_rate=rate,
+        baseline_us_breakdown=base_us,
+        baseline_de_breakdown=base_de,
+        events=[{"event_type": "stcg_etf", "amount": 1000.0, "currency": "USD"}],
+    )
+    assert stock_sim["projected"]["converged"] is True
+    assert etf_sim["projected"]["converged"] is True
+    assert stock_sim["delta"]["de_net_tax_eur"] > etf_sim["delta"]["de_net_tax_eur"]
+    assert stock_sim["delta"]["gkv_total_assessed_eur"] > etf_sim["delta"]["gkv_total_assessed_eur"]
+    # Adding +$1,000 STCG lifts taxable ordinary income; DE FTC offsets the STCG slice
+    # while US net tax rises slightly on the existing non-credited ordinary income (interest/NQD).
+    assert stock_sim["delta"]["us_ftc_applied_usd"] > 0.0
+    assert stock_sim["delta"]["us_net_tax_usd"] == round(
+        stock_sim["delta"]["us_gross_tax_usd"] - stock_sim["delta"]["us_ftc_applied_usd"],
+        2,
+    )
+    assert stock_sim["net_keep_home_usd"] == round(
+        1000.0 - stock_sim["delta"]["total_statutory_usd"], 2
+    )
+
+    # 3. QD 0% -> 15% bump-zone insight when ordinary income crosses the $49,450 threshold
+    bump_sim = simulate_tax_impact(
+        year=2026,
+        usd_to_eur_rate=rate,
+        baseline_us_breakdown={
+            "dividends": 50000.0,  # $42,500 QD + $7,500 NQD
+            "capital_gains": 0.0,
+            "interest": 15000.0,  # Ord = $22,500 -> taxable ord = $6,400 -> total = $48,900 (< $49,450)
+            "wages_bonus": 0.0,
+        },
+        baseline_de_breakdown={"dividends": 50000.0, "capital_gains": 0.0},
+        events=[{"event_type": "stcg_stock", "amount": 2000.0, "currency": "USD"}],
+    )
+    assert bump_sim["delta"]["us_preferential_tax_usd"] > 0.0
+    assert any("Bump Zone" in msg for msg in bump_sim["insights"])
+
+
+def test_simulate_tax_impact_gkv_bbg_cap_and_self_employment():
+    rate = 0.88
+    # 1. Above BBG cap (€5,812.50/mo -> €69,750/yr assessable after 30% TFS -> ~$113,500+ ETF)
+    cap_sim = simulate_tax_impact(
+        year=2026,
+        usd_to_eur_rate=rate,
+        baseline_us_breakdown={
+            "dividends": 200000.0,
+            "capital_gains": 0.0,
+            "interest": 0.0,
+            "wages_bonus": 0.0,
+        },
+        baseline_de_breakdown={"dividends": 200000.0, "capital_gains": 0.0},
+        events=[{"event_type": "stcg_stock", "amount": 5000.0, "currency": "USD"}],
+    )
+    assert cap_sim["baseline"]["gkv_is_at_cap"] is True
+    assert cap_sim["delta"]["gkv_total_assessed_eur"] == 0.0
+    assert any("BBG Cap" in msg for msg in cap_sim["insights"])
+
+    # 2. German self-employment (€15,000 EUR): progressive § 32a on DE side (+€27 gross ESt above
+    #    Grundfreibetrag after GKV deduction); higher US tax on existing dividends raises DE's US
+    #    credit (lowering DE net tax), while MAGI lift exposes more existing dividend NII to NIIT.
+    se_sim = simulate_tax_impact(
+        year=2026,
+        usd_to_eur_rate=rate,
+        baseline_us_breakdown={
+            "dividends": 220000.0,
+            "capital_gains": 0.0,
+            "interest": 0.0,
+            "wages_bonus": 0.0,
+        },
+        baseline_de_breakdown={"dividends": 220000.0, "capital_gains": 0.0},
+        events=[
+            {"event_type": "de_self_employment", "amount": 15000.0, "currency": "EUR"}
+        ],
+    )
+    assert se_sim["projected"]["converged"] is True
+    assert abs(se_sim["event_total_usd"] - (15000.0 / rate)) < 0.05
+    assert se_sim["delta"]["de_gross_tax_eur"] == 27.0
+    assert se_sim["delta"]["de_us_credit_applied_eur"] > 0.0
+    assert se_sim["delta"]["total_tax_usd"] > 0.0
+    assert abs(se_sim["delta"]["us_niit_usd"] - round((15000.0 / rate) * 0.038, 2)) < 0.05
+    assert any("Self-Employment" in msg for msg in se_sim["insights"])
+
+    # Pure SE income with zero NII produces $0 NIIT
+    se_only_sim = simulate_tax_impact(
+        year=2026,
+        usd_to_eur_rate=rate,
+        baseline_us_breakdown={
+            "dividends": 0.0,
+            "capital_gains": 0.0,
+            "interest": 0.0,
+            "wages_bonus": 0.0,
+        },
+        baseline_de_breakdown={"dividends": 0.0, "capital_gains": 0.0},
+        events=[
+            {"event_type": "de_self_employment", "amount": 250000.0, "currency": "EUR"}
+        ],
+    )
+    assert se_only_sim["delta"]["us_niit_usd"] == 0.0
+    assert se_only_sim["delta"]["de_net_tax_eur"] > 0.0
+
+    # 3. Year gate & validation
+    assert (
+        simulate_tax_impact(
+            year=2025,
+            usd_to_eur_rate=rate,
+            baseline_us_breakdown={},
+            baseline_de_breakdown={},
+            events=[],
+        )
+        is None
+    )
+    with pytest.raises(ValueError):
+        simulate_tax_impact(
+            year=2026,
+            usd_to_eur_rate=rate,
+            baseline_us_breakdown={},
+            baseline_de_breakdown={},
+            events=[{"event_type": "unknown", "amount": 100.0, "currency": "USD"}],
+        )
+    with pytest.raises(ValueError):
+        simulate_tax_impact(
+            year=2026,
+            usd_to_eur_rate=rate,
+            baseline_us_breakdown={},
+            baseline_de_breakdown={},
+            events=[{"event_type": "stcg_stock", "amount": -50.0, "currency": "USD"}],
+        )
+
+
+async def test_spending_api_tax_simulator_endpoint():
+    from fastapi import HTTPException
+    from sqlalchemy import delete
+    from bridge_app.database import AsyncSessionLocal
+    from bridge_app.main import (
+        TaxSimulatorEvent,
+        TaxSimulatorRequest,
+        tax_simulator_endpoint,
+    )
+    from bridge_app.models import SpendingReport
+
+    async with AsyncSessionLocal() as db:
+        await db.execute(delete(SpendingReport).where(SpendingReport.year.in_([2025, 2026])))
+        db.add(
+            SpendingReport(
+                user_id=1,
+                year=2026,
+                start_date="2026-01-01",
+                end_date="2026-12-31",
+                summary={
+                    "de_taxable_income": 50000.0,
+                    "taxable_earnings": 55000.0,
+                    "taxable_earnings_breakdown": {
+                        "dividends": 40000.0,
+                        "capital_gains": 10000.0,
+                        "interest": 5000.0,
+                        "wages_bonus": 0.0,
+                    },
+                    "de_taxable_income_breakdown": {
+                        "dividends": 40000.0,
+                        "capital_gains": 10000.0,
+                    },
+                },
+                sync_status="ready",
+            )
+        )
+        await db.commit()
+
+    fx_mock = AsyncMock(
+        return_value={
+            "rate": 0.88,
+            "start_date": "2026-01-02",
+            "end_date": "2026-12-17",
+            "days_count": 245,
+            "year": 2026,
+            "source": "frankfurter_annual_avg",
+            "is_fallback": False,
+        }
+    )
+    dummy_request = SimpleNamespace()
+    with patch("bridge_app.services.currency.get_annual_average_rate", new=fx_mock):
+        async with AsyncSessionLocal() as db:
+            res = await tax_simulator_endpoint(
+                TaxSimulatorRequest(
+                    year=2026,
+                    events=[
+                        TaxSimulatorEvent(
+                            event_type="stcg_stock", amount=1000.0, currency="USD"
+                        )
+                    ],
+                ),
+                dummy_request,
+                db=db,
+            )
+            assert res["status"] == "ok"
+            assert res["event_total_usd"] == 1000.0
+            assert "baseline" in res and "projected" in res and "delta" in res
+            assert isinstance(res["insights"], list)
+
+            with pytest.raises(HTTPException) as exc_2025:
+                await tax_simulator_endpoint(
+                    TaxSimulatorRequest(
+                        year=2025,
+                        events=[
+                            TaxSimulatorEvent(
+                                event_type="stcg_stock", amount=1000.0, currency="USD"
+                            )
+                        ],
+                    ),
+                    dummy_request,
+                    db=db,
+                )
+            assert exc_2025.value.status_code == 400
+
+
+def test_spending_html_tax_simulator_modal():
+    html = Path("bridge_app/static/spending.html").read_text(encoding="utf-8")
+    assert "taxSimModal" in html
+    assert "openTaxSimModal" in html
+    assert "runTaxSimulation" in html
+    assert "/api/spending/tax-simulator" in html
+    assert "stcg_stock" in html
+    assert "de_self_employment" in html
+    assert "Tax What-If" in html

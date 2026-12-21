@@ -1129,6 +1129,271 @@
             color: #fde68a;
         }
 
+        /* Tax What-If Simulator */
+        .tax-sim-trigger-btn {
+            background: rgba(99, 102, 241, 0.14);
+            border: 1px solid rgba(99, 102, 241, 0.35);
+            color: #c7d2fe;
+            padding: 7px 14px;
+            border-radius: 999px;
+            font-size: 0.84rem;
+            font-weight: 600;
+            font-family: inherit;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.2s;
+            white-space: nowrap;
+        }
+
+        .tax-sim-trigger-btn:hover {
+            background: rgba(99, 102, 241, 0.24);
+            border-color: rgba(129, 140, 248, 0.6);
+            color: #ffffff;
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(99, 102, 241, 0.25);
+        }
+
+        .tax-sim-modal-card {
+            max-width: 560px;
+        }
+
+        .tax-sim-events-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin-bottom: 0.75rem;
+        }
+
+        .tax-sim-event-row {
+            display: grid;
+            grid-template-columns: minmax(0, 1.85fr) minmax(90px, 0.95fr) 74px auto;
+            gap: 8px;
+            align-items: center;
+        }
+
+        .tax-sim-input,
+        .tax-sim-select {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid var(--border);
+            color: var(--text-primary);
+            border-radius: 8px;
+            padding: 8px 10px;
+            font-size: 0.84rem;
+            font-family: inherit;
+            outline: none;
+            width: 100%;
+            min-width: 0;
+        }
+
+        .tax-sim-select option {
+            background: #1a1a2e;
+            color: var(--text-primary);
+        }
+
+        .tax-sim-input:focus,
+        .tax-sim-select:focus {
+            border-color: rgba(99, 102, 241, 0.6);
+            box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.18);
+        }
+
+        .tax-sim-remove-btn {
+            background: rgba(244, 63, 94, 0.12);
+            border: 1px solid rgba(244, 63, 94, 0.3);
+            color: #fda4af;
+            border-radius: 8px;
+            width: 30px;
+            height: 32px;
+            cursor: pointer;
+            font-size: 0.82rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.15s;
+        }
+
+        .tax-sim-remove-btn:hover {
+            background: rgba(244, 63, 94, 0.24);
+            color: #ffffff;
+        }
+
+        .tax-sim-controls-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 1rem;
+        }
+
+        .tax-sim-presets {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .tax-sim-preset-btn {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--border);
+            color: var(--text-secondary);
+            border-radius: 999px;
+            padding: 4px 10px;
+            font-size: 0.74rem;
+            font-weight: 600;
+            cursor: pointer;
+            font-family: inherit;
+            transition: all 0.15s;
+        }
+
+        .tax-sim-preset-btn:hover {
+            background: rgba(99, 102, 241, 0.18);
+            border-color: rgba(99, 102, 241, 0.45);
+            color: #e0e7ff;
+        }
+
+        .tax-sim-btn-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .tax-sim-add-btn {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid var(--border);
+            color: var(--text-primary);
+            border-radius: 8px;
+            padding: 7px 12px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            cursor: pointer;
+            font-family: inherit;
+            transition: all 0.15s;
+        }
+
+        .tax-sim-add-btn:hover {
+            background: rgba(255, 255, 255, 0.12);
+        }
+
+        .tax-sim-hero-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 8px;
+            margin-bottom: 0.9rem;
+        }
+
+        .tax-sim-hero-tile {
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 10px 10px;
+            text-align: center;
+        }
+
+        .tax-sim-hero-label {
+            font-size: 0.7rem;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            margin-bottom: 4px;
+        }
+
+        .tax-sim-hero-val {
+            font-size: 1.05rem;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+            color: var(--text-primary);
+        }
+
+        .tax-sim-hero-sub {
+            font-size: 0.72rem;
+            color: var(--text-secondary);
+            margin-top: 2px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .tax-sim-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 0.9rem;
+            font-size: 0.8rem;
+        }
+
+        .tax-sim-table th,
+        .tax-sim-table td {
+            padding: 7px 6px;
+            border-bottom: 1px solid var(--border);
+            text-align: right;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .tax-sim-table th:first-child,
+        .tax-sim-table td:first-child {
+            text-align: left;
+            color: var(--text-secondary);
+            font-weight: 500;
+        }
+
+        .tax-sim-table th {
+            font-size: 0.72rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+            font-weight: 600;
+        }
+
+        .tax-sim-table tr.tax-sim-total-row td {
+            font-weight: 700;
+            color: var(--text-primary);
+            border-top: 1px solid rgba(255, 255, 255, 0.16);
+            border-bottom: none;
+        }
+
+        .tax-sim-delta-pos {
+            color: #fca5a5;
+            font-weight: 600;
+        }
+
+        .tax-sim-delta-zero {
+            color: #6ee7b7;
+            font-weight: 600;
+        }
+
+        .tax-sim-sub {
+            display: block;
+            font-size: 0.69rem;
+            color: var(--text-muted);
+            font-weight: 400;
+        }
+
+        .tax-sim-loading {
+            text-align: center;
+            padding: 1.5rem;
+            color: var(--text-secondary);
+            font-size: 0.86rem;
+        }
+
+        .tax-sim-error {
+            background: rgba(244, 63, 94, 0.12);
+            border: 1px solid rgba(244, 63, 94, 0.35);
+            color: #fecdd3;
+            border-radius: 10px;
+            padding: 10px 12px;
+            font-size: 0.82rem;
+            margin-bottom: 0.75rem;
+        }
+
+        @media (max-width: 540px) {
+            .tax-sim-event-row {
+                grid-template-columns: 1fr 1fr;
+            }
+
+            .tax-sim-hero-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
         .kpi-card::before {
             content: '';
             position: absolute;
@@ -2306,12 +2571,42 @@
         </div>
     </div>
 
+    <!-- Tax & Health Insurance What-If Simulator Modal -->
+    <div class="modal-overlay" id="taxSimModal" role="dialog" aria-modal="true" aria-labelledby="taxSimModalTitle">
+        <div class="modal-card de-tax-modal-card tax-sim-modal-card">
+            <button class="modal-close" onclick="closeTaxSimModal()" title="Close" aria-label="Close">✕</button>
+            <div class="modal-title" id="taxSimModalTitle">🧮 Tax &amp; Health Ins. What-If</div>
+            <div class="modal-subtitle" id="taxSimModalSubtitle">Model incremental income events on top of your current
+                baseline.</div>
+            <div id="taxSimEventsList" class="tax-sim-events-list"></div>
+            <div class="tax-sim-controls-row">
+                <div class="tax-sim-presets">
+                    <button type="button" class="tax-sim-preset-btn" onclick="applyTaxSimPreset(1000)">+$1,000</button>
+                    <button type="button" class="tax-sim-preset-btn" onclick="applyTaxSimPreset(5000)">+$5,000</button>
+                    <button type="button" class="tax-sim-preset-btn" onclick="applyTaxSimPreset(10000)">+$10,000</button>
+                    <button type="button" class="tax-sim-preset-btn" onclick="applyTaxSimPreset(25000)">+$25,000</button>
+                </div>
+                <div class="tax-sim-btn-row">
+                    <button type="button" class="tax-sim-add-btn" onclick="addTaxSimEventRow()">+ Add Event</button>
+                    <button type="button" class="modal-btn modal-btn-primary" style="padding: 7px 14px; font-size: 0.82rem;" onclick="runTaxSimulation()">Simulate Impact</button>
+                </div>
+            </div>
+            <div id="taxSimResults"></div>
+        </div>
+    </div>
+
     <!-- Main Content -->
     <main class="container">
         <!-- Controls Bar -->
         <section class="controls-bar">
             <div class="year-selector" id="yearSelector">
                 <!-- Year pills populated by JS -->
+            </div>
+            <div class="action-group" id="taxSimActionGroup" style="display: none;">
+                <button class="tax-sim-trigger-btn" id="openTaxSimBtn" onclick="openTaxSimModal()" type="button">
+                    <span>🧮</span>
+                    <span>Tax What-If</span>
+                </button>
             </div>
         </section>
 
@@ -2646,12 +2941,19 @@
                     if (e.target === deGkvModalEl) closeDeGkvModal();
                 });
             }
+            const taxSimModalEl = document.getElementById('taxSimModal');
+            if (taxSimModalEl) {
+                taxSimModalEl.addEventListener('click', (e) => {
+                    if (e.target === taxSimModalEl) closeTaxSimModal();
+                });
+            }
             document.addEventListener('keydown', (e) => {
                 if (e.key === 'Escape') {
                     closeUsTaxModal();
                     closeDeTaxModal();
                     closeCombinedTaxModal();
                     closeDeGkvModal();
+                    closeTaxSimModal();
                 }
             });
 
@@ -2783,6 +3085,9 @@
 
         // Render Empty State
         function renderEmptyState(year) {
+            const taxSimGroup = document.getElementById('taxSimActionGroup');
+            if (taxSimGroup) taxSimGroup.style.display = 'none';
+            closeTaxSimModal();
             const contentArea = document.getElementById('contentArea');
             contentArea.innerHTML = `
                 <div class="empty-state">
@@ -2803,6 +3108,7 @@
             closeDeTaxModal();
             closeCombinedTaxModal();
             closeDeGkvModal();
+            closeTaxSimModal();
             const sum = data.summary || {};
             const monthly = data.monthly_spending || {};
 
@@ -2825,6 +3131,10 @@
             currentDeTaxEstimate = deTax;
             currentCombinedTaxSummary = combinedTax;
             currentDeGkvEstimate = deGkv;
+            const taxSimGroup = document.getElementById('taxSimActionGroup');
+            if (taxSimGroup) {
+                taxSimGroup.style.display = (showDeCards && usTax && deTax && deGkv) ? 'flex' : 'none';
+            }
 
             let usTaxCardHtml = '';
             let deTaxCardHtml = '';
@@ -4719,6 +5029,228 @@
         function closeCombinedTaxModal() {
             const modal = document.getElementById('combinedTaxModal');
             if (modal) modal.classList.remove('show');
+        }
+
+        const TAX_SIM_EVENT_OPTIONS = [
+            { value: 'stcg_stock', label: 'Short-Term Stock Sale (Gain — 0% DE TFS)' },
+            { value: 'ltcg_stock', label: 'Long-Term Stock Sale (Gain — 0% DE TFS)' },
+            { value: 'stcg_etf', label: 'Short-Term Equity ETF Sale (Gain — 30% TFS)' },
+            { value: 'ltcg_etf', label: 'Long-Term Equity ETF Sale (Gain — 30% TFS)' },
+            { value: 'us_etf_dividends', label: 'US Equity ETF Dividends (30% TFS)' },
+            { value: 'interest', label: 'Bank / HYSA Interest (0% TFS)' },
+            { value: 'de_self_employment', label: 'German Self-Employment (Net Profit)' },
+        ];
+        let taxSimEventsState = [];
+
+        function renderTaxSimEventRows() {
+            const listEl = document.getElementById('taxSimEventsList');
+            if (!listEl) return;
+            listEl.innerHTML = taxSimEventsState.map((ev, idx) => {
+                const optionsHtml = TAX_SIM_EVENT_OPTIONS.map(opt =>
+                    `<option value="${escHtml(opt.value)}"${opt.value === ev.event_type ? ' selected' : ''}>${escHtml(opt.label)}</option>`
+                ).join('');
+                const removeBtn = taxSimEventsState.length > 1
+                    ? `<button type="button" class="tax-sim-remove-btn" title="Remove event" aria-label="Remove event" onclick="removeTaxSimEventRow(${idx})">✕</button>`
+                    : `<span style="width: 30px;"></span>`;
+                return `
+                    <div class="tax-sim-event-row">
+                        <select class="tax-sim-select" aria-label="Event type" onchange="updateTaxSimEvent(${idx}, 'event_type', this.value)">${optionsHtml}</select>
+                        <input type="number" class="tax-sim-input" aria-label="Amount" min="0" step="100" value="${Number(ev.amount)}" oninput="updateTaxSimEvent(${idx}, 'amount', this.value)">
+                        <select class="tax-sim-select" aria-label="Currency" onchange="updateTaxSimEvent(${idx}, 'currency', this.value)">
+                            <option value="USD"${ev.currency === 'USD' ? ' selected' : ''}>USD</option>
+                            <option value="EUR"${ev.currency === 'EUR' ? ' selected' : ''}>EUR</option>
+                        </select>
+                        ${removeBtn}
+                    </div>`;
+            }).join('');
+        }
+
+        function updateTaxSimEvent(idx, field, value) {
+            if (!taxSimEventsState[idx]) return;
+            if (field === 'amount') {
+                const parsed = parseFloat(value);
+                taxSimEventsState[idx].amount = Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+            } else {
+                taxSimEventsState[idx][field] = value;
+            }
+        }
+
+        function addTaxSimEventRow() {
+            taxSimEventsState.push({ event_type: 'interest', amount: 1000, currency: 'USD' });
+            renderTaxSimEventRows();
+        }
+
+        function removeTaxSimEventRow(idx) {
+            if (taxSimEventsState.length <= 1) return;
+            taxSimEventsState.splice(idx, 1);
+            renderTaxSimEventRows();
+            runTaxSimulation();
+        }
+
+        function applyTaxSimPreset(amount) {
+            if (!taxSimEventsState.length) {
+                taxSimEventsState.push({ event_type: 'stcg_stock', amount, currency: 'USD' });
+            } else {
+                const lastIdx = taxSimEventsState.length - 1;
+                taxSimEventsState[lastIdx].amount = amount;
+            }
+            renderTaxSimEventRows();
+            runTaxSimulation();
+        }
+
+        function openTaxSimModal() {
+            const modal = document.getElementById('taxSimModal');
+            const subtitle = document.getElementById('taxSimModalSubtitle');
+            if (!modal) return;
+            if (subtitle) {
+                subtitle.textContent = `Model incremental ${currentYear} income events on top of your current baseline.`;
+            }
+            if (!taxSimEventsState.length) {
+                taxSimEventsState = [{ event_type: 'stcg_stock', amount: 1000, currency: 'USD' }];
+            }
+            renderTaxSimEventRows();
+            modal.classList.add('show');
+            runTaxSimulation();
+        }
+
+        function closeTaxSimModal() {
+            const modal = document.getElementById('taxSimModal');
+            if (modal) modal.classList.remove('show');
+        }
+
+        function _formatSignedUsd(val) {
+            const num = Number(val || 0);
+            return (num > 0 ? '+' : (num < 0 ? '−' : '')) + formatCurrency(Math.abs(num));
+        }
+
+        function _formatSignedEur(val) {
+            const num = Number(val || 0);
+            return (num > 0 ? '+' : (num < 0 ? '−' : '')) + formatEur(Math.abs(num));
+        }
+
+        async function runTaxSimulation() {
+            const resultsEl = document.getElementById('taxSimResults');
+            if (!resultsEl) return;
+            resultsEl.innerHTML = `<div class="tax-sim-loading">Calculating coupled US / DE / TK GKV impact...</div>`;
+            try {
+                const res = await fetch('/api/spending/tax-simulator', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        year: currentYear,
+                        events: taxSimEventsState,
+                    }),
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    resultsEl.innerHTML = `<div class="tax-sim-error">${escHtml(data.detail || 'Could not run tax simulation.')}</div>`;
+                    return;
+                }
+                renderTaxSimResults(data);
+            } catch (err) {
+                resultsEl.innerHTML = `<div class="tax-sim-error">${escHtml('Network error: ' + err.message)}</div>`;
+            }
+        }
+
+        function renderTaxSimResults(data) {
+            const resultsEl = document.getElementById('taxSimResults');
+            if (!resultsEl) return;
+            const b = data.baseline || {};
+            const p = data.projected || {};
+            const d = data.delta || {};
+
+            const fxRateText = `1 USD = ${Number(data.usd_to_eur_rate).toFixed(4)} EUR`;
+            const fxRangeText = (data.fx_start_date && data.fx_end_date && data.fx_days)
+                ? ` (${data.fx_start_date} – ${data.fx_end_date}, ${data.fx_days}d)`
+                : '';
+            const fxBadgeText = data.fx_is_fallback
+                ? `Fallback Frankfurter Rate: ${fxRateText}`
+                : `Avg ${data.tax_year} Frankfurter Rate: ${fxRateText}${fxRangeText}`;
+
+            const deltaClass = (v) => Number(v || 0) > 0.005 ? 'tax-sim-delta-pos' : 'tax-sim-delta-zero';
+            const insightsHtml = (data.insights || []).map(txt =>
+                `<div class="us-tax-callout is-opportunity">${escHtml(txt)}</div>`
+            ).join('');
+
+            resultsEl.innerHTML = `
+                <div class="de-tax-fx-pill${data.fx_is_fallback ? ' is-fallback' : ''}">
+                    <span>💱</span>
+                    <span>${escHtml(fxBadgeText)}</span>
+                </div>
+
+                <div class="tax-sim-hero-grid">
+                    <div class="tax-sim-hero-tile">
+                        <div class="tax-sim-hero-label">Incremental Cost (Δ)</div>
+                        <div class="tax-sim-hero-val" style="color: #fda4af;">${_formatSignedUsd(d.total_statutory_usd)}</div>
+                        <div class="tax-sim-hero-sub">≈ ${_formatSignedEur(d.total_statutory_eur)}</div>
+                    </div>
+                    <div class="tax-sim-hero-tile">
+                        <div class="tax-sim-hero-label">Marginal Bite</div>
+                        <div class="tax-sim-hero-val" style="color: #fcd34d;">${Number(data.marginal_total_rate_pct || 0).toFixed(1)}%</div>
+                        <div class="tax-sim-hero-sub">of ${formatCurrency(data.event_total_usd)}</div>
+                    </div>
+                    <div class="tax-sim-hero-tile">
+                        <div class="tax-sim-hero-label">Net Keep-Home</div>
+                        <div class="tax-sim-hero-val" style="color: #6ee7b7;">${formatCurrency(data.net_keep_home_usd)}</div>
+                        <div class="tax-sim-hero-sub">${Number(data.keep_home_pct || 0).toFixed(1)}% kept</div>
+                    </div>
+                </div>
+
+                <table class="tax-sim-table">
+                    <thead>
+                        <tr>
+                            <th>Metric</th>
+                            <th>Baseline</th>
+                            <th>Projected</th>
+                            <th>Impact Δ</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>US Tax (Net)</td>
+                            <td>${formatCurrency(b.us_net_tax_usd)}</td>
+                            <td>${formatCurrency(p.us_net_tax_usd)}</td>
+                            <td class="${deltaClass(d.us_net_tax_usd)}">
+                                ${_formatSignedUsd(d.us_net_tax_usd)}
+                                <span class="tax-sim-sub">${Number(data.marginal_us_rate_pct || 0).toFixed(1)}% marginal</span>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>DE Tax (Net)</td>
+                            <td>${formatEur(b.de_net_tax_eur)}</td>
+                            <td>${formatEur(p.de_net_tax_eur)}</td>
+                            <td class="${deltaClass(d.de_net_tax_eur)}">
+                                ${_formatSignedEur(d.de_net_tax_eur)}
+                                <span class="tax-sim-sub">≈ ${_formatSignedUsd(d.de_net_tax_usd)} · ${Number(data.marginal_de_rate_pct || 0).toFixed(1)}%</span>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>DE Health Ins. (TK)</td>
+                            <td>${formatEur(b.gkv_total_assessed_eur)}</td>
+                            <td>${formatEur(p.gkv_total_assessed_eur)}</td>
+                            <td class="${deltaClass(d.gkv_total_assessed_eur)}">
+                                ${_formatSignedEur(d.gkv_total_assessed_eur)}
+                                <span class="tax-sim-sub">≈ ${_formatSignedUsd(d.gkv_total_assessed_usd)} · ${Number(data.marginal_gkv_rate_pct || 0).toFixed(1)}%</span>
+                            </td>
+                        </tr>
+                        <tr class="tax-sim-total-row">
+                            <td>Total Statutory</td>
+                            <td>${formatCurrency(b.total_statutory_usd)}</td>
+                            <td>${formatCurrency(p.total_statutory_usd)}</td>
+                            <td class="${deltaClass(d.total_statutory_usd)}">
+                                ${_formatSignedUsd(d.total_statutory_usd)}
+                                <span class="tax-sim-sub">≈ ${_formatSignedEur(d.total_statutory_eur)}</span>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                ${insightsHtml}
+
+                <div class="de-tax-note">
+                    Coupled US ↔ DE fixed-point solver (${p.converged ? 'converged' : 'max iter.'} in ${p.iterations} step${p.iterations === 1 ? '' : 's'}) with asset-level Teilfreistellung (0% individual stocks/interest, 30% equity ETFs). Estimate only — not tax advice.
+                </div>
+            `;
         }
 
         function toggleAllRefreshYears() {
