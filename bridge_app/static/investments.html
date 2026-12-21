@@ -5,7 +5,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>💼 Investment Accounts — MM Bridge</title>
-    <meta name="description" content="Per-Account Investment Performance, Yield & Benchmark Analytics powered by Monarch Money.">
+    <meta name="description"
+        content="Per-Account Investment Performance, Yield & Benchmark Analytics powered by Monarch Money.">
     <!-- MANDATORY: Declare support for both light and dark themes -->
     <meta name="color-scheme" content="light dark">
     <script>
@@ -587,6 +588,7 @@
             .header-title {
                 font-size: 1.15rem;
             }
+
             .header-right {
                 gap: 6px;
             }
@@ -759,13 +761,16 @@
                 font-size: 0.74rem;
                 font-weight: 600;
             }
+
             .freshness-dot {
                 width: 7px;
                 height: 7px;
             }
+
             .freshness-label-desktop {
                 display: none;
             }
+
             .freshness-label-mobile {
                 display: inline;
             }
@@ -996,11 +1001,25 @@
             position: absolute;
         }
 
-        .kpi-card.accent-blue::after { background: var(--accent-blue); }
-        .kpi-card.accent-green::after { background: var(--accent-green); }
-        .kpi-card.accent-purple::after { background: var(--accent-purple); }
-        .kpi-card.accent-emerald::after { background: var(--accent-green); }
-        .kpi-card.accent-amber::after { background: var(--accent-amber); }
+        .kpi-card.accent-blue::after {
+            background: var(--accent-blue);
+        }
+
+        .kpi-card.accent-green::after {
+            background: var(--accent-green);
+        }
+
+        .kpi-card.accent-purple::after {
+            background: var(--accent-purple);
+        }
+
+        .kpi-card.accent-emerald::after {
+            background: var(--accent-green);
+        }
+
+        .kpi-card.accent-amber::after {
+            background: var(--accent-amber);
+        }
 
         .kpi-header {
             display: flex;
@@ -1076,15 +1095,22 @@
             flex-direction: column;
             opacity: 1;
 
-            @starting-style { opacity: 0; }
+            @starting-style {
+                opacity: 0;
+            }
 
             @media (prefers-reduced-motion: no-preference) {
                 transform: translateY(0) scale(1);
-                @starting-style { transform: translateY(10px) scale(0.98); }
+
+                @starting-style {
+                    transform: translateY(10px) scale(0.98);
+                }
             }
         }
 
-        dialog.kpi-modal-dialog:modal { overscroll-behavior: contain; }
+        dialog.kpi-modal-dialog:modal {
+            overscroll-behavior: contain;
+        }
 
         dialog.kpi-modal-dialog::backdrop {
             background-color: transparent;
@@ -1102,6 +1128,7 @@
             background-color: var(--bg-modal-backdrop);
             backdrop-filter: blur(8px);
             -webkit-backdrop-filter: blur(8px);
+
             @starting-style {
                 background-color: transparent;
                 backdrop-filter: blur(0px);
@@ -1128,9 +1155,23 @@
             background: var(--bg-modal-header);
         }
 
-        .kpi-modal-title-wrap { display: flex; align-items: center; gap: 0.6rem; }
-        .kpi-modal-icon { font-size: 1.2rem; line-height: 1; }
-        .kpi-modal-title { font-size: 1.02rem; font-weight: 700; color: var(--text-main); margin: 0; }
+        .kpi-modal-title-wrap {
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+        }
+
+        .kpi-modal-icon {
+            font-size: 1.2rem;
+            line-height: 1;
+        }
+
+        .kpi-modal-title {
+            font-size: 1.02rem;
+            font-weight: 700;
+            color: var(--text-main);
+            margin: 0;
+        }
 
         .kpi-modal-close {
             background: transparent;
@@ -1198,8 +1239,14 @@
             color: var(--text-secondary);
         }
 
-        .kpi-modal-section-content p { margin: 0 0 0.5rem 0; }
-        .kpi-modal-section-content p:last-child { margin-bottom: 0; }
+        .kpi-modal-section-content p {
+            margin: 0 0 0.5rem 0;
+        }
+
+        .kpi-modal-section-content p:last-child {
+            margin-bottom: 0;
+        }
+
         .kpi-modal-section-content ul {
             margin: 0.35rem 0 0 1.15rem;
             padding: 0;
@@ -1393,12 +1440,21 @@
             transition: background-color 0.15s ease, transform 0.1s ease;
         }
 
-        .kpi-modal-gotit-btn:hover { background: #1D4ED8; }
+        .kpi-modal-gotit-btn:hover {
+            background: #1D4ED8;
+        }
 
         /* Skeleton Loading */
         @keyframes kpiPulse {
-            0%, 100% { opacity: 0.45; }
-            50% { opacity: 0.9; }
+
+            0%,
+            100% {
+                opacity: 0.45;
+            }
+
+            50% {
+                opacity: 0.9;
+            }
         }
 
         .dashboard-container.is-loading .kpi-value {
@@ -1426,7 +1482,9 @@
             user-select: none;
         }
 
-        .dashboard-container.is-loading .kpi-subtext .trend-pill { opacity: 0; }
+        .dashboard-container.is-loading .kpi-subtext .trend-pill {
+            opacity: 0;
+        }
 
         .dashboard-container.is-loading .kpi-subtext::after {
             content: '';
@@ -1470,11 +1528,26 @@
             font-weight: 600;
         }
 
-        .trend-positive { color: var(--accent-green); background: var(--accent-green-bg); }
-        .trend-negative { color: var(--accent-red); background: var(--accent-red-bg); }
-        .trend-warning { color: var(--accent-amber); background: var(--accent-amber-bg); }
+        .trend-positive {
+            color: var(--accent-green);
+            background: var(--accent-green-bg);
+        }
 
-        .control-group { display: inline-flex; align-items: center; gap: 0.45rem; }
+        .trend-negative {
+            color: var(--accent-red);
+            background: var(--accent-red-bg);
+        }
+
+        .trend-warning {
+            color: var(--accent-amber);
+            background: var(--accent-amber-bg);
+        }
+
+        .control-group {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+        }
 
         .control-label {
             font-size: 0.72rem;
@@ -1486,7 +1559,11 @@
         }
 
         /* Section Cards & Charts */
-        .charts-stack { display: flex; flex-direction: column; gap: 1.5rem; }
+        .charts-stack {
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+        }
 
         .section-card {
             background: var(--bg-card);
@@ -1507,9 +1584,22 @@
             gap: 0.75rem;
         }
 
-        .section-title-group { display: flex; flex-direction: column; gap: 0.25rem; }
-        .section-title { font-size: 1.1rem; font-weight: 700; color: var(--text-main); }
-        .section-subtitle { font-size: 0.82rem; color: var(--text-muted); }
+        .section-title-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.25rem;
+        }
+
+        .section-title {
+            font-size: 1.1rem;
+            font-weight: 700;
+            color: var(--text-main);
+        }
+
+        .section-subtitle {
+            font-size: 0.82rem;
+            color: var(--text-muted);
+        }
 
         .section-badge {
             border-radius: 9999px;
@@ -1522,7 +1612,12 @@
             white-space: nowrap;
         }
 
-        .chart-controls { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+        .chart-controls {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+        }
 
         .mode-toggle-group {
             display: inline-flex;
@@ -1548,7 +1643,10 @@
             white-space: nowrap;
         }
 
-        .mode-toggle-btn:hover { color: var(--text-main); background: var(--bg-subtle-hover); }
+        .mode-toggle-btn:hover {
+            color: var(--text-main);
+            background: var(--bg-subtle-hover);
+        }
 
         .mode-toggle-btn[aria-pressed="true"],
         .mode-toggle-btn.active {
@@ -1557,7 +1655,10 @@
             box-shadow: var(--shadow-toggle-active);
         }
 
-        .mode-toggle-btn:focus-visible { outline: 2px solid var(--accent-blue); outline-offset: 2px; }
+        .mode-toggle-btn:focus-visible {
+            outline: 2px solid var(--accent-blue);
+            outline-offset: 2px;
+        }
 
         .timeframe-select {
             padding: 0.35rem 0.75rem;
@@ -1573,12 +1674,30 @@
             transition: all 0.2s ease;
         }
 
-        .timeframe-select:hover { border-color: var(--accent-blue); background: var(--bg-card-hover); }
-        .timeframe-select:focus { border-color: var(--accent-blue); box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2); }
-        .timeframe-select option { background: var(--bg-card); color: var(--text-main); }
-        .timeframe-select[hidden] { display: none; }
+        .timeframe-select:hover {
+            border-color: var(--accent-blue);
+            background: var(--bg-card-hover);
+        }
 
-        .chart-wrapper { position: relative; width: 100%; height: 340px; }
+        .timeframe-select:focus {
+            border-color: var(--accent-blue);
+            box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
+        }
+
+        .timeframe-select option {
+            background: var(--bg-card);
+            color: var(--text-main);
+        }
+
+        .timeframe-select[hidden] {
+            display: none;
+        }
+
+        .chart-wrapper {
+            position: relative;
+            width: 100%;
+            height: 340px;
+        }
 
         .chart-tooltip-dismiss-btn {
             position: absolute;
@@ -1607,7 +1726,8 @@
             transition: opacity 0.15s ease, transform 0.15s ease, visibility 0.15s ease, background 0.15s ease, border-color 0.15s ease;
         }
 
-        @media (hover: none), (pointer: coarse) {
+        @media (hover: none),
+        (pointer: coarse) {
             .chart-tooltip-dismiss-btn {
                 display: inline-flex;
             }
@@ -1634,7 +1754,9 @@
             margin-bottom: 4px;
         }
 
-        .ttm-callout-strip[hidden] { display: none; }
+        .ttm-callout-strip[hidden] {
+            display: none;
+        }
 
         .ttm-callout-item {
             background: var(--bg-surface);
@@ -1661,11 +1783,27 @@
             color: var(--text-main);
         }
 
-        .ttm-callout-value.positive { color: var(--accent-green); }
-        .ttm-callout-value.warning { color: var(--accent-amber); }
-        .ttm-callout-value.negative { color: var(--accent-red); }
-        .ttm-callout-value.info { color: var(--accent-blue-text); }
-        .ttm-callout-sub { font-size: 0.74rem; color: var(--text-dim); line-height: 1.3; }
+        .ttm-callout-value.positive {
+            color: var(--accent-green);
+        }
+
+        .ttm-callout-value.warning {
+            color: var(--accent-amber);
+        }
+
+        .ttm-callout-value.negative {
+            color: var(--accent-red);
+        }
+
+        .ttm-callout-value.info {
+            color: var(--accent-blue-text);
+        }
+
+        .ttm-callout-sub {
+            font-size: 0.74rem;
+            color: var(--text-dim);
+            line-height: 1.3;
+        }
 
         .chart-tooltip-dismiss-btn {
             position: absolute;
@@ -1694,8 +1832,11 @@
             transition: opacity 0.15s ease, transform 0.15s ease, visibility 0.15s ease, background 0.15s ease, border-color 0.15s ease;
         }
 
-        @media (hover: none), (pointer: coarse) {
-            .chart-tooltip-dismiss-btn { display: inline-flex; }
+        @media (hover: none),
+        (pointer: coarse) {
+            .chart-tooltip-dismiss-btn {
+                display: inline-flex;
+            }
         }
 
         .chart-tooltip-dismiss-btn.visible {
@@ -1740,7 +1881,10 @@
             border-radius: 10px;
         }
 
-        .table-wrapper:focus-visible { outline: 2px solid var(--accent-blue); outline-offset: 2px; }
+        .table-wrapper:focus-visible {
+            outline: 2px solid var(--accent-blue);
+            outline-offset: 2px;
+        }
 
         table.breakdown-table {
             width: 100%;
@@ -1810,8 +1954,15 @@
             color: var(--text-main);
         }
 
-        table.breakdown-table thead th.sorted-asc::after { content: " ▲"; font-size: 0.65rem; }
-        table.breakdown-table thead th.sorted-desc::after { content: " ▼"; font-size: 0.65rem; }
+        table.breakdown-table thead th.sorted-asc::after {
+            content: " ▲";
+            font-size: 0.65rem;
+        }
+
+        table.breakdown-table thead th.sorted-desc::after {
+            content: " ▼";
+            font-size: 0.65rem;
+        }
 
         table.breakdown-table thead th:first-child {
             text-align: left;
@@ -1825,7 +1976,9 @@
             transition: background 0.15s ease;
         }
 
-        table.breakdown-table tbody tr:hover { background: var(--bg-card-hover); }
+        table.breakdown-table tbody tr:hover {
+            background: var(--bg-card-hover);
+        }
 
         table.breakdown-table tbody tr.is-selected {
             background: var(--bg-toggle-active);
@@ -1842,8 +1995,13 @@
             color: var(--text-main);
         }
 
-        table.breakdown-table tbody tr:hover th[scope="row"] { background: var(--bg-card-hover); }
-        table.breakdown-table tbody tr.is-selected th[scope="row"] { background: var(--bg-toggle-active); }
+        table.breakdown-table tbody tr:hover th[scope="row"] {
+            background: var(--bg-card-hover);
+        }
+
+        table.breakdown-table tbody tr.is-selected th[scope="row"] {
+            background: var(--bg-toggle-active);
+        }
 
         .table-wrapper.is-scrolled-x table.breakdown-table thead th:first-child,
         .table-wrapper.is-scrolled-x table.breakdown-table tbody th[scope="row"],
@@ -1921,9 +2079,20 @@
             color: var(--text-dim);
         }
 
-        .val-positive { color: var(--accent-green) !important; font-weight: 700; }
-        .val-negative { color: var(--accent-red) !important; font-weight: 700; }
-        .val-amber { color: var(--accent-amber) !important; font-weight: 700; }
+        .val-positive {
+            color: var(--accent-green) !important;
+            font-weight: 700;
+        }
+
+        .val-negative {
+            color: var(--accent-red) !important;
+            font-weight: 700;
+        }
+
+        .val-amber {
+            color: var(--accent-amber) !important;
+            font-weight: 700;
+        }
 
         .beat-spy-badge {
             display: inline-block;
@@ -1939,13 +2108,16 @@
             table.breakdown-table {
                 font-size: 0.8rem;
             }
+
             table.breakdown-table th,
             table.breakdown-table td {
                 padding: 0.55rem 0.65rem;
             }
+
             table.breakdown-table thead th {
                 font-size: 0.68rem;
             }
+
             table.breakdown-table thead th:first-child,
             table.breakdown-table tbody th[scope="row"],
             table.breakdown-table tfoot th[scope="row"] {
@@ -1954,14 +2126,17 @@
                 white-space: normal;
                 line-height: 1.25;
             }
+
             .acc-cell-name {
                 font-size: 0.8rem;
                 line-height: 1.25;
             }
+
             .acc-cell-meta .method-pill,
             .acc-cell-meta .acc-meta-extra {
                 display: none;
             }
+
             .beat-spy-badge {
                 margin-right: 3px;
                 font-size: 0.74em;
@@ -1982,9 +2157,21 @@
             color: var(--text-main);
         }
 
-        .status-banner.show { display: flex; flex-wrap: wrap; }
-        .status-banner-link { color: var(--accent-blue-text); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
-        .status-banner-link:hover { color: var(--accent-blue-strong); }
+        .status-banner.show {
+            display: flex;
+            flex-wrap: wrap;
+        }
+
+        .status-banner-link {
+            color: var(--accent-blue-text);
+            font-weight: 600;
+            text-decoration: underline;
+            text-underline-offset: 2px;
+        }
+
+        .status-banner-link:hover {
+            color: var(--accent-blue-strong);
+        }
 
         .toast {
             position: fixed;
@@ -2005,7 +2192,10 @@
             z-index: 1000;
         }
 
-        .toast.show { opacity: 1; transform: translateY(0); }
+        .toast.show {
+            opacity: 1;
+            transform: translateY(0);
+        }
 
         /* Shared egodevnull Footer */
         .app-footer {
@@ -2033,29 +2223,98 @@
             transition: opacity 0.2s ease;
         }
 
-        .footer-brand span { color: var(--accent-green); }
+        .footer-brand span {
+            color: var(--accent-green);
+        }
 
-        .app-footer-links { display: flex; align-items: center; gap: 1.25rem; font-size: 0.85rem; }
-        .app-footer-links a { color: var(--text-muted); text-decoration: none; display: inline-flex; align-items: center; gap: 6px; opacity: 0.8; transition: opacity 0.2s ease, color 0.2s ease; }
-        .app-footer-links a:hover { opacity: 1; color: var(--text-main); }
-        .footer-copyright { font-size: 0.82rem; color: var(--text-dim, #64748b); display: flex; align-items: center; gap: 6px; }
+        .app-footer-links {
+            display: flex;
+            align-items: center;
+            gap: 1.25rem;
+            font-size: 0.85rem;
+        }
+
+        .app-footer-links a {
+            color: var(--text-muted);
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            opacity: 0.8;
+            transition: opacity 0.2s ease, color 0.2s ease;
+        }
+
+        .app-footer-links a:hover {
+            opacity: 1;
+            color: var(--text-main);
+        }
+
+        .footer-copyright {
+            font-size: 0.82rem;
+            color: var(--text-dim, #64748b);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
 
         @media (max-width: 600px) {
-            .dashboard-container { gap: 1.15rem; padding: 0.85rem; }
-            .controls-bar { padding: 0.65rem 0.85rem; gap: 8px; border-radius: 10px; }
-            .kpi-grid { grid-template-columns: repeat(2, 1fr); gap: 0.5rem; }
-            .kpi-grid>.kpi-card:last-child:nth-child(odd) { grid-column: span 2; }
-            .kpi-card { padding: 0.7rem 0.75rem; gap: 0.25rem; border-radius: 8px; }
-            .kpi-label { font-size: 0.65rem; }
-            .kpi-value { font-size: 1.15rem; }
-            .kpi-subtext { font-size: 0.7rem; }
+            .dashboard-container {
+                gap: 1.15rem;
+                padding: 0.85rem;
+            }
+
+            .controls-bar {
+                padding: 0.65rem 0.85rem;
+                gap: 8px;
+                border-radius: 10px;
+            }
+
+            .kpi-grid {
+                grid-template-columns: repeat(2, 1fr);
+                gap: 0.5rem;
+            }
+
+            .kpi-grid>.kpi-card:last-child:nth-child(odd) {
+                grid-column: span 2;
+            }
+
+            .kpi-card {
+                padding: 0.7rem 0.75rem;
+                gap: 0.25rem;
+                border-radius: 8px;
+            }
+
+            .kpi-label {
+                font-size: 0.65rem;
+            }
+
+            .kpi-value {
+                font-size: 1.15rem;
+            }
+
+            .kpi-subtext {
+                font-size: 0.7rem;
+            }
         }
 
         @media (prefers-reduced-motion: reduce) {
-            *, *::before, *::after { scroll-behavior: auto !important; }
-            .kpi-card:hover { transform: none; }
+
+            *,
+            *::before,
+            *::after {
+                scroll-behavior: auto !important;
+            }
+
+            .kpi-card:hover {
+                transform: none;
+            }
+
             .dashboard-container.is-loading .kpi-value::after,
-            .dashboard-container.is-loading .kpi-subtext::after { animation: none; opacity: 0.65; }
+            .dashboard-container.is-loading .kpi-subtext::after {
+                animation: none;
+                opacity: 0.65;
+            }
+
             dialog.kpi-modal-dialog,
             dialog.kpi-modal-dialog::backdrop,
             .menu-dropdown[popover],
@@ -2132,7 +2391,7 @@
                         </a>
                         <a href="/spending" class="menu-item">
                             <span aria-hidden="true">📊</span>
-                            <span>Spending Report</span>
+                            <span>Spending</span>
                         </a>
                         <a href="/net-worth" class="menu-item">
                             <span aria-hidden="true">📈</span>
@@ -2191,7 +2450,8 @@
 
         <!-- Status / Auth Banner -->
         <div class="status-banner" id="statusBanner" role="status" aria-live="polite">
-            <span id="statusBannerText">No per-account investments data found yet. Click Refresh Data in the menu to sync.</span>
+            <span id="statusBannerText">No per-account investments data found yet. Click Refresh Data in the menu to
+                sync.</span>
         </div>
 
         <!-- Executive KPI Summary Strip -->
@@ -2202,8 +2462,11 @@
                         <span class="kpi-label">Total Investments</span>
                         <button type="button" class="kpi-info-btn" onclick="openKpiModal('total_bal', event)"
                             aria-label="Info about Total Investments">
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                                <circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line>
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2" aria-hidden="true">
+                                <circle cx="12" cy="12" r="10"></circle>
+                                <line x1="12" y1="16" x2="12" y2="12"></line>
+                                <line x1="12" y1="8" x2="12.01" y2="8"></line>
                             </svg>
                         </button>
                     </div>
@@ -2216,8 +2479,11 @@
                         <span class="kpi-label" id="kpiReturnLabel">Portfolio Return</span>
                         <button type="button" class="kpi-info-btn" onclick="openKpiModal('port_return', event)"
                             aria-label="Info about Portfolio Return">
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                                <circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line>
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2" aria-hidden="true">
+                                <circle cx="12" cy="12" r="10"></circle>
+                                <line x1="12" y1="16" x2="12" y2="12"></line>
+                                <line x1="12" y1="8" x2="12.01" y2="8"></line>
                             </svg>
                         </button>
                     </div>
@@ -2230,8 +2496,11 @@
                         <span class="kpi-label">TTM Passive Yield</span>
                         <button type="button" class="kpi-info-btn" onclick="openKpiModal('ttm_yield', event)"
                             aria-label="Info about TTM Passive Yield">
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                                <circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line>
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2" aria-hidden="true">
+                                <circle cx="12" cy="12" r="10"></circle>
+                                <line x1="12" y1="16" x2="12" y2="12"></line>
+                                <line x1="12" y1="8" x2="12.01" y2="8"></line>
                             </svg>
                         </button>
                     </div>
@@ -2244,8 +2513,11 @@
                         <span class="kpi-label">Spendable vs. Locked</span>
                         <button type="button" class="kpi-info-btn" onclick="openKpiModal('spendable_locked', event)"
                             aria-label="Info about Spendable vs Locked Yield">
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                                <circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line>
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2" aria-hidden="true">
+                                <circle cx="12" cy="12" r="10"></circle>
+                                <line x1="12" y1="16" x2="12" y2="12"></line>
+                                <line x1="12" y1="8" x2="12.01" y2="8"></line>
                             </svg>
                         </button>
                     </div>
@@ -2260,14 +2532,16 @@
             <div class="section-header">
                 <div class="section-title-group">
                     <h2 class="section-title">📋 Investment Accounts Scorecard</h2>
-                    <p class="section-subtitle" id="scorecardSubtitle">Click any column header to sort · click an account row to inspect its monthly &amp; annual returns below</p>
+                    <p class="section-subtitle" id="scorecardSubtitle">Click any column header to sort · click an
+                        account row to inspect its monthly &amp; annual returns below</p>
                 </div>
                 <div class="scorecard-header-badges">
                     <span class="table-scroll-hint" id="scorecardScrollHint" aria-hidden="true">Swipe →</span>
                     <span class="section-badge" id="accountsCountBadge">0 Accounts</span>
                 </div>
             </div>
-            <div class="table-wrapper" id="scorecardTableWrapper" tabindex="0" aria-label="Per-Account Investment Scorecard Table">
+            <div class="table-wrapper" id="scorecardTableWrapper" tabindex="0"
+                aria-label="Per-Account Investment Scorecard Table">
                 <table class="breakdown-table" id="scorecardTable">
                     <thead>
                         <tr>
@@ -2296,14 +2570,16 @@
                 <div class="section-header">
                     <div class="section-title-group">
                         <h2 class="section-title" id="comparisonChartTitle">📊 Multi-Account Annual Returns (%)</h2>
-                        <p class="section-subtitle" id="comparisonChartSubtitle">Calendar-year TWR comparison across investment accounts vs. S&amp;P 500 (SPY)</p>
+                        <p class="section-subtitle" id="comparisonChartSubtitle">Calendar-year TWR comparison across
+                            investment accounts vs. S&amp;P 500 (SPY)</p>
                     </div>
                     <div class="chart-controls">
                         <div class="mode-toggle-group" role="group" aria-label="Account Comparison Mode">
                             <button type="button" class="mode-toggle-btn active" id="compViewAnnualBtn"
-                                aria-pressed="true" onclick="setComparisonChartMode('annual')">Annual Returns (%)</button>
-                            <button type="button" class="mode-toggle-btn" id="compViewGrowthBtn"
-                                aria-pressed="false" onclick="setComparisonChartMode('growth10k')">Growth of $10k</button>
+                                aria-pressed="true" onclick="setComparisonChartMode('annual')">Annual Returns
+                                (%)</button>
+                            <button type="button" class="mode-toggle-btn" id="compViewGrowthBtn" aria-pressed="false"
+                                onclick="setComparisonChartMode('growth10k')">Growth of $10k</button>
                         </div>
                     </div>
                 </div>
@@ -2317,16 +2593,17 @@
                 <div class="section-header">
                     <div class="section-title-group">
                         <h2 class="section-title" id="detailChartTitle">🔍 Account Deep Dive: Monthly Returns</h2>
-                        <p class="section-subtitle" id="detailChartSubtitle">Monthly &amp; annual returns and drawdown compared against S&amp;P 500 (SPY)</p>
+                        <p class="section-subtitle" id="detailChartSubtitle">Monthly &amp; annual returns and drawdown
+                            compared against S&amp;P 500 (SPY)</p>
                     </div>
                     <div class="chart-controls">
-                        <select id="selectedAccountSelect" class="timeframe-select" aria-label="Select Account for Deep Dive"
-                            onchange="onSelectedAccountChanged()"></select>
+                        <select id="selectedAccountSelect" class="timeframe-select"
+                            aria-label="Select Account for Deep Dive" onchange="onSelectedAccountChanged()"></select>
                         <div class="mode-toggle-group" role="group" aria-label="Account Detail Mode">
                             <button type="button" class="mode-toggle-btn active" id="detailModeMonthlyBtn"
                                 aria-pressed="true" onclick="setDetailChartMode('monthly')">Monthly</button>
-                            <button type="button" class="mode-toggle-btn" id="detailModeAnnualBtn"
-                                aria-pressed="false" onclick="setDetailChartMode('annual')">Annual</button>
+                            <button type="button" class="mode-toggle-btn" id="detailModeAnnualBtn" aria-pressed="false"
+                                onclick="setDetailChartMode('annual')">Annual</button>
                             <button type="button" class="mode-toggle-btn" id="detailModeDrawdownBtn"
                                 aria-pressed="false" onclick="setDetailChartMode('drawdown')">Drawdown</button>
                         </div>
@@ -2342,17 +2619,20 @@
             <section class="section-card">
                 <div class="section-header">
                     <div class="section-title-group">
-                        <h2 class="section-title" id="yieldChartTitle">💵 Passive Income &amp; Yield Engine by Account</h2>
-                        <p class="section-subtitle" id="yieldChartSubtitle">Trailing-12M dividends, interest, and capital gains per account (excluding incomplete current month)</p>
+                        <h2 class="section-title" id="yieldChartTitle">💵 Passive Income &amp; Yield Engine by Account
+                        </h2>
+                        <p class="section-subtitle" id="yieldChartSubtitle">Trailing-12M dividends, interest, and
+                            capital gains per account (excluding incomplete current month)</p>
                     </div>
                     <div class="chart-controls">
-                        <select id="yieldAccountSelect" class="timeframe-select" aria-label="Select Account for Monthly Passive Income"
-                            onchange="onYieldAccountChanged()" hidden></select>
+                        <select id="yieldAccountSelect" class="timeframe-select"
+                            aria-label="Select Account for Monthly Passive Income" onchange="onYieldAccountChanged()"
+                            hidden></select>
                         <div class="mode-toggle-group" role="group" aria-label="Yield Chart Display Mode">
                             <button type="button" class="mode-toggle-btn active" id="yieldModeAllBtn"
                                 aria-pressed="true" onclick="setYieldChartMode('all')">All Accounts ($ &amp; %)</button>
-                            <button type="button" class="mode-toggle-btn" id="yieldModeMonthlyBtn"
-                                aria-pressed="false" onclick="setYieldChartMode('monthly')">Monthly by Account</button>
+                            <button type="button" class="mode-toggle-btn" id="yieldModeMonthlyBtn" aria-pressed="false"
+                                onclick="setYieldChartMode('monthly')">Monthly by Account</button>
                         </div>
                     </div>
                 </div>
@@ -2366,8 +2646,10 @@
             <section class="section-card">
                 <div class="section-header">
                     <div class="section-title-group">
-                        <h2 class="section-title" id="riskChartTitle">⚖️ Risk vs. Return Map (Volatility vs. Return)</h2>
-                        <p class="section-subtitle" id="riskChartSubtitle">Annualized volatility vs. return per account (bubble size = current balance) vs. S&amp;P 500 (SPY)</p>
+                        <h2 class="section-title" id="riskChartTitle">⚖️ Risk vs. Return Map (Volatility vs. Return)
+                        </h2>
+                        <p class="section-subtitle" id="riskChartSubtitle">Annualized volatility vs. return per account
+                            (bubble size = current balance) vs. S&amp;P 500 (SPY)</p>
                     </div>
                 </div>
                 <div class="chart-wrapper">
@@ -2413,7 +2695,8 @@
     </dialog>
 
     <!-- Refresh Data Year-Picker Modal -->
-    <dialog id="refreshModal" class="kpi-modal-dialog refresh-modal-dialog" closedby="any" aria-labelledby="refreshModalTitle">
+    <dialog id="refreshModal" class="kpi-modal-dialog refresh-modal-dialog" closedby="any"
+        aria-labelledby="refreshModalTitle">
         <div class="kpi-modal-card">
             <div class="kpi-modal-header">
                 <div class="kpi-modal-title-wrap">
@@ -2425,13 +2708,16 @@
                 </form>
             </div>
             <div class="kpi-modal-body">
-                <p class="refresh-modal-subtitle">Select which years to refresh from Monarch Money. Unselected older years stay cached for faster updates.</p>
+                <p class="refresh-modal-subtitle">Select which years to refresh from Monarch Money. Unselected older
+                    years stay cached for faster updates.</p>
                 <ul class="refresh-year-list" id="refreshYearList"></ul>
-                <button type="button" class="refresh-select-toggle" id="refreshSelectToggle" onclick="toggleAllRefreshYears()">Select All</button>
+                <button type="button" class="refresh-select-toggle" id="refreshSelectToggle"
+                    onclick="toggleAllRefreshYears()">Select All</button>
             </div>
             <div class="kpi-modal-footer">
                 <button type="button" class="refresh-btn-secondary" onclick="closeRefreshModal()">Cancel</button>
-                <button type="button" class="refresh-btn-primary" id="refreshStartBtn" onclick="startSelectedYearsRefresh()">
+                <button type="button" class="refresh-btn-primary" id="refreshStartBtn"
+                    onclick="startSelectedYearsRefresh()">
                     <span id="refreshStartBtnText">🔄 Refresh Data</span>
                 </button>
             </div>

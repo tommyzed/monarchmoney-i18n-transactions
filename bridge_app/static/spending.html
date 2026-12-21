@@ -876,6 +876,89 @@
             }
         }
 
+        .kpi-grid.kpi-grid-has-taxes {
+            margin-bottom: 0.75rem;
+        }
+
+        .tax-kpi-section {
+            margin-bottom: 2rem;
+        }
+
+        .tax-kpi-divider-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 0.75rem;
+        }
+
+        .tax-kpi-divider-line {
+            flex: 1;
+            height: 1px;
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        .tax-kpi-toggle-btn {
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid var(--border);
+            color: var(--text-secondary);
+            padding: 4px 12px;
+            border-radius: 999px;
+            font-size: 0.76rem;
+            font-weight: 600;
+            font-family: inherit;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.2s;
+            white-space: nowrap;
+        }
+
+        .tax-kpi-toggle-btn:hover {
+            background: rgba(255, 255, 255, 0.08);
+            border-color: rgba(255, 255, 255, 0.18);
+            color: var(--text-primary);
+        }
+
+        .tax-kpi-toggle-btn:focus-visible {
+            outline: 2px solid var(--accent-brand);
+            outline-offset: 2px;
+        }
+
+        .tax-kpi-chevron {
+            display: inline-block;
+            font-size: 0.72rem;
+            line-height: 1;
+            transition: transform 0.22s ease;
+            transform: rotate(0deg);
+        }
+
+        .tax-kpi-toggle-btn.is-expanded .tax-kpi-chevron {
+            transform: rotate(180deg);
+        }
+
+        .tax-kpi-panel {
+            display: grid;
+            grid-template-rows: 1fr;
+            transition: grid-template-rows 0.22s ease, opacity 0.2s ease;
+            opacity: 1;
+        }
+
+        .tax-kpi-panel.is-collapsed {
+            grid-template-rows: 0fr;
+            opacity: 0;
+            pointer-events: none;
+            margin-top: -0.5rem;
+        }
+
+        .tax-kpi-panel-inner {
+            overflow: hidden;
+        }
+
+        .tax-kpi-grid {
+            margin-bottom: 0;
+        }
+
         .kpi-card {
             background: var(--bg-card);
             border: 1px solid var(--border);
@@ -2090,16 +2173,33 @@
             }
 
             .controls-bar {
-                flex-direction: column;
-                align-items: stretch;
-                padding: 0.7rem 0.9rem;
-                gap: 10px;
+                flex-direction: row;
+                align-items: center;
+                justify-content: space-between;
+                flex-wrap: wrap;
+                padding: 0.65rem 0.85rem;
+                gap: 8px;
                 border-radius: 12px;
             }
 
+            .year-selector {
+                gap: 6px;
+            }
+
+            .year-btn {
+                padding: 6px 12px;
+                font-size: 0.82rem;
+            }
+
             .action-group {
-                justify-content: space-between;
-                width: 100%;
+                justify-content: flex-end;
+                width: auto;
+                margin-left: auto;
+            }
+
+            .tax-sim-trigger-btn {
+                padding: 6px 11px;
+                font-size: 0.8rem;
             }
 
             .kpi-grid,
@@ -2111,6 +2211,14 @@
 
             .de-tax-compare-grid {
                 grid-template-columns: 1fr;
+            }
+
+            .tax-kpi-section {
+                margin-bottom: 1.5rem;
+            }
+
+            .kpi-grid.kpi-grid-has-taxes {
+                margin-bottom: 0.75rem;
             }
 
             .kpi-card {
@@ -2451,7 +2559,7 @@
                 <a href="/" class="back-btn" title="Back to Home">←</a>
                 <h1 class="header-title">
                     <span class="header-icon">📊</span>
-                    <span class="header-text">Spending Report</span>
+                    <span class="header-text">Spending</span>
                 </h1>
             </div>
             <div class="header-right">
@@ -2583,12 +2691,16 @@
                 <div class="tax-sim-presets">
                     <button type="button" class="tax-sim-preset-btn" onclick="applyTaxSimPreset(1000)">+$1,000</button>
                     <button type="button" class="tax-sim-preset-btn" onclick="applyTaxSimPreset(5000)">+$5,000</button>
-                    <button type="button" class="tax-sim-preset-btn" onclick="applyTaxSimPreset(10000)">+$10,000</button>
-                    <button type="button" class="tax-sim-preset-btn" onclick="applyTaxSimPreset(25000)">+$25,000</button>
+                    <button type="button" class="tax-sim-preset-btn"
+                        onclick="applyTaxSimPreset(10000)">+$10,000</button>
+                    <button type="button" class="tax-sim-preset-btn"
+                        onclick="applyTaxSimPreset(25000)">+$25,000</button>
                 </div>
                 <div class="tax-sim-btn-row">
                     <button type="button" class="tax-sim-add-btn" onclick="addTaxSimEventRow()">+ Add Event</button>
-                    <button type="button" class="modal-btn modal-btn-primary" style="padding: 7px 14px; font-size: 0.82rem;" onclick="runTaxSimulation()">Simulate Impact</button>
+                    <button type="button" class="modal-btn modal-btn-primary"
+                        style="padding: 7px 14px; font-size: 0.82rem;" onclick="runTaxSimulation()">Simulate
+                        Impact</button>
                 </div>
             </div>
             <div id="taxSimResults"></div>
@@ -2644,6 +2756,40 @@
         // State
         const DEFAULT_YEARS = [2026, 2025, 2024];
         const DE_TAX_MIN_YEAR = 2026;
+        const TAX_KPI_EXPANDED_STORAGE_KEY = 'spending_tax_kpi_expanded';
+
+        function getTaxKpiExpandedPref() {
+            try {
+                return localStorage.getItem(TAX_KPI_EXPANDED_STORAGE_KEY) === 'true';
+            } catch (e) {
+                return false;
+            }
+        }
+
+        function setTaxKpiExpandedPref(expanded) {
+            try {
+                localStorage.setItem(TAX_KPI_EXPANDED_STORAGE_KEY, expanded ? 'true' : 'false');
+            } catch (e) {
+                // ignore storage errors
+            }
+        }
+
+        function toggleTaxKpiSection() {
+            const panel = document.getElementById('taxKpiPanel');
+            const btn = document.getElementById('taxKpiToggleBtn');
+            const label = document.getElementById('taxKpiToggleLabel');
+            if (!panel || !btn) return;
+            const willExpand = panel.classList.contains('is-collapsed');
+            panel.classList.toggle('is-collapsed', !willExpand);
+            btn.classList.toggle('is-expanded', willExpand);
+            btn.setAttribute('aria-expanded', willExpand ? 'true' : 'false');
+            if (label) {
+                label.textContent = willExpand
+                    ? 'Hide Tax & Health Ins. Estimates'
+                    : 'Show Tax & Health Ins. Estimates';
+            }
+            setTaxKpiExpandedPref(willExpand);
+        }
         let currentYear = 2026;
         let availableYears = [...DEFAULT_YEARS];
         let reportData = null;
@@ -3259,10 +3405,33 @@
                 }
             }
 
+            const taxKpiExpanded = showDeCards ? getTaxKpiExpandedPref() : false;
+            const taxKpiSectionHtml = showDeCards ? `
+                <div class="tax-kpi-section" id="taxKpiSection">
+                    <div class="tax-kpi-divider-row">
+                        <span class="tax-kpi-divider-line" aria-hidden="true"></span>
+                        <button type="button" class="tax-kpi-toggle-btn${taxKpiExpanded ? ' is-expanded' : ''}" id="taxKpiToggleBtn" aria-expanded="${taxKpiExpanded ? 'true' : 'false'}" aria-controls="taxKpiPanel" onclick="toggleTaxKpiSection()">
+                            <span id="taxKpiToggleLabel">${taxKpiExpanded ? 'Hide Tax & Health Ins. Estimates' : 'Show Tax & Health Ins. Estimates'}</span>
+                            <span class="tax-kpi-chevron" aria-hidden="true">▾</span>
+                        </button>
+                        <span class="tax-kpi-divider-line" aria-hidden="true"></span>
+                    </div>
+                    <div class="tax-kpi-panel${taxKpiExpanded ? '' : ' is-collapsed'}" id="taxKpiPanel">
+                        <div class="tax-kpi-panel-inner">
+                            <div class="kpi-grid kpi-grid-8 tax-kpi-grid">
+                                ${usTaxCardHtml}
+                                ${deTaxCardHtml}
+                                ${deGkvCardHtml}
+                                ${combinedTaxCardHtml}
+                            </div>
+                        </div>
+                    </div>
+                </div>` : '';
+
             const contentArea = document.getElementById('contentArea');
             contentArea.innerHTML = `
                 <!-- KPI Grid -->
-                <div class="kpi-grid${showDeCards ? ' kpi-grid-8' : ''}">
+                <div class="kpi-grid${showDeCards ? ' kpi-grid-8 kpi-grid-has-taxes' : ''}">
                     <div class="kpi-card" style="--card-accent: #f43f5e;">
                         <div class="kpi-label">Total Spending (Net)</div>
                         <div class="kpi-value" style="color: #fda4af;">${formatCurrency(totalExpense)}</div>
@@ -3283,11 +3452,8 @@
                         <div class="kpi-value" style="color: #93c5fd;">${formatCurrency(deTaxableIncome)}</div>
                         <div class="kpi-sub">${hasDeTaxable ? 'Only dividends & capital gains' : 'Needs recalculation'}</div>
                     </div>
-                    ${usTaxCardHtml}
-                    ${deTaxCardHtml}
-                    ${deGkvCardHtml}
-                    ${combinedTaxCardHtml}
                 </div>
+                ${taxKpiSectionHtml}
 
                 <!-- Monthly Spending Trend Chart -->
                 <div class="section-card">

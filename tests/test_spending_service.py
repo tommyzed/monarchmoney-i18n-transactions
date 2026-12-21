@@ -1024,6 +1024,13 @@ def test_spending_html_de_tax_card_and_modal():
     assert '<div class="kpi-sub">≈ ${formatEur(combinedTax.total_tax_and_gkv_eur)}</div>' in html
     assert "US ${formatCurrency(combinedTax.us_net_tax_usd)} + DE" not in html
     assert html.index("${deGkvCardHtml}") < html.index("${combinedTaxCardHtml}")
+    assert "TAX_KPI_EXPANDED_STORAGE_KEY" in html
+    assert "getTaxKpiExpandedPref" in html
+    assert "toggleTaxKpiSection" in html
+    assert "taxKpiToggleBtn" in html
+    assert "taxKpiPanel" in html
+    assert "tax-kpi-divider-line" in html
+    assert "is-collapsed" in html
 
 
 def test_us_pre_ftc_tax_2026_scenarios():

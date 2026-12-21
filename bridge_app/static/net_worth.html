@@ -583,6 +583,7 @@
             .header-title {
                 font-size: 1.15rem;
             }
+
             .header-right {
                 gap: 6px;
             }
@@ -724,13 +725,16 @@
                 font-size: 0.74rem;
                 font-weight: 600;
             }
+
             .freshness-dot {
                 width: 7px;
                 height: 7px;
             }
+
             .freshness-label-desktop {
                 display: none;
             }
+
             .freshness-label-mobile {
                 display: inline;
             }
@@ -1258,9 +1262,12 @@
 
         /* Cold-load KPI Skeleton State */
         @keyframes kpiPulse {
-            0%, 100% {
+
+            0%,
+            100% {
                 opacity: 0.45;
             }
+
             50% {
                 opacity: 0.9;
             }
@@ -1689,7 +1696,8 @@
             transition: opacity 0.15s ease, transform 0.15s ease, visibility 0.15s ease, background 0.15s ease, border-color 0.15s ease;
         }
 
-        @media (hover: none), (pointer: coarse) {
+        @media (hover: none),
+        (pointer: coarse) {
             .chart-tooltip-dismiss-btn {
                 display: inline-flex;
             }
@@ -2126,6 +2134,7 @@
         }
 
         @media (prefers-reduced-motion: reduce) {
+
             *,
             *::before,
             *::after {
@@ -2218,7 +2227,7 @@
                         </a>
                         <a href="/spending" class="menu-item">
                             <span aria-hidden="true">📊</span>
-                            <span>Spending Report</span>
+                            <span>Spending</span>
                         </a>
                         <a href="/net-worth" class="menu-item active-route" aria-current="page">
                             <span aria-hidden="true">📈</span>
@@ -2738,19 +2747,20 @@
                                 onclick="setInvestmentIncomeChartMode('breakdown')">Breakdown</button>
                             <button type="button" class="mode-toggle-btn" id="incomeModeRollingBtn" aria-pressed="false"
                                 onclick="setInvestmentIncomeChartMode('rolling')">Rolling Avg &amp; Net</button>
-                            <button type="button" class="mode-toggle-btn" id="incomeModeCalendarBtn" aria-pressed="false"
-                                onclick="setInvestmentIncomeChartMode('calendar')">YoY Calendar</button>
+                            <button type="button" class="mode-toggle-btn" id="incomeModeCalendarBtn"
+                                aria-pressed="false" onclick="setInvestmentIncomeChartMode('calendar')">YoY
+                                Calendar</button>
                         </div>
                     </div>
                 </div>
                 <div class="calendar-subcontrols" id="incomeCalendarSubcontrols" hidden>
                     <div class="mode-toggle-group" role="group" aria-label="Calendar Income Source Filter">
-                        <button type="button" class="mode-toggle-btn active" id="calMetricTotalBtn"
-                            aria-pressed="true" onclick="setIncomeCalendarMetric('total')">Total Yield</button>
-                        <button type="button" class="mode-toggle-btn" id="calMetricDivBtn"
-                            aria-pressed="false" onclick="setIncomeCalendarMetric('dividends')">Dividends</button>
-                        <button type="button" class="mode-toggle-btn" id="calMetricIntBtn"
-                            aria-pressed="false" onclick="setIncomeCalendarMetric('interest')">Interest</button>
+                        <button type="button" class="mode-toggle-btn active" id="calMetricTotalBtn" aria-pressed="true"
+                            onclick="setIncomeCalendarMetric('total')">Total Yield</button>
+                        <button type="button" class="mode-toggle-btn" id="calMetricDivBtn" aria-pressed="false"
+                            onclick="setIncomeCalendarMetric('dividends')">Dividends</button>
+                        <button type="button" class="mode-toggle-btn" id="calMetricIntBtn" aria-pressed="false"
+                            onclick="setIncomeCalendarMetric('interest')">Interest</button>
                     </div>
                     <div class="calendar-meta-pill" id="incomeCalendarMeta" aria-live="polite"></div>
                 </div>
@@ -2763,17 +2773,17 @@
             <section class="section-card">
                 <div class="section-header">
                     <div class="section-title-group">
-                        <h2 class="section-title" id="ttmPaycheckTitle">📅 Trailing-12M Passive Paycheck &amp; Real Yield</h2>
-                        <p class="section-subtitle" id="ttmPaycheckSubtitle">Smoothed 12-month passive income in nominal vs. today's inflation-adjusted dollars, compared with annual living spending</p>
+                        <h2 class="section-title" id="ttmPaycheckTitle">📅 Trailing-12M Passive Paycheck &amp; Real
+                            Yield</h2>
+                        <p class="section-subtitle" id="ttmPaycheckSubtitle">Smoothed 12-month passive income in nominal
+                            vs. today's inflation-adjusted dollars, compared with annual living spending</p>
                     </div>
                     <div class="chart-controls">
                         <div class="mode-toggle-group" role="group" aria-label="Passive Paycheck Analysis Mode">
                             <button type="button" class="mode-toggle-btn active" id="ttmPaycheckModePaycheckBtn"
-                                aria-pressed="true"
-                                onclick="setTtmPaycheckChartMode('paycheck')">TTM Paycheck</button>
+                                aria-pressed="true" onclick="setTtmPaycheckChartMode('paycheck')">TTM Paycheck</button>
                             <button type="button" class="mode-toggle-btn" id="ttmPaycheckModeMixBtn"
-                                aria-pressed="false"
-                                onclick="setTtmPaycheckChartMode('mix')">Div vs. Int Mix</button>
+                                aria-pressed="false" onclick="setTtmPaycheckChartMode('mix')">Div vs. Int Mix</button>
                         </div>
                     </div>
                 </div>
@@ -2811,8 +2821,8 @@
                         <div class="mode-toggle-group" role="group" aria-label="Drawdown and Runway Display Mode">
                             <button type="button" class="mode-toggle-btn active" id="ddModeDrawdownBtn"
                                 aria-pressed="true" onclick="setDrawdownChartMode('drawdown')">Drawdown (%)</button>
-                            <button type="button" class="mode-toggle-btn" id="ddModeRunwayBtn"
-                                aria-pressed="false" onclick="setDrawdownChartMode('runway')">Cash Runway</button>
+                            <button type="button" class="mode-toggle-btn" id="ddModeRunwayBtn" aria-pressed="false"
+                                onclick="setDrawdownChartMode('runway')">Cash Runway</button>
                         </div>
                     </div>
                 </div>

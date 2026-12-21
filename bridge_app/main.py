@@ -1866,7 +1866,7 @@ LOADING_HTML = """
                     <div class="menu-divider"></div>
                     <a href="/spending" class="deep-link-item">
                         <span style="font-size: 1.1rem; display: inline-block; width: 20px; text-align: center;">📊</span>
-                        <span>Spending Report</span>
+                        <span>Spending</span>
                     </a>
                     <a href="/fire" class="deep-link-item">
                         <span style="font-size: 1.1rem; display: inline-block; width: 20px; text-align: center;">🔥</span>
