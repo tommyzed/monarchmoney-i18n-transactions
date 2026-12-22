@@ -614,6 +614,8 @@ def calculate_coupled_us_de_taxes(
     de_capital_gains_usd: Optional[float] = None,
     gkv_sonderausgaben_eur: float = 0.0,
     de_gkv_assessed_eur: Optional[float] = None,
+    de_gkv_remaining_owed_eur: Optional[float] = None,
+    de_gkv_already_paid_eur: Optional[float] = None,
     fx_meta: Optional[Dict[str, Any]] = None,
     qualified_dividend_ratio: float = US_QUALIFIED_DIVIDEND_RATIO,
     stcg_ratio: float = US_STCG_RATIO,
@@ -894,10 +896,34 @@ def calculate_coupled_us_de_taxes(
         if de_gkv_assessed_eur is not None
         else 0.0
     )
+    gkv_remaining_eur = (
+        _round_currency(float(de_gkv_remaining_owed_eur))
+        if de_gkv_remaining_owed_eur is not None
+        else gkv_eur
+    )
+    gkv_remaining_usd = (
+        _round_currency(gkv_remaining_eur / usd_to_eur_rate)
+        if gkv_remaining_eur > 0
+        else 0.0
+    )
+    gkv_paid_eur = (
+        _round_currency(float(de_gkv_already_paid_eur))
+        if de_gkv_already_paid_eur is not None
+        else 0.0
+    )
     total_tax_usd = _round_currency(net_tax_usd + de_tax["net_tax_usd"])
     total_tax_eur = _round_currency(net_tax_eur + de_tax["net_tax_eur"])
     combined_effective_rate = (
         round((total_tax_usd / us_pre["gross_income_usd"]) * 100.0, 2)
+        if us_pre["gross_income_usd"] > 0
+        else 0.0
+    )
+    total_tax_and_gkv_usd = _round_currency(total_tax_usd + gkv_usd)
+    total_tax_and_gkv_eur = _round_currency(total_tax_eur + gkv_eur)
+    total_owed_usd = _round_currency(total_tax_usd + gkv_remaining_usd)
+    total_owed_eur = _round_currency(total_tax_eur + gkv_remaining_eur)
+    statutory_effective_rate = (
+        round((total_tax_and_gkv_usd / us_pre["gross_income_usd"]) * 100.0, 2)
         if us_pre["gross_income_usd"] > 0
         else 0.0
     )
@@ -920,8 +946,14 @@ def calculate_coupled_us_de_taxes(
         "combined_effective_rate": combined_effective_rate,
         "de_gkv_assessed_eur": gkv_eur,
         "de_gkv_assessed_usd": gkv_usd,
-        "total_tax_and_gkv_usd": _round_currency(total_tax_usd + gkv_usd),
-        "total_tax_and_gkv_eur": _round_currency(total_tax_eur + gkv_eur),
+        "de_gkv_already_paid_eur": gkv_paid_eur,
+        "de_gkv_remaining_owed_eur": gkv_remaining_eur,
+        "de_gkv_remaining_owed_usd": gkv_remaining_usd,
+        "total_tax_and_gkv_usd": total_tax_and_gkv_usd,
+        "total_tax_and_gkv_eur": total_tax_and_gkv_eur,
+        "total_owed_usd": total_owed_usd,
+        "total_owed_eur": total_owed_eur,
+        "statutory_effective_rate": statutory_effective_rate,
         "coupled_iterations": iterations,
         "coupled_converged": converged,
     }

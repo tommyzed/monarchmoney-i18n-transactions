@@ -2661,7 +2661,7 @@
         aria-labelledby="combinedTaxModalTitle">
         <div class="modal-card de-tax-modal-card">
             <button class="modal-close" onclick="closeCombinedTaxModal()" title="Close" aria-label="Close">✕</button>
-            <div class="modal-title" id="combinedTaxModalTitle">🌍 Total Tax Breakdown (US + DE)</div>
+            <div class="modal-title" id="combinedTaxModalTitle">🌍 Total Owed &amp; Statutory Breakdown</div>
             <div class="modal-subtitle" id="combinedTaxModalSubtitle">Coupled US–Germany treaty tax equilibrium summary.
             </div>
             <div id="combinedTaxModalBody"></div>
@@ -3335,19 +3335,19 @@
                     combinedTaxCardHtml = `
                     <div class="kpi-card kpi-card-clickable kpi-card-clickable-pink" style="--card-accent: #ec4899;" role="button" tabindex="0" onclick="openCombinedTaxModal()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openCombinedTaxModal();}">
                         <div class="kpi-label kpi-label-row">
-                            <span>Total Tax (Est.)</span>
+                            <span>Total Owed (Est.)</span>
                             <span class="kpi-info-chip kpi-info-chip-pink">ⓘ Details</span>
                         </div>
-                        <div class="kpi-value" style="color: #f9a8d4;">${formatCurrency(combinedTax.total_tax_usd)}</div>
-                        <div class="kpi-sub">≈ ${formatEur(combinedTax.total_tax_eur)}</div>
+                        <div class="kpi-value" style="color: #f9a8d4;">${formatCurrency(combinedTax.total_owed_usd)}</div>
+                        <div class="kpi-sub">≈ ${formatEur(combinedTax.total_owed_eur)}</div>
                         <div class="kpi-sub">Statutory Burden: ${formatCurrency(combinedTax.total_tax_and_gkv_usd)}</div>
                         <div class="kpi-sub">≈ ${formatEur(combinedTax.total_tax_and_gkv_eur)}</div>
-                        <div class="kpi-sub">Eff. Tax Rate: ${Number(combinedTax.combined_effective_rate).toFixed(1)}%</div>
+                        <div class="kpi-sub">Eff. Tax Rate: ${Number(combinedTax.statutory_effective_rate).toFixed(1)}%</div>
                     </div>`;
                 } else {
                     combinedTaxCardHtml = `
                     <div class="kpi-card" style="--card-accent: #ec4899;">
-                        <div class="kpi-label">Total Tax (US + DE)</div>
+                        <div class="kpi-label">Total Owed (Est.)</div>
                         <div class="kpi-value" style="color: #f9a8d4;">—</div>
                         <div class="kpi-sub">Needs recalculation</div>
                     </div>`;
@@ -5148,6 +5148,10 @@
                 : `Avg ${combined.tax_year} Frankfurter Rate: ${fxRateText}${fxRangeText}`;
 
             const hasGkv = Number(combined.de_gkv_assessed_eur || 0) > 0;
+            const hasPaidGkv = Number(combined.de_gkv_already_paid_eur || 0) > 0;
+            const gkvRemainingLabel = hasPaidGkv
+                ? `DE Health Ins. Remaining Owed (${formatEur(combined.de_gkv_assessed_eur)} − ${formatEur(combined.de_gkv_already_paid_eur)} paid)`
+                : 'DE Health Ins. Remaining Owed';
 
             body.innerHTML = `
                 <div class="de-tax-fx-pill${combined.fx_is_fallback ? ' is-fallback' : ''}">
@@ -5164,28 +5168,37 @@
                         <span>Net DE Income Tax + Soli (after US credit)</span>
                         <span class="de-tax-val">${formatEur(combined.de_net_tax_eur)} (≈ ${formatCurrency(combined.de_net_tax_usd)})</span>
                     </div>
+                    ${hasGkv ? `
+                    <div class="de-tax-row">
+                        <span>${escHtml(gkvRemainingLabel)}</span>
+                        <span class="de-tax-val">${formatEur(combined.de_gkv_remaining_owed_eur)} (≈ ${formatCurrency(combined.de_gkv_remaining_owed_usd)})</span>
+                    </div>` : ''}
                     <div class="de-tax-divider"></div>
                     <div class="de-tax-row highlight">
-                        <span>Combined Net Income Tax (${Number(combined.combined_effective_rate).toFixed(1)}% eff.)</span>
-                        <span class="de-tax-val" style="color: #f9a8d4;">${formatCurrency(combined.total_tax_usd)} (≈ ${formatEur(combined.total_tax_eur)})</span>
+                        <span>Total Owed (Outstanding)</span>
+                        <span class="de-tax-val" style="color: #f9a8d4;">${formatCurrency(combined.total_owed_usd)} (≈ ${formatEur(combined.total_owed_eur)})</span>
                     </div>
                 </div>
 
                 ${hasGkv ? `
                 <div class="de-tax-summary-box">
                     <div class="de-tax-row">
+                        <span>Combined Income Tax (US + DE, ${Number(combined.combined_effective_rate).toFixed(1)}% eff.)</span>
+                        <span class="de-tax-val">${formatCurrency(combined.total_tax_usd)} (≈ ${formatEur(combined.total_tax_eur)})</span>
+                    </div>
+                    <div class="de-tax-row">
                         <span>DE Voluntary Health Ins. (TK GKV + PV assessed)</span>
                         <span class="de-tax-val">${formatEur(combined.de_gkv_assessed_eur)} (≈ ${formatCurrency(combined.de_gkv_assessed_usd)})</span>
                     </div>
                     <div class="de-tax-divider"></div>
                     <div class="de-tax-row highlight">
-                        <span>Total Statutory Burden (Taxes + GKV)</span>
+                        <span>Total Statutory Burden (${Number(combined.statutory_effective_rate).toFixed(1)}% eff.)</span>
                         <span class="de-tax-val" style="color: #6ee7b7;">${formatCurrency(combined.total_tax_and_gkv_usd)} (≈ ${formatEur(combined.total_tax_and_gkv_eur)})</span>
                     </div>
                 </div>` : ''}
 
                 <div class="de-tax-note">
-                    Solved iteratively (${combined.coupled_converged ? 'converged' : 'max iterations'} in ${combined.coupled_iterations} step${combined.coupled_iterations === 1 ? '' : 's'}) using US–Germany Treaty Articles 10, 13(5), and 23(4), § 34c EStG / § 20 InvStG, and US Form 1116 accrued method. Effective rate is measured against gross US taxable income (${formatCurrency(combined.gross_us_income_usd)}). Estimate only — not tax advice.
+                    Solved iteratively (${combined.coupled_converged ? 'converged' : 'max iterations'} in ${combined.coupled_iterations} step${combined.coupled_iterations === 1 ? '' : 's'}) using US–Germany Treaty Articles 10, 13(5), and 23(4), § 34c EStG / § 20 InvStG, and US Form 1116 accrued method. Effective tax rate is Statutory Burden divided by gross US taxable income (${formatCurrency(combined.gross_us_income_usd)}). Estimate only — not tax advice.
                 </div>
             `;
 

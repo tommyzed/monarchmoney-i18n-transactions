@@ -1008,7 +1008,7 @@ def test_spending_html_de_tax_card_and_modal():
     assert "formatEur" in html
     assert "US Tax Liability (Est.)" in html
     assert "DE Tax Liability (Est.)" in html
-    assert "Total Tax (US + DE)" in html
+    assert "Total Owed (Est.)" in html
     assert "DE Health Ins. (Est.)" in html
     assert "openUsTaxModal" in html
     assert "openCombinedTaxModal" in html
@@ -1020,8 +1020,11 @@ def test_spending_html_de_tax_card_and_modal():
     assert '<div class="kpi-sub">≈ ${formatCurrency(deTax.net_tax_usd)}</div>' in html
     assert "Eff. Tax Rate: ${Number(deTax.net_effective_rate).toFixed(1)}%" in html
     assert "Eff. Tax Rate: ${Number(deGkv.effective_rate).toFixed(1)}%" in html
+    assert '<div class="kpi-value" style="color: #f9a8d4;">${formatCurrency(combinedTax.total_owed_usd)}</div>' in html
+    assert '<div class="kpi-sub">≈ ${formatEur(combinedTax.total_owed_eur)}</div>' in html
     assert "Statutory Burden: ${formatCurrency(combinedTax.total_tax_and_gkv_usd)}" in html
     assert '<div class="kpi-sub">≈ ${formatEur(combinedTax.total_tax_and_gkv_eur)}</div>' in html
+    assert "Eff. Tax Rate: ${Number(combinedTax.statutory_effective_rate).toFixed(1)}%" in html
     assert "US ${formatCurrency(combinedTax.us_net_tax_usd)} + DE" not in html
     assert html.index("${deGkvCardHtml}") < html.index("${combinedTaxCardHtml}")
     assert "TAX_KPI_EXPANDED_STORAGE_KEY" in html
@@ -1134,6 +1137,8 @@ def test_coupled_us_de_taxes_scenarios():
         de_capital_gains_usd=10000.0,
         gkv_sonderausgaben_eur=2460.25,
         de_gkv_assessed_eur=3565.25,
+        de_gkv_remaining_owed_eur=1105.00,
+        de_gkv_already_paid_eur=2460.25,
     )
     us_mid = mid["us_tax_estimate"]
     de_mid = mid["de_tax_estimate"]
@@ -1152,6 +1157,14 @@ def test_coupled_us_de_taxes_scenarios():
     assert comb_mid["total_tax_and_gkv_eur"] == round(
         comb_mid["total_tax_eur"] + 3565.25, 2
     )
+    assert comb_mid["total_owed_eur"] == round(comb_mid["total_tax_eur"] + 1105.00, 2)
+    assert comb_mid["total_owed_usd"] == round(
+        comb_mid["total_tax_usd"] + round(1105.00 / 0.88, 2), 2
+    )
+    assert comb_mid["statutory_effective_rate"] == round(
+        (comb_mid["total_tax_and_gkv_usd"] / comb_mid["gross_us_income_usd"]) * 100.0, 2
+    )
+    assert comb_mid["statutory_effective_rate"] > comb_mid["combined_effective_rate"]
 
     # 3. 2025 Carryforward headroom scenario: high ordinary interest + moderate DE STCG
     #    US marginal rate on STCG reaches 22%/24%, while DE effective rate under Günstigerprüfung
@@ -1415,6 +1428,13 @@ async def test_spending_api_coupled_us_de_tax_estimates():
                 + res_2026["de_tax_estimate"]["net_tax_usd"],
                 2,
             )
+            assert res_2026["combined_tax_summary"]["total_owed_usd"] == round(
+                res_2026["combined_tax_summary"]["total_tax_usd"]
+                + res_2026["de_gkv_estimate"]["remaining_owed_usd"],
+                2,
+            )
+            assert res_2026["combined_tax_summary"]["total_owed_usd"] < res_2026["combined_tax_summary"]["total_tax_and_gkv_usd"]
+            assert res_2026["combined_tax_summary"]["statutory_effective_rate"] > res_2026["combined_tax_summary"]["combined_effective_rate"]
             assert fx_mock.call_count == 1
 
 

@@ -5132,6 +5132,12 @@ async def get_spending_report_endpoint(
                     de_gkv_assessed_eur=(
                         de_gkv_estimate["total_assessed_eur"] if de_gkv_estimate else 0.0
                     ),
+                    de_gkv_remaining_owed_eur=(
+                        de_gkv_estimate["remaining_owed_eur"] if de_gkv_estimate else 0.0
+                    ),
+                    de_gkv_already_paid_eur=(
+                        de_gkv_estimate["already_paid_eur"] if de_gkv_estimate else 0.0
+                    ),
                     fx_meta=fx_meta,
                 )
                 if coupled is not None:
