@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, LargeBinary, DateTime, JSON, Boolean, Float
+from sqlalchemy import Column, Integer, String, LargeBinary, DateTime, JSON, Boolean, Float, inspect, text as sql_text
 from sqlalchemy.sql import func
 from .database import Base
 
@@ -124,6 +124,7 @@ class SpendingReport(Base):
     monthly_categories = Column(JSON, nullable=True)
     sync_status = Column(String, default="ready", nullable=False)  # "ready", "syncing", "error"
     error_message = Column(String, nullable=True)
+    last_synced_at = Column(DateTime(timezone=True), nullable=True)
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
 
@@ -137,6 +138,7 @@ class NetWorthReport(Base):
     history = Column(JSON, nullable=True)
     sync_status = Column(String, default="ready", nullable=False)  # "ready", "syncing", "error"
     error_message = Column(String, nullable=True)
+    last_synced_at = Column(DateTime(timezone=True), nullable=True)
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
 
@@ -151,7 +153,32 @@ class InvestmentAccountsReport(Base):
     benchmark = Column(JSON, nullable=True)
     sync_status = Column(String, default="ready", nullable=False)  # "ready", "syncing", "error"
     error_message = Column(String, nullable=True)
+    last_synced_at = Column(DateTime(timezone=True), nullable=True)
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+def ensure_report_sync_columns(sync_conn):
+    """Ensure last_synced_at exists on report tables and backfill only successful rows."""
+    inspector = inspect(sync_conn)
+    table_names = set(inspector.get_table_names())
+    col_type = "TIMESTAMP WITH TIME ZONE" if sync_conn.dialect.name == "postgresql" else "DATETIME"
+    for table_name in ("spending_reports", "net_worth_reports", "investment_accounts_reports"):
+        if table_name not in table_names:
+            continue
+        existing = {col["name"] for col in inspector.get_columns(table_name)}
+        if "last_synced_at" not in existing:
+            sync_conn.execute(
+                sql_text(f"ALTER TABLE {table_name} ADD COLUMN last_synced_at {col_type}")
+            )
+            sync_conn.execute(
+                sql_text(
+                    f"UPDATE {table_name} "
+                    f"SET last_synced_at = updated_at "
+                    f"WHERE last_synced_at IS NULL "
+                    f"AND sync_status = 'ready' "
+                    f"AND summary IS NOT NULL"
+                )
+            )
 
 
 

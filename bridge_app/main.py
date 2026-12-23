@@ -35,7 +35,7 @@ from .services.monarch import (
     get_cashflow_summary_cached,
 )
 from .services.net_worth_service import format_utc_iso
-from .models import MerchantMapping, Category, FireSettings, Transaction, Log, FailedTransaction, Merchant, SpendingReport, NetWorthReport, InvestmentAccountsReport
+from .models import MerchantMapping, Category, FireSettings, Transaction, Log, FailedTransaction, Merchant, SpendingReport, NetWorthReport, InvestmentAccountsReport, ensure_report_sync_columns
 from sqlalchemy.future import select
 from sqlalchemy import delete, func, or_
 from pydantic import BaseModel
@@ -120,6 +120,9 @@ def _ensure_fire_settings_columns(sync_conn):
             sync_conn.execute(sql_text(f"ALTER TABLE fire_settings ADD COLUMN {col_name} {ddl}"))
 
 
+_ensure_report_sync_columns = ensure_report_sync_columns
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     validate_startup_env()
@@ -138,6 +141,7 @@ async def lifespan(app: FastAPI):
             await conn.execute(text("SELECT 1"))
             await conn.run_sync(Base.metadata.create_all)
             await conn.run_sync(_ensure_fire_settings_columns)
+            await conn.run_sync(_ensure_report_sync_columns)
         print("✅ LIFESPAN: Database connected.")
     except Exception as e:
         print(f"❌ LIFESPAN: Database connection failed: {e}")
@@ -5174,6 +5178,7 @@ async def get_spending_report_endpoint(
         "monthly_categories": report.monthly_categories,
         "sync_status": report.sync_status,
         "error_message": report.error_message,
+        "last_synced_at": format_utc_iso(report.last_synced_at),
         "updated_at": format_utc_iso(report.updated_at),
     }
 
@@ -5280,7 +5285,11 @@ async def recalculate_spending_report_endpoint(
     from .services.spending_service import calculate_and_save_spending_report
     target_year = year or datetime.now().year
 
-    stmt = select(SpendingReport).where(SpendingReport.year == target_year)
+    stmt = (
+        select(SpendingReport)
+        .where(SpendingReport.year == target_year)
+        .order_by(SpendingReport.updated_at.desc())
+    )
     res = await db.execute(stmt)
     report = res.scalars().first()
 
@@ -5331,6 +5340,7 @@ async def get_spending_status_endpoint(
         "year": report.year,
         "sync_status": report.sync_status,
         "error_message": report.error_message,
+        "last_synced_at": format_utc_iso(report.last_synced_at),
         "updated_at": format_utc_iso(report.updated_at),
     }
 
@@ -5423,6 +5433,7 @@ async def get_net_worth_report_endpoint(
         "daily_history": (report.summary or {}).get("daily_history") or [],
         "sync_status": report.sync_status,
         "error_message": report.error_message,
+        "last_synced_at": format_utc_iso(report.last_synced_at),
         "updated_at": format_utc_iso(report.updated_at),
     }
 
@@ -5487,6 +5498,7 @@ async def get_net_worth_status_endpoint(
         "start_date": report.start_date,
         "sync_status": report.sync_status,
         "error_message": report.error_message,
+        "last_synced_at": format_utc_iso(report.last_synced_at),
         "updated_at": format_utc_iso(report.updated_at),
     }
 
@@ -5597,6 +5609,7 @@ async def get_investments_report_endpoint(
         "benchmark": report.benchmark or {},
         "sync_status": report.sync_status,
         "error_message": report.error_message,
+        "last_synced_at": format_utc_iso(report.last_synced_at),
         "updated_at": format_utc_iso(report.updated_at),
     }
 
@@ -5693,6 +5706,7 @@ async def get_investments_status_endpoint(
         "start_date": report.start_date,
         "sync_status": report.sync_status,
         "error_message": report.error_message,
+        "last_synced_at": format_utc_iso(report.last_synced_at),
         "updated_at": format_utc_iso(report.updated_at),
     }
 

@@ -179,6 +179,7 @@ async def fetch_spending_report(
                 db_report.monthly_categories = computed["monthly_categories"]
                 db_report.sync_status = "ready"
                 db_report.error_message = None
+                db_report.last_synced_at = datetime.datetime.now(datetime.timezone.utc)
                 await session.commit()
                 logger.info(
                     f"Saved {report_year} spending report to database in "

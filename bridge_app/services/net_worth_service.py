@@ -1002,7 +1002,7 @@ async def calculate_and_save_net_worth_report(
     """
     import os
     from ..database import AsyncSessionLocal, Base, engine
-    from ..models import Credentials, NetWorthReport
+    from ..models import Credentials, NetWorthReport, ensure_report_sync_columns
     from .monarch import get_latest_credentials, get_monarch_client
 
     if email:
@@ -1012,6 +1012,7 @@ async def calculate_and_save_net_worth_report(
     if not _SCHEMA_INITIALIZED:
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
+            await conn.run_sync(ensure_report_sync_columns)
         _SCHEMA_INITIALIZED = True
 
     async with AsyncSessionLocal() as db:
@@ -1021,6 +1022,11 @@ async def calculate_and_save_net_worth_report(
             creds = await get_latest_credentials(db)
 
         if not creds:
+            existing_report = await get_latest_net_worth_report(db, start_date=start_date)
+            if existing_report and existing_report.sync_status == "syncing":
+                existing_report.sync_status = "error"
+                existing_report.error_message = "No valid Monarch credentials found in database."
+                await db.commit()
             raise ValueError("No valid Monarch credentials found in database.")
 
         resolved_user_id = creds.id
@@ -1456,9 +1462,11 @@ async def calculate_and_save_net_worth_report(
             report.latest_date = analytics["summary"].get("latest_date")
             report.summary = summary_with_ret
             report.history = analytics["history"]
+            now_utc = datetime.now(timezone.utc)
             report.sync_status = "ready"
             report.error_message = None
-            report.updated_at = datetime.now(timezone.utc)
+            report.last_synced_at = now_utc
+            report.updated_at = now_utc
 
             t_db = time.monotonic()
             await db.commit()
@@ -1477,6 +1485,7 @@ async def calculate_and_save_net_worth_report(
                 "daily_history": (report.summary or {}).get("daily_history") or [],
                 "sync_status": report.sync_status,
                 "error_message": report.error_message,
+                "last_synced_at": format_utc_iso(report.last_synced_at),
                 "updated_at": format_utc_iso(report.updated_at),
             }
 

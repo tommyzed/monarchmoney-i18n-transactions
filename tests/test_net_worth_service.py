@@ -745,6 +745,64 @@ class TestNetWorthService(unittest.TestCase):
         self.assertIn("TimeoutError", joined)
         self.assertIn("(offset=100)", joined)
 
+    def test_failed_sync_preserves_last_synced_at(self):
+        from datetime import datetime, timezone
+        from types import SimpleNamespace
+        from sqlalchemy import delete
+        from bridge_app.database import AsyncSessionLocal, engine
+        from bridge_app.models import Base, NetWorthReport
+        from bridge_app.services.net_worth_service import (
+            calculate_and_save_net_worth_report,
+            format_utc_iso,
+        )
+
+        prior_sync = datetime(2026, 12, 5, 10, 0, 0, tzinfo=timezone.utc)
+
+        async def _run():
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.create_all)
+
+            async with AsyncSessionLocal() as db:
+                await db.execute(delete(NetWorthReport))
+                db.add(
+                    NetWorthReport(
+                        user_id=1,
+                        start_date="2024-01-01",
+                        summary={"current_net_worth": 1000.0},
+                        history=[],
+                        sync_status="ready",
+                        last_synced_at=prior_sync,
+                    )
+                )
+                await db.commit()
+
+            with (
+                patch(
+                    "bridge_app.services.monarch.get_latest_credentials",
+                    new=AsyncMock(return_value=SimpleNamespace(id=1)),
+                ),
+                patch(
+                    "bridge_app.services.monarch.get_monarch_client",
+                    new=AsyncMock(side_effect=ValueError("Monarch auth expired")),
+                ),
+            ):
+                with self.assertRaises(ValueError):
+                    await calculate_and_save_net_worth_report(start_date="2024-01-01")
+
+            async with AsyncSessionLocal() as db:
+                from sqlalchemy.future import select
+
+                row = (await db.execute(select(NetWorthReport))).scalars().first()
+                self.assertIsNotNone(row)
+                self.assertEqual(row.sync_status, "error")
+                self.assertEqual(row.error_message, "Monarch auth expired")
+                self.assertEqual(
+                    format_utc_iso(row.last_synced_at),
+                    format_utc_iso(prior_sync),
+                )
+
+        asyncio.run(_run())
+
 
 if __name__ == "__main__":
     unittest.main()

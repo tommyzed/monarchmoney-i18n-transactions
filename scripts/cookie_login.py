@@ -141,11 +141,29 @@ def get_cookie_string() -> str:
     return "".join(lines).strip()
 
 
+def print_cookie_instructions():
+    """Print short instructions for capturing Monarch Money cookies from the browser."""
+    print("How to capture your Monarch Money cookies:")
+    print("  1. Open https://app.monarch.com in your browser (make sure you're logged in)")
+    print("  2. Open DevTools (F12 / Cmd+Opt+I) → Network tab → reload the page")
+    print("  3. Click any request to api.monarch.com (e.g. graphql)")
+    print("  4. Under \"Request Headers\", copy the entire `cookie:` header value")
+    print("     (it should include `session_id` and `csrftoken`)")
+    print("  5. Keep it on your clipboard or paste it below")
+    print()
+
+
 async def manual_session_save():
     print("=" * 60)
     print("  Monarch Money — Cookie Login")
     print("=" * 60)
     print()
+    print_cookie_instructions()
+
+    if len(sys.argv) > 1 and sys.argv[1] in ("-h", "--help"):
+        print("Usage: python scripts/cookie_login.py [--clipboard | <file> | '<cookie>']")
+        print("       (or pipe the cookie header via stdin)")
+        return
 
     cookie_string = get_cookie_string()
 

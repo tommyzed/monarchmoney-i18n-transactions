@@ -2147,3 +2147,228 @@ def test_spending_html_tax_simulator_modal():
     assert "stcg_stock" in html
     assert "de_self_employment" in html
     assert "Tax What-If" in html
+
+
+@pytest.mark.asyncio
+async def test_spending_failed_sync_preserves_last_synced_at_and_exposes_error():
+    from datetime import datetime, timezone
+    from sqlalchemy import delete
+    from bridge_app.database import AsyncSessionLocal, engine
+    from bridge_app.main import (
+        get_spending_report_endpoint,
+        get_spending_status_endpoint,
+    )
+    from bridge_app.models import Base, SpendingReport
+    from bridge_app.services.net_worth_service import format_utc_iso
+
+    prior_sync = datetime(2026, 12, 10, 8, 30, 0, tzinfo=timezone.utc)
+    auth_err_msg = (
+        "Monarch auth expired or missing. "
+        "Run 'python scripts/cookie_login.py' to re-authenticate."
+    )
+
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+    async with AsyncSessionLocal() as db:
+        await db.execute(delete(SpendingReport).where(SpendingReport.year == 2026))
+        db.add(
+            SpendingReport(
+                user_id=1,
+                year=2026,
+                start_date="2026-01-01",
+                end_date="2026-12-31",
+                summary={"total_expense": 1234.56},
+                sync_status="ready",
+                last_synced_at=prior_sync,
+            )
+        )
+        await db.commit()
+
+    with (
+        patch(
+            "bridge_app.services.spending_service.get_latest_credentials",
+            new=AsyncMock(return_value=SimpleNamespace(id=1)),
+        ),
+        patch(
+            "bridge_app.services.spending_service.get_monarch_client",
+            new=AsyncMock(side_effect=ValueError(auth_err_msg)),
+        ),
+    ):
+        with pytest.raises(ValueError, match="cookie_login.py"):
+            await calculate_and_save_spending_report(year=2026)
+
+    dummy_request = SimpleNamespace()
+    async with AsyncSessionLocal() as db:
+        report_res = await get_spending_report_endpoint(dummy_request, year=2026, db=db)
+        status_res = await get_spending_status_endpoint(year=2026, db=db)
+
+    expected_iso = format_utc_iso(prior_sync)
+    assert report_res["status"] == "ok"
+    assert report_res["sync_status"] == "error"
+    assert report_res["error_message"] == auth_err_msg
+    assert report_res["last_synced_at"] == expected_iso
+    assert status_res["sync_status"] == "error"
+    assert status_res["error_message"] == auth_err_msg
+    assert status_res["last_synced_at"] == expected_iso
+
+
+@pytest.mark.asyncio
+async def test_spending_brand_new_failed_sync_leaves_last_synced_at_none():
+    from sqlalchemy import delete
+    from bridge_app.database import AsyncSessionLocal, engine
+    from bridge_app.main import (
+        get_spending_report_endpoint,
+        get_spending_status_endpoint,
+    )
+    from bridge_app.models import Base, SpendingReport
+
+    auth_err_msg = (
+        "Monarch auth expired or missing. "
+        "Run 'python scripts/cookie_login.py' to re-authenticate."
+    )
+
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+    async with AsyncSessionLocal() as db:
+        await db.execute(delete(SpendingReport).where(SpendingReport.year == 2024))
+        await db.commit()
+
+    with (
+        patch(
+            "bridge_app.services.spending_service.get_latest_credentials",
+            new=AsyncMock(return_value=SimpleNamespace(id=1)),
+        ),
+        patch(
+            "bridge_app.services.spending_service.get_monarch_client",
+            new=AsyncMock(side_effect=ValueError(auth_err_msg)),
+        ),
+    ):
+        with pytest.raises(ValueError, match="cookie_login.py"):
+            await calculate_and_save_spending_report(year=2024)
+
+    dummy_request = SimpleNamespace()
+    async with AsyncSessionLocal() as db:
+        report_res = await get_spending_report_endpoint(dummy_request, year=2024, db=db)
+        status_res = await get_spending_status_endpoint(year=2024, db=db)
+
+    assert report_res["sync_status"] == "error"
+    assert report_res["last_synced_at"] is None
+    assert status_res["sync_status"] == "error"
+    assert status_res["last_synced_at"] is None
+
+
+@pytest.mark.asyncio
+async def test_spending_successful_sync_sets_last_synced_at():
+    from datetime import datetime, timezone
+    from sqlalchemy import delete
+    from bridge_app.database import AsyncSessionLocal, engine
+    from bridge_app.models import Base, SpendingReport
+
+    older_sync = datetime(2026, 1, 1, 0, 0, 0, tzinfo=timezone.utc)
+
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+    async with AsyncSessionLocal() as db:
+        await db.execute(delete(SpendingReport).where(SpendingReport.year == 2025))
+        db.add(
+            SpendingReport(
+                user_id=1,
+                year=2025,
+                start_date="2025-01-01",
+                end_date="2025-12-31",
+                summary={"total_expense": 100.0},
+                sync_status="error",
+                error_message="stale error",
+                last_synced_at=older_sync,
+            )
+        )
+        await db.commit()
+
+    fake_computed = {
+        "summary": {"total_expense": 500.0},
+        "category_groups": {},
+        "categories": {},
+        "category_to_group": {},
+        "monthly_spending": {},
+        "monthly_category_groups": {},
+        "monthly_categories": {},
+    }
+
+    with (
+        patch(
+            "bridge_app.services.spending_service.get_latest_credentials",
+            new=AsyncMock(return_value=SimpleNamespace(id=1)),
+        ),
+        patch(
+            "bridge_app.services.spending_service.get_monarch_client",
+            new=AsyncMock(return_value=object()),
+        ),
+        patch(
+            "bridge_app.services.spending_service.fetch_and_compute_spending_report",
+            new=AsyncMock(return_value=fake_computed),
+        ),
+    ):
+        res = await calculate_and_save_spending_report(year=2025)
+
+    assert res["status"] == "success"
+    assert res["last_synced_at"] is not None
+    parsed = datetime.fromisoformat(res["last_synced_at"].replace("Z", "+00:00"))
+    assert parsed > older_sync
+
+
+def test_ensure_report_sync_columns_migration_and_backfill():
+    from sqlalchemy import create_engine, inspect, text
+    from bridge_app.main import _ensure_report_sync_columns
+
+    tmp_engine = create_engine("sqlite:///:memory:")
+    with tmp_engine.begin() as conn:
+        conn.execute(
+            text(
+                """
+                CREATE TABLE spending_reports (
+                    id INTEGER PRIMARY KEY,
+                    year INTEGER,
+                    summary JSON,
+                    sync_status VARCHAR,
+                    updated_at DATETIME
+                )
+                """
+            )
+        )
+        conn.execute(
+            text(
+                """
+                INSERT INTO spending_reports (id, year, summary, sync_status, updated_at) VALUES
+                    (1, 2025, '{"total_expense": 10}', 'ready', '2026-11-01 12:00:00'),
+                    (2, 2026, '{"total_expense": 20}', 'error', '2026-12-23 09:00:00'),
+                    (3, 2024, NULL, 'ready', '2026-12-23 09:30:00')
+                """
+            )
+        )
+        _ensure_report_sync_columns(conn)
+        # Idempotent second call
+        _ensure_report_sync_columns(conn)
+
+        cols = {c["name"] for c in inspect(conn).get_columns("spending_reports")}
+        assert "last_synced_at" in cols
+
+        rows = conn.execute(
+            text("SELECT id, last_synced_at FROM spending_reports ORDER BY id")
+        ).all()
+        assert rows[0][1] == "2026-11-01 12:00:00"
+        assert rows[1][1] is None
+        assert rows[2][1] is None
+
+
+def test_spending_html_sync_error_and_last_synced_at():
+    html = Path("bridge_app/static/spending.html").read_text(encoding="utf-8")
+    assert "Try refreshing again." not in html
+    assert "last_synced_at" in html
+    assert "getReportSyncedAt" in html
+    assert "classifySyncError" in html
+    assert "python scripts/cookie_login.py" in html
+    assert "showSingleYearErrorBanner" in html
+    assert "mainRefreshDismissBtn" in html

@@ -8277,9 +8277,13 @@
                 if (menuBtn) menuBtn.disabled = false;
                 if (menuIcon) menuIcon.textContent = '🔄';
                 if (menuText) menuText.textContent = 'Refresh Data';
-                if (lastUpdatedAt && fContainer) {
-                    const freshness = getFreshnessDetails(lastUpdatedAt);
-                    fContainer.innerHTML = freshness.pillHtml;
+                if (fContainer) {
+                    if (lastUpdatedAt) {
+                        const freshness = getFreshnessDetails(lastUpdatedAt);
+                        fContainer.innerHTML = freshness.pillHtml;
+                    } else {
+                        fContainer.innerHTML = FreshnessPill.unknownHtml();
+                    }
                 }
             }
         }
@@ -8328,7 +8332,9 @@
                 const payload = await res.json();
                 rawPayloadCache = payload;
 
-                lastUpdatedAt = payload.updated_at || null;
+                lastUpdatedAt = Object.prototype.hasOwnProperty.call(payload, 'last_synced_at')
+                    ? payload.last_synced_at
+                    : (payload.updated_at || null);
                 const fContainer = document.getElementById('freshnessContainer');
 
                 if (payload.sync_status === 'syncing' || payload.status === 'syncing') {
@@ -8355,7 +8361,7 @@
 
                 if (extracted.history.length > 0) {
                     const granularity = document.getElementById('granularitySelect')?.value || 'monthly';
-                    renderKpis(extracted.kpis, extracted.history, payload.updated_at, extracted.retirement, extracted.investments);
+                    renderKpis(extracted.kpis, extracted.history, lastUpdatedAt, extracted.retirement, extracted.investments);
                     renderInteractiveCharts(extracted.history, extracted.filteredMonths);
                     renderBreakdownTable(extracted.history, granularity);
                 } else if (payload.sync_status !== 'syncing' && payload.status !== 'syncing') {
@@ -8461,7 +8467,14 @@
                         clearInterval(pollTimer);
                         pollTimer = null;
                         setSyncingUiState(false);
-                        showToast(`⚠️ Sync error: ${st.error_message || 'Unknown error'}`);
+                        const errMsg = st.error_message || 'Unknown error';
+                        const banner = document.getElementById('statusBanner');
+                        const bannerText = document.getElementById('statusBannerText');
+                        if (banner && bannerText) {
+                            bannerText.textContent = `⚠️ Sync error: ${errMsg}`;
+                            banner.classList.add('show');
+                        }
+                        showToast(`⚠️ Sync error: ${errMsg}`);
                     }
                 } catch (err) {
                     console.error('Status poll error:', err);

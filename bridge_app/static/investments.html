@@ -4419,7 +4419,11 @@
             } else {
                 if (menuBtn) menuBtn.disabled = false;
                 if (menuText) menuText.textContent = 'Refresh Data';
-                if (lastUpdatedAt && fContainer) fContainer.innerHTML = getFreshnessDetails(lastUpdatedAt).pillHtml;
+                if (fContainer) {
+                    fContainer.innerHTML = lastUpdatedAt
+                        ? getFreshnessDetails(lastUpdatedAt).pillHtml
+                        : FreshnessPill.unknownHtml();
+                }
             }
         }
 
@@ -4439,7 +4443,9 @@
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 const payload = await res.json();
                 rawPayload = payload;
-                lastUpdatedAt = payload.updated_at || null;
+                lastUpdatedAt = Object.prototype.hasOwnProperty.call(payload, 'last_synced_at')
+                    ? payload.last_synced_at
+                    : (payload.updated_at || null);
 
                 if (payload.sync_status === 'syncing' || payload.status === 'syncing') {
                     setSyncingUiState(true);
@@ -4521,7 +4527,14 @@
                     } else if (st.sync_status === 'error') {
                         clearInterval(pollTimer); pollTimer = null; setSyncingUiState(false);
                         pendingRefreshLabel = null;
-                        showToast(`⚠️ Sync error: ${st.error_message || 'Unknown error'}`);
+                        const errMsg = st.error_message || 'Unknown error';
+                        const banner = document.getElementById('statusBanner');
+                        const bannerText = document.getElementById('statusBannerText');
+                        if (banner && bannerText) {
+                            bannerText.textContent = `⚠️ Sync error: ${errMsg}`;
+                            banner.classList.add('show');
+                        }
+                        showToast(`⚠️ Sync error: ${errMsg}`);
                     }
                 } catch (_) {
                     if (++pollErrors >= 5) { clearInterval(pollTimer); pollTimer = null; setSyncingUiState(false); }

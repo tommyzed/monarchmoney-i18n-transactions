@@ -598,6 +598,23 @@
             background: linear-gradient(90deg, var(--accent-brand), var(--accent-green));
         }
 
+        .main-refresh-banner.is-error {
+            background: linear-gradient(135deg, rgba(244, 63, 94, 0.12) 0%, rgba(190, 18, 60, 0.06) 100%);
+            border-color: rgba(244, 63, 94, 0.35);
+        }
+
+        .main-refresh-banner.is-error::before {
+            background: linear-gradient(90deg, #f43f5e, #fb7185);
+        }
+
+        .main-refresh-banner.is-error .main-refresh-counter {
+            color: #fda4af;
+        }
+
+        .main-refresh-banner.is-error .main-refresh-fill {
+            background: linear-gradient(90deg, #f43f5e, #fb7185);
+        }
+
         .main-refresh-header {
             display: flex;
             justify-content: space-between;
@@ -605,6 +622,46 @@
             margin-bottom: 10px;
             flex-wrap: wrap;
             gap: 8px;
+        }
+
+        .main-refresh-header-right {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .main-refresh-dismiss {
+            width: 24px;
+            height: 24px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 6px;
+            color: var(--text-secondary);
+            font-size: 0.78rem;
+            line-height: 1;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+
+        .main-refresh-dismiss:hover {
+            background: rgba(255, 255, 255, 0.12);
+            color: var(--text-primary);
+        }
+
+        .refresh-error-cmd {
+            display: inline-block;
+            padding: 2px 6px;
+            margin: 0 2px;
+            border-radius: 5px;
+            background: rgba(0, 0, 0, 0.35);
+            border: 1px solid rgba(244, 63, 94, 0.3);
+            color: #fecdd3;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 0.78rem;
+            user-select: all;
         }
 
         .main-refresh-title-group {
@@ -735,6 +792,12 @@
             background: rgba(244, 63, 94, 0.12);
             border-color: rgba(244, 63, 94, 0.3);
             color: #fda4af;
+        }
+
+        .refresh-year-chip.skipped {
+            background: rgba(255, 255, 255, 0.04);
+            border-color: rgba(255, 255, 255, 0.1);
+            color: var(--text-muted);
         }
 
         .modal-actions {
@@ -2729,7 +2792,12 @@
                     <span class="main-refresh-icon" id="mainRefreshIcon">🔄</span>
                     <span class="main-refresh-title" id="mainRefreshTitle">Refreshing Spending Data</span>
                 </div>
-                <span class="main-refresh-counter" id="mainRefreshCounter">0/0 years (0%)</span>
+                <div class="main-refresh-header-right">
+                    <span class="main-refresh-counter" id="mainRefreshCounter">0/0 years (0%)</span>
+                    <button type="button" class="main-refresh-dismiss" id="mainRefreshDismissBtn"
+                        onclick="dismissMainRefreshBanner()" title="Dismiss" aria-label="Dismiss"
+                        style="display: none;">✕</button>
+                </div>
             </div>
             <div class="main-refresh-track">
                 <div class="main-refresh-fill" id="mainRefreshFill"></div>
@@ -2816,7 +2884,7 @@
 
         // Toast Helper
         let toastTimeout = null;
-        function showToast(message, type = 'success') {
+        function showToast(message, type = 'success', durationMs = null) {
             const toast = document.getElementById("toast");
             if (!toast) return;
             if (toastTimeout) clearTimeout(toastTimeout);
@@ -2824,10 +2892,52 @@
             toast.textContent = message;
             toast.className = "toast show " + type;
 
+            const delay = durationMs != null ? durationMs : (type === 'error' ? 6000 : 3000);
             toastTimeout = setTimeout(() => {
                 toast.className = toast.className.replace("show", "").trim();
                 toastTimeout = null;
-            }, 3000);
+            }, delay);
+        }
+
+        function getReportSyncedAt(data) {
+            if (!data) return null;
+            return Object.prototype.hasOwnProperty.call(data, 'last_synced_at')
+                ? data.last_synced_at
+                : (data.updated_at || null);
+        }
+
+        function classifySyncError(errorMessage, status = 'error') {
+            const raw = String(errorMessage || '').trim();
+            if (/monarch auth expired|cookie_login\.py|re-authenticate|no valid monarch credentials|no credentials found/i.test(raw)) {
+                return {
+                    isAuthError: true,
+                    headline: 'Monarch Money session expired',
+                    detailHtml: 'Monarch Money authentication is expired or missing. Refreshing again won\'t resolve this — run <code class="refresh-error-cmd">python scripts/cookie_login.py</code> to re-authenticate, then refresh.',
+                    toastText: '🔒 Monarch auth expired — run python scripts/cookie_login.py to re-authenticate'
+                };
+            }
+            if (/^HTTP\s+(401|403)\b/i.test(raw) || /unauthorized|sign in required/i.test(raw)) {
+                return {
+                    isAuthError: true,
+                    headline: 'Sign in required',
+                    detailHtml: 'Your bridge session is not authenticated. Sign in on the home page and try again.',
+                    toastText: '🔒 Sign in required to refresh data'
+                };
+            }
+            if (status === 'timeout') {
+                return {
+                    isAuthError: false,
+                    headline: 'Refresh timed out',
+                    detailHtml: 'Timed out waiting for Monarch Money sync to finish. Check server logs or try again in a moment.',
+                    toastText: '⏱️ Refresh timed out'
+                };
+            }
+            return {
+                isAuthError: false,
+                headline: null,
+                detailHtml: escHtml(raw || 'Unknown sync error. Check server logs for details.'),
+                toastText: `⚠️ Sync error: ${raw || 'Unknown error'}`
+            };
         }
 
         // Colors for category groups
@@ -3185,7 +3295,7 @@
                 cachedAnnualReports[year] = data;
                 mergeReportCategoryMetadata(data);
                 annualSectionYear = year;
-                const freshness = getFreshnessDetails(data.updated_at, year);
+                const freshness = getFreshnessDetails(getReportSyncedAt(data), year);
                 document.getElementById('freshnessContainer').innerHTML = freshness.pillHtml;
 
                 if (data.sync_status === 'syncing') {
@@ -3193,6 +3303,20 @@
                     startPolling(year);
                 } else {
                     setSyncingState(false);
+                }
+
+                if (!data.summary && data.sync_status === 'error') {
+                    renderEmptyState(year);
+                    if (!multiYearRefreshInProgress) {
+                        showSingleYearErrorBanner(year, data.error_message, { prefix: 'Last refresh failed' });
+                    }
+                    return;
+                }
+
+                if (data.sync_status === 'error' && data.error_message && !multiYearRefreshInProgress) {
+                    showSingleYearErrorBanner(year, data.error_message, { prefix: 'Last refresh failed' });
+                } else if (data.sync_status === 'ready' && !multiYearRefreshInProgress && refreshBannerMode === 'stored-error') {
+                    dismissMainRefreshBanner();
                 }
 
                 // Fetch previous year data for Y/Y comparison if available
@@ -4646,6 +4770,7 @@
         // --- Multi-Year Refresh ---
         let multiYearRefreshInProgress = false;
         let dismissTimer = null;
+        let refreshBannerMode = 'none'; // 'none' | 'active' | 'multi-summary' | 'stored-error'
 
         function openRefreshModal() {
             if (multiYearRefreshInProgress) return;
@@ -5466,16 +5591,62 @@
                 clearTimeout(dismissTimer);
                 dismissTimer = null;
             }
+            refreshBannerMode = 'none';
             const banner = document.getElementById('mainRefreshBanner');
             if (!banner) return;
             banner.style.opacity = '0';
             setTimeout(() => {
+                if (refreshBannerMode !== 'none') {
+                    banner.style.opacity = '1';
+                    return;
+                }
                 banner.style.display = 'none';
                 banner.style.opacity = '1';
+                banner.classList.remove('is-error');
             }, 500);
         }
 
-        // Poll a single year until ready/error. Returns a Promise.
+        function showSingleYearErrorBanner(year, errorMessage, { prefix = 'Refresh failed' } = {}) {
+            if (dismissTimer) {
+                clearTimeout(dismissTimer);
+                dismissTimer = null;
+            }
+            const banner = document.getElementById('mainRefreshBanner');
+            const icon = document.getElementById('mainRefreshIcon');
+            const title = document.getElementById('mainRefreshTitle');
+            const counter = document.getElementById('mainRefreshCounter');
+            const dismissBtn = document.getElementById('mainRefreshDismissBtn');
+            const fill = document.getElementById('mainRefreshFill');
+            const detail = document.getElementById('mainRefreshDetail');
+            const chipsContainer = document.getElementById('mainRefreshYearsChips');
+            if (!banner) return;
+
+            const classified = classifySyncError(errorMessage, 'error');
+            refreshBannerMode = prefix === 'Last refresh failed' ? 'stored-error' : 'multi-summary';
+            banner.classList.add('is-error');
+            banner.style.opacity = '1';
+            banner.style.display = 'block';
+
+            if (icon) icon.textContent = classified.isAuthError ? '🔒' : '⚠️';
+            if (title) {
+                title.textContent = classified.headline
+                    ? `${classified.headline} (${year})`
+                    : `${prefix} for ${year}`;
+            }
+            if (counter) counter.textContent = '';
+            if (dismissBtn) dismissBtn.style.display = 'inline-flex';
+            if (fill) {
+                fill.classList.remove('active');
+                fill.style.width = '100%';
+            }
+            if (chipsContainer) chipsContainer.innerHTML = '';
+            if (detail) {
+                detail.innerHTML = classified.detailHtml;
+            }
+            return classified;
+        }
+
+        // Poll a single year until ready/error. Returns a Promise resolving to a status object.
         function pollYearUntilDone(year) {
             return new Promise((resolve) => {
                 let attempts = 0;
@@ -5484,7 +5655,7 @@
                     attempts++;
                     if (attempts > maxAttempts) {
                         clearInterval(interval);
-                        resolve('timeout');
+                        resolve({ status: 'timeout', errorMessage: 'Timed out waiting for sync to finish.' });
                         return;
                     }
                     try {
@@ -5493,10 +5664,10 @@
                         const data = await res.json();
                         if (data.sync_status === 'ready') {
                             clearInterval(interval);
-                            resolve('ready');
+                            resolve({ status: 'ready' });
                         } else if (data.sync_status === 'error') {
                             clearInterval(interval);
-                            resolve('error');
+                            resolve({ status: 'error', errorMessage: data.error_message || null });
                         }
                     } catch (e) {
                         console.error(`Polling error for ${year}`, e);
@@ -5533,16 +5704,20 @@
                 clearTimeout(dismissTimer);
                 dismissTimer = null;
             }
+            refreshBannerMode = 'active';
             const banner = document.getElementById('mainRefreshBanner');
             const icon = document.getElementById('mainRefreshIcon');
             const title = document.getElementById('mainRefreshTitle');
             const counter = document.getElementById('mainRefreshCounter');
+            const dismissBtn = document.getElementById('mainRefreshDismissBtn');
             const fill = document.getElementById('mainRefreshFill');
             const detail = document.getElementById('mainRefreshDetail');
             const chipsContainer = document.getElementById('mainRefreshYearsChips');
 
+            banner.classList.remove('is-error');
             banner.style.opacity = '1';
             banner.style.display = 'block';
+            if (dismissBtn) dismissBtn.style.display = 'none';
 
             icon.innerHTML = '<div class="spinner" style="width:14px; height:14px; border-width:2px; border-top-color:#818cf8; border-color:rgba(255,255,255,0.2);"></div>';
             title.textContent = 'Refreshing Spending Data';
@@ -5564,7 +5739,9 @@
             setMultiYearSyncingState(0, totalYears);
 
             let completed = 0;
-            let errors = [];
+            const errors = [];
+            const succeededYears = [];
+            const skippedYears = [];
 
             // Process each year sequentially
             for (let i = 0; i < years.length; i++) {
@@ -5576,31 +5753,54 @@
                 }
                 detail.textContent = `Querying Monarch Money & calculating ${year}...`;
 
+                let yearError = null;
                 try {
                     const res = await fetch(`/api/spending/recalculate?year=${year}`, { method: 'POST' });
-                    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                    if (!res.ok) {
+                        let errMsg = `HTTP ${res.status}`;
+                        try {
+                            const errBody = await res.json();
+                            if (errBody && (errBody.detail || errBody.message)) {
+                                errMsg = String(errBody.detail || errBody.message);
+                            }
+                        } catch (_) {
+                            // keep HTTP status fallback
+                        }
+                        throw new Error(errMsg);
+                    }
 
                     const result = await pollYearUntilDone(year);
 
-                    if (result === 'ready') {
+                    if (result.status === 'ready') {
                         if (chip) {
                             chip.className = 'refresh-year-chip done';
                             chip.innerHTML = `✅ ${year}`;
                         }
                         delete cachedAnnualReports[year];
+                        succeededYears.push(year);
                     } else {
                         if (chip) {
                             chip.className = 'refresh-year-chip error';
                             chip.innerHTML = `❌ ${year}`;
                         }
-                        errors.push(year);
+                        yearError = {
+                            year,
+                            status: result.status,
+                            errorMessage: result.errorMessage || null
+                        };
+                        errors.push(yearError);
                     }
                 } catch (err) {
                     if (chip) {
                         chip.className = 'refresh-year-chip error';
                         chip.innerHTML = `❌ ${year}`;
                     }
-                    errors.push(year);
+                    yearError = {
+                        year,
+                        status: 'error',
+                        errorMessage: err && err.message ? err.message : String(err)
+                    };
+                    errors.push(yearError);
                     console.error(`Refresh error for ${year}:`, err);
                 }
 
@@ -5609,28 +5809,74 @@
                 fill.style.width = `${pct}%`;
                 counter.textContent = `${completed} of ${totalYears} years (${pct}%)`;
                 setMultiYearSyncingState(completed, totalYears);
+
+                if (yearError && classifySyncError(yearError.errorMessage, yearError.status).isAuthError) {
+                    for (let j = i + 1; j < years.length; j++) {
+                        const remYear = years[j];
+                        skippedYears.push(remYear);
+                        const remChip = document.getElementById(`mainChip_${remYear}`);
+                        if (remChip) {
+                            remChip.className = 'refresh-year-chip skipped';
+                            remChip.innerHTML = `⏭️ ${remYear}`;
+                        }
+                    }
+                    break;
+                }
             }
 
             // All done — update banner state
             multiYearRefreshInProgress = false;
             fill.classList.remove('active');
+            if (dismissBtn) dismissBtn.style.display = 'inline-flex';
 
             if (errors.length === 0) {
+                refreshBannerMode = 'multi-summary';
+                banner.classList.remove('is-error');
                 icon.textContent = '✅';
                 title.textContent = `All ${totalYears} year${totalYears > 1 ? 's' : ''} refreshed successfully!`;
                 detail.textContent = 'Spending calculations and trends are fully updated.';
                 showToast(`✅ Refreshed ${totalYears} year${totalYears > 1 ? 's' : ''} successfully`, 'success');
-            } else {
-                icon.textContent = '⚠️';
-                title.textContent = `Completed with ${errors.length} error${errors.length > 1 ? 's' : ''}`;
-                detail.textContent = `Failed for: ${errors.join(', ')}. Try refreshing again.`;
-                showToast(`⚠️ ${errors.length} year${errors.length > 1 ? 's' : ''} had errors`, 'error');
-            }
 
-            // Auto-dismiss summary message after 10 seconds
-            dismissTimer = setTimeout(() => {
-                dismissMainRefreshBanner();
-            }, 10000);
+                // Auto-dismiss success summary after 10 seconds
+                dismissTimer = setTimeout(() => {
+                    dismissMainRefreshBanner();
+                }, 10000);
+            } else {
+                refreshBannerMode = 'multi-summary';
+                banner.classList.add('is-error');
+                const classifiedErrors = errors.map(e => ({
+                    ...e,
+                    classified: classifySyncError(e.errorMessage, e.status)
+                }));
+                const authFailure = classifiedErrors.find(e => e.classified.isAuthError);
+
+                if (authFailure) {
+                    const failedYears = errors.map(e => e.year).join(', ');
+                    const skippedSuffix = skippedYears.length > 0
+                        ? ` Skipped: ${skippedYears.join(', ')}.`
+                        : '';
+                    icon.textContent = '🔒';
+                    title.textContent = authFailure.classified.headline;
+                    detail.innerHTML = `Failed for ${escHtml(failedYears)}.${escHtml(skippedSuffix)} ${authFailure.classified.detailHtml}`;
+                    showToast(authFailure.classified.toastText, 'error');
+                } else {
+                    const uniqueMsgs = [...new Set(errors.map(e => (e.errorMessage || 'Unknown sync error').trim()))];
+                    icon.textContent = '⚠️';
+                    title.textContent = `Failed to refresh ${errors.length} year${errors.length > 1 ? 's' : ''}`;
+                    if (uniqueMsgs.length === 1) {
+                        const failedYears = errors.map(e => e.year).join(', ');
+                        const firstClassified = classifiedErrors[0].classified;
+                        detail.innerHTML = `Failed for ${escHtml(failedYears)}: ${firstClassified.detailHtml}`;
+                        showToast(firstClassified.toastText, 'error');
+                    } else {
+                        const perYearHtml = errors
+                            .map(e => `${escHtml(String(e.year))}: ${classifySyncError(e.errorMessage, e.status).detailHtml}`)
+                            .join(' · ');
+                        detail.innerHTML = perYearHtml;
+                        showToast(`⚠️ ${errors.length} year${errors.length > 1 ? 's' : ''} failed: ${uniqueMsgs[0]}`, 'error');
+                    }
+                }
+            }
 
             // Reset menu button
             if (menuBtn) menuBtn.disabled = false;
@@ -5639,8 +5885,8 @@
             if (emptyBtn) emptyBtn.disabled = false;
             if (ccRecalcBtn) ccRecalcBtn.disabled = false;
 
-            // Reload current year if it was refreshed
-            if (years.includes(currentYear)) {
+            // Reload current year only if it actually succeeded; otherwise revert pill to last successful sync time
+            if (succeededYears.includes(currentYear)) {
                 await loadReport(currentYear);
             } else {
                 setSyncingState(false);
@@ -5679,9 +5925,13 @@
                 if (menuBtn) menuBtn.disabled = false;
                 if (menuIcon) menuIcon.textContent = '🔄';
                 if (menuText) menuText.textContent = 'Refresh Data';
-                if (reportData && reportData.status === 'ok') {
-                    const freshness = getFreshnessDetails(reportData.updated_at, currentYear);
-                    if (fContainer) fContainer.innerHTML = freshness.pillHtml;
+                if (fContainer) {
+                    if (reportData && reportData.status === 'ok') {
+                        const freshness = getFreshnessDetails(getReportSyncedAt(reportData), currentYear);
+                        fContainer.innerHTML = freshness.pillHtml;
+                    } else {
+                        fContainer.innerHTML = FreshnessPill.unknownHtml();
+                    }
                 }
             }
         }
@@ -5708,7 +5958,10 @@
                         if (currentYear === targetYear) {
                             setSyncingState(false);
                         }
-                        alert(`Recalculation error for ${targetYear}: ${statusData.error_message || 'Unknown error'}`);
+                        const classified = showSingleYearErrorBanner(targetYear, statusData.error_message);
+                        if (classified) {
+                            showToast(classified.toastText, 'error');
+                        }
                     }
                 } catch (e) {
                     console.error('Polling status error', e);

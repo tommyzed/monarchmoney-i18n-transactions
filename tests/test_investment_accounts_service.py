@@ -832,3 +832,66 @@ class TestInvestmentAccountsService(unittest.TestCase):
         self.assertIn("fetched page 2/4 (offset=100)", joined)
         self.assertIn("Finished window 2025-01-01..2025-12-31", joined)
         self.assertIn("Finished window 2026-01-01..", joined)
+
+    def test_failed_sync_preserves_last_synced_at(self):
+        import asyncio
+        from datetime import datetime, timezone
+        from types import SimpleNamespace
+        from sqlalchemy import delete
+        from sqlalchemy.future import select
+        from bridge_app.database import AsyncSessionLocal, engine
+        from bridge_app.models import Base, InvestmentAccountsReport
+        from bridge_app.services.investment_accounts_service import (
+            calculate_and_save_investments_report,
+        )
+        from bridge_app.services.net_worth_service import format_utc_iso
+
+        prior_sync = datetime(2026, 12, 6, 11, 15, 0, tzinfo=timezone.utc)
+
+        async def _run():
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.create_all)
+
+            async with AsyncSessionLocal() as db:
+                await db.execute(delete(InvestmentAccountsReport))
+                db.add(
+                    InvestmentAccountsReport(
+                        user_id=1,
+                        start_date="2024-01-01",
+                        summary={"total_balance": 2000.0},
+                        accounts=[],
+                        benchmark={},
+                        sync_status="ready",
+                        last_synced_at=prior_sync,
+                    )
+                )
+                await db.commit()
+
+            with (
+                patch(
+                    "bridge_app.services.monarch.get_latest_credentials",
+                    new=AsyncMock(return_value=SimpleNamespace(id=1)),
+                ),
+                patch(
+                    "bridge_app.services.monarch.get_monarch_client",
+                    new=AsyncMock(side_effect=ValueError("Monarch auth expired")),
+                ),
+            ):
+                with self.assertRaises(ValueError):
+                    await calculate_and_save_investments_report(start_date="2024-01-01")
+
+            async with AsyncSessionLocal() as db:
+                row = (
+                    (await db.execute(select(InvestmentAccountsReport)))
+                    .scalars()
+                    .first()
+                )
+                self.assertIsNotNone(row)
+                self.assertEqual(row.sync_status, "error")
+                self.assertEqual(row.error_message, "Monarch auth expired")
+                self.assertEqual(
+                    format_utc_iso(row.last_synced_at),
+                    format_utc_iso(prior_sync),
+                )
+
+        asyncio.run(_run())

@@ -3,12 +3,14 @@ import logging
 import math
 import re
 import time
+from datetime import datetime, timezone
 from typing import Optional, Dict, Any
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from ..database import AsyncSessionLocal
 from ..models import Credentials, SpendingReport
 from .monarch import get_monarch_client, get_latest_credentials
+from .net_worth_service import format_utc_iso
 
 logger = logging.getLogger("spending_service")
 UNCATEGORIZED = "Uncategorized"
@@ -2283,6 +2285,17 @@ async def calculate_and_save_spending_report(
             creds = await get_latest_credentials(db)
 
         if not creds:
+            existing_stmt = (
+                select(SpendingReport)
+                .where(SpendingReport.year == year)
+                .order_by(SpendingReport.updated_at.desc())
+            )
+            existing_res = await db.execute(existing_stmt)
+            existing_report = existing_res.scalars().first()
+            if existing_report and existing_report.sync_status == "syncing":
+                existing_report.sync_status = "error"
+                existing_report.error_message = "No valid Monarch credentials found in database."
+                await db.commit()
             raise ValueError("No valid Monarch credentials found in database.")
 
         resolved_user_id = creds.id
@@ -2325,8 +2338,10 @@ async def calculate_and_save_spending_report(
             report.monthly_spending = computed["monthly_spending"]
             report.monthly_category_groups = computed["monthly_category_groups"]
             report.monthly_categories = computed["monthly_categories"]
+            now_utc = datetime.now(timezone.utc)
             report.sync_status = "ready"
             report.error_message = None
+            report.last_synced_at = now_utc
 
             await db.commit()
             await db.refresh(report)
@@ -2335,9 +2350,8 @@ async def calculate_and_save_spending_report(
                 "status": "success",
                 "year": year,
                 "summary": report.summary,
-                "updated_at": (
-                    report.updated_at.isoformat() if report.updated_at else None
-                ),
+                "last_synced_at": format_utc_iso(report.last_synced_at),
+                "updated_at": format_utc_iso(report.updated_at),
             }
 
         except Exception as e:
