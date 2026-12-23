@@ -11,6 +11,7 @@ from bridge_app.services.spending_service import (
     DE_DIVIDENDS_CATEGORY_ID,
     DE_TAXABLE_INCOME_ACCOUNT_IDS,
     DE_TAXABLE_INCOME_CATEGORY_IDS,
+    DE_UNEMPLOYMENT_INCOME_CATEGORY_ID,
     EXPENSE_OFFSET_CATEGORY_IDS,
     calculate_and_save_spending_report,
     calculate_coupled_us_de_taxes,
@@ -18,8 +19,12 @@ from bridge_app.services.spending_service import (
     calculate_de_gkv_liability,
     calculate_de_income_tax_32a,
     calculate_de_soli,
+    calculate_us_form_1116_attribution,
     calculate_us_pre_ftc_tax,
+    classify_de_investment_transaction,
+    classify_holding_security,
     compute_cc_fees_vs_benefits,
+    fetch_and_compute_spending_report,
     is_credit_card_account,
     is_taxable_earnings_account,
     simulate_tax_impact,
@@ -1335,9 +1340,20 @@ async def test_calculate_and_save_spending_report_persists_tax_breakdowns():
         "interest": 5000.0,
         "wages_bonus": 8000.0,
     }
+    assert summary["de_progression_income_usd"] == 0.0
     assert summary["de_taxable_income_breakdown"] == {
         "dividends": 40000.0,
         "capital_gains": 10000.0,
+        "equity_fund_dividends": 40000.0,
+        "bond_fund_dividends": 0.0,
+        "stock_dividends": 0.0,
+        "equity_fund_capital_gains": 10000.0,
+        "bond_fund_capital_gains": 0.0,
+        "stock_capital_gains": 0.0,
+        "wages_bonus": 0.0,
+        "wages_bonus_gross_eur": 0.0,
+        "lohnsteuer_withheld_eur": 0.0,
+        "progression_income_usd": 0.0,
     }
 
 
@@ -1709,9 +1725,20 @@ async def test_script_fetch_spending_report_save_db_persists_tax_breakdowns():
         "interest": 2000.0,
         "wages_bonus": 5000.0,
     }
+    assert result["itemized_summary"]["de_progression_income_usd"] == 0.0
     assert result["itemized_summary"]["de_taxable_income_breakdown"] == {
         "dividends": 5000.0,
         "capital_gains": 3000.0,
+        "equity_fund_dividends": 5000.0,
+        "bond_fund_dividends": 0.0,
+        "stock_dividends": 0.0,
+        "equity_fund_capital_gains": 3000.0,
+        "bond_fund_capital_gains": 0.0,
+        "stock_capital_gains": 0.0,
+        "wages_bonus": 0.0,
+        "wages_bonus_gross_eur": 0.0,
+        "lohnsteuer_withheld_eur": 0.0,
+        "progression_income_usd": 0.0,
     }
 
     async with AsyncSessionLocal() as db:
@@ -1728,9 +1755,20 @@ async def test_script_fetch_spending_report_save_db_persists_tax_breakdowns():
             "interest": 2000.0,
             "wages_bonus": 5000.0,
         }
+        assert saved.summary["de_progression_income_usd"] == 0.0
         assert saved.summary["de_taxable_income_breakdown"] == {
             "dividends": 5000.0,
             "capital_gains": 3000.0,
+            "equity_fund_dividends": 5000.0,
+            "bond_fund_dividends": 0.0,
+            "stock_dividends": 0.0,
+            "equity_fund_capital_gains": 3000.0,
+            "bond_fund_capital_gains": 0.0,
+            "stock_capital_gains": 0.0,
+            "wages_bonus": 0.0,
+            "wages_bonus_gross_eur": 0.0,
+            "lohnsteuer_withheld_eur": 0.0,
+            "progression_income_usd": 0.0,
         }
 
 
@@ -2170,7 +2208,7 @@ def test_spending_html_tax_simulator_modal():
 def test_simulate_tax_impact_capital_losses_us_and_de_buckets():
     rate = 0.88
 
-    # Scenario A: -$4,000 ltcl_stock with $10,000 baseline stock gain
+    # Scenario A: -$4,000 ltcl_stock with $10,000 baseline individual stock gain
     with_gain = simulate_tax_impact(
         year=2026,
         usd_to_eur_rate=rate,
@@ -2180,7 +2218,10 @@ def test_simulate_tax_impact_capital_losses_us_and_de_buckets():
             "interest": 5000.0,
             "wages_bonus": 0.0,
         },
-        baseline_de_breakdown={"dividends": 40000.0, "capital_gains": 10000.0},
+        baseline_de_breakdown={
+            "equity_fund_dividends": 40000.0,
+            "stock_capital_gains": 10000.0,
+        },
         events=[{"event_type": "ltcl_stock", "amount": 4000.0, "currency": "USD"}],
     )
     assert with_gain["is_net_loss"] is True
@@ -2194,6 +2235,27 @@ def test_simulate_tax_impact_capital_losses_us_and_de_buckets():
     assert with_gain["delta"]["total_statutory_usd"] < 0.0
     assert with_gain["tax_shield_pct"] > 0.0
     assert any("Wash Sale" in msg for msg in with_gain["insights"])
+
+    # Scenario A2 (§ 20 Abs. 6 Satz 4 EStG): -$4,000 ltcl_stock MUST NOT offset baseline ETF capital gains
+    vs_etf_gain = simulate_tax_impact(
+        year=2026,
+        usd_to_eur_rate=rate,
+        baseline_us_breakdown={
+            "dividends": 40000.0,
+            "capital_gains": 10000.0,
+            "interest": 5000.0,
+            "wages_bonus": 0.0,
+        },
+        baseline_de_breakdown={
+            "equity_fund_dividends": 40000.0,
+            "equity_fund_capital_gains": 10000.0,
+        },
+        events=[{"event_type": "ltcl_stock", "amount": 4000.0, "currency": "USD"}],
+    )
+    assert vs_etf_gain["de_stock_loss_used_usd"] == 0.0
+    assert vs_etf_gain["de_stock_loss_carryforward_usd"] == 4000.0
+    assert vs_etf_gain["delta"]["de_gross_tax_eur"] == 0.0
+    assert vs_etf_gain["delta"]["gkv_total_assessed_eur"] == 0.0
 
     # Scenario B: -$4,000 ltcl_stock with $0 baseline stock gain (only ETF dividends + interest)
     no_gain = simulate_tax_impact(
@@ -2535,3 +2597,516 @@ def test_spending_html_sync_error_and_last_synced_at():
     assert "python scripts/cookie_login.py" in html
     assert "showSingleYearErrorBanner" in html
     assert "mainRefreshDismissBtn" in html
+
+
+async def test_de_progressionsvorbehalt_32b_and_unemployment_income():
+    # 1. § 32b EStG special rate is truncated (not rounded) after 4 decimal places (H 32b EStH)
+    no_prog = calculate_de_income_tax_32a(12000.0, year=2026)
+    assert no_prog["est_eur"] == 0.0
+    assert no_prog["special_rate_pct"] is None
+
+    with_prog = calculate_de_income_tax_32a(12000.0, year=2026, progression_net_eur=12000.0)
+    # Fictitious § 32a tax on €24,000 > €0 -> €12,000 zvE becomes taxable under § 32b!
+    fict = calculate_de_income_tax_32a(24000.0, year=2026)["est_eur"]
+    expected_rate_x10000 = int((fict * 1_000_000.0) // 24000)
+    expected_est = float(int((12000 * expected_rate_x10000) // 1_000_000))
+    assert with_prog["rate_income_eur_floored"] == 24000
+    assert with_prog["special_rate_pct"] == expected_rate_x10000 / 10000.0
+    assert with_prog["est_eur"] == expected_est
+    assert with_prog["est_eur"] > 0.0
+
+    zero_zve = calculate_de_income_tax_32a(0.0, year=2026, progression_net_eur=10000.0)
+    assert zero_zve["est_eur"] == 0.0
+    assert zero_zve["special_rate_pct"] == 0.0
+
+    # 2. Unemployment Income is excluded from US tax and DE/GKV base, stored in de_progression_income_usd
+    mock_categories = {
+        "categories": [
+            {
+                "id": DE_DIVIDENDS_CATEGORY_ID,
+                "name": "Dividends",
+                "group": {"id": "grp_inc", "name": "Income", "type": "income"},
+            },
+            {
+                "id": DE_UNEMPLOYMENT_INCOME_CATEGORY_ID,
+                "name": "Unemployment Income",
+                "group": {"id": "grp_inc", "name": "Income", "type": "income"},
+            },
+        ]
+    }
+    mock_accounts = {
+        "accounts": [
+            {
+                "id": "189288389787664529",
+                "displayName": "Brokerage",
+                "type": {"name": "brokerage", "display": "Investments"},
+                "subtype": {"name": "brokerage", "display": "Brokerage"},
+            },
+            {
+                "id": "246277269637972505",
+                "displayName": "N26",
+                "type": {"name": "depository", "display": "Cash"},
+                "subtype": {"name": "checking", "display": "Checking"},
+            },
+        ]
+    }
+    mock_cashflow = {
+        "summary": [
+            {
+                "summary": {
+                    "sumExpense": 0.0,
+                    "sumIncome": 29254.34,
+                    "savings": 29254.34,
+                    "savingsRate": 1.0,
+                }
+            }
+        ],
+        "byCategoryGroup": [],
+    }
+    mock_transactions = {
+        "allTransactions": {
+            "totalCount": 2,
+            "results": [
+                {
+                    "date": "2026-06-26",
+                    "amount": 20000.0,
+                    "category": {"id": DE_DIVIDENDS_CATEGORY_ID, "name": "Dividends"},
+                    "account": {"id": "189288389787664529", "displayName": "Brokerage"},
+                    "merchant": {"name": "VTSAX Dividend"},
+                    "tags": [],
+                },
+                {
+                    "date": "2026-02-25",
+                    "amount": 9254.34,
+                    "category": {
+                        "id": DE_UNEMPLOYMENT_INCOME_CATEGORY_ID,
+                        "name": "Unemployment Income",
+                    },
+                    "account": {"id": "246277269637972505", "displayName": "N26"},
+                    "merchant": {"name": "Bundesagentur für Arbeit"},
+                    "tags": [],
+                },
+            ],
+        }
+    }
+    mock_mm = SimpleNamespace(
+        get_transaction_categories=AsyncMock(return_value=mock_categories),
+        get_accounts=AsyncMock(return_value=mock_accounts),
+        get_cashflow=AsyncMock(return_value=mock_cashflow),
+        get_transactions=AsyncMock(return_value=mock_transactions),
+    )
+
+    computed = await fetch_and_compute_spending_report(
+        mock_mm, start_date="2026-01-01", end_date="2026-12-31"
+    )
+    summary = computed["summary"]
+    assert summary["taxable_earnings"] == 20000.0
+    assert summary["de_taxable_income"] == 20000.0
+    assert summary["de_progression_income_usd"] == 9254.34
+    assert summary["de_taxable_income_breakdown"]["progression_income_usd"] == 9254.34
+
+    # Check Arbeitnehmer-Pauschbetrag (€1,230) is subtracted before § 32b calculation
+    de_no_prog = calculate_de_dividend_tax(
+        20000.0, year=2026, usd_to_eur_rate=0.88, de_progression_income_usd=0.0
+    )
+    de_with_prog = calculate_de_dividend_tax(
+        20000.0, year=2026, usd_to_eur_rate=0.88, de_progression_income_usd=9254.34
+    )
+    assert de_no_prog["gross_tax_eur"] == 0.0
+    assert de_with_prog["progression_gross_eur"] == round(9254.34 * 0.88, 2)
+    assert de_with_prog["progression_pauschbetrag_eur"] == 1230.0
+    assert de_with_prog["progression_net_eur"] == round(9254.34 * 0.88 - 1230.0, 2)
+    assert de_with_prog["gross_tax_eur"] > 0.0
+
+
+async def test_de_security_classification_and_mixed_tfs():
+    # Static + keyword holding classification
+    assert classify_holding_security("VTSAX", "Vanguard Total Stock Market", "mutual_fund") == "equity_fund"
+    assert classify_holding_security("VEXAX", "Vanguard Extended Market", "mutual_fund") == "equity_fund"
+    assert classify_holding_security("VIGAX", "Vanguard Growth Index", "mutual_fund") == "equity_fund"
+    assert classify_holding_security("IVV", "iShares Core S&P 500 ETF", "etf") == "equity_fund"
+    assert classify_holding_security("RFG", "Invesco S&P MidCap 400 Pure Growth ETF", "mutual_fund") == "equity_fund"
+    assert classify_holding_security("SGOV", "iShares 0-3 Month Treasury Bond ETF", "etf") == "bond_fund"
+    assert classify_holding_security("PRHYX", "T. Rowe Price High Yield", "mutual_fund") == "bond_fund"
+    assert classify_holding_security("MWHYX", "Metropolitan West High Yield", "mutual_fund") == "bond_fund"
+    assert classify_holding_security("GOOG", "Alphabet Inc.", "equity") == "stock"
+    assert classify_holding_security("ORCL", "Oracle Corp", "equity") == "stock"
+    assert classify_holding_security("XYZ", "New Unknown Stock", "equity", "Stock") == "stock"
+    assert classify_holding_security("FOO", "New Treasury Bond ETF", "etf", "ETF") == "bond_fund"
+    assert classify_holding_security("BAR", "New Growth Equity ETF", "etf", "ETF") == "equity_fund"
+
+    # Transaction classification (ticker, plaidName, notes, dynamic holdings, account fallback)
+    assert classify_de_investment_transaction({"merchant": {"name": "VTSAX Dividend"}}) == "equity_fund"
+    assert classify_de_investment_transaction({"merchant": {"name": "PRHYX Dividend"}}) == "bond_fund"
+    assert classify_de_investment_transaction({"merchant": {"name": "SGOV Dividend"}}) == "bond_fund"
+    assert (
+        classify_de_investment_transaction(
+            {"merchant": {"name": "Short Term Capital Gains"}, "notes": "STCG\nVarious stock sales"},
+            {"displayName": "Gemini Stocks"},
+        )
+        == "stock"
+    )
+    assert (
+        classify_de_investment_transaction(
+            {"merchant": {"name": "DYNX Dividend"}},
+            {"displayName": "Stocks"},
+            dynamic_ticker_map={"DYNX": "equity_fund"},
+        )
+        == "equity_fund"
+    )
+    assert classify_de_investment_transaction({"merchant": {"name": "Unknown"}}, {"displayName": "GSUs"}) == "stock"
+    assert classify_de_investment_transaction({"merchant": {"name": "Unknown"}}, {"displayName": "Bonds -2525"}) == "bond_fund"
+    assert classify_de_investment_transaction({"merchant": {"name": "Unknown"}}, {"displayName": "Taxable Brokerage"}) == "equity_fund"
+
+    # Mixed 30% TFS (equity_fund) + 0% TFS (stock + bond_fund) in GKV and coupled US/DE tax
+    mixed_de = {
+        "equity_fund_dividends": 10000.0,
+        "stock_dividends": 20000.0,
+        "bond_fund_dividends": 5000.0,
+        "equity_fund_capital_gains": 0.0,
+        "stock_capital_gains": 2500.0,
+        "bond_fund_capital_gains": 0.0,
+    }
+    rate = 0.88
+    gkv = calculate_de_gkv_liability(37500.0, year=2026, usd_to_eur_rate=rate, de_breakdown=mixed_de)
+    expected_etf_eur = round(10000.0 * rate, 2)
+    expected_tfs = round(expected_etf_eur * 0.30, 2)
+    expected_zero_eur = round(27500.0 * rate, 2)
+    assert gkv["etf_gross_eur"] == expected_etf_eur
+    assert gkv["zero_tfs_eur"] == expected_zero_eur
+    assert gkv["teilfreistellung_exempt_eur"] == expected_tfs
+    assert gkv["effective_tfs_rate"] < 0.30
+
+    # Zero-TFS stock dividends get 100% of US dividend tax credited (up to 15%), not 70%!
+    all_stock_de = {
+        "stock_dividends": 300000.0,
+        "equity_fund_dividends": 0.0,
+        "bond_fund_dividends": 0.0,
+        "equity_fund_capital_gains": 0.0,
+        "stock_capital_gains": 0.0,
+        "bond_fund_capital_gains": 0.0,
+    }
+    standalone_stock = calculate_de_dividend_tax(
+        300000.0, year=2026, usd_to_eur_rate=rate, de_breakdown=all_stock_de
+    )
+    assert standalone_stock["div_taxable_ratio"] == 1.0
+    assert standalone_stock["us_treaty_credit_rate"] == 0.15
+    assert standalone_stock["us_treaty_credit_max_eur"] == round(
+        300000.0 * 0.15 * rate, 2
+    )
+
+    coupled_stock = calculate_coupled_us_de_taxes(
+        year=2026,
+        usd_to_eur_rate=rate,
+        us_dividends_usd=300000.0,
+        us_capital_gains_usd=0.0,
+        qualified_dividend_ratio=0.0,
+        de_breakdown=all_stock_de,
+    )
+    assert coupled_stock["de_tax_estimate"]["div_taxable_ratio"] == 1.0
+    assert coupled_stock["de_tax_estimate"]["teilfreistellung_exempt_eur"] == 0.0
+    assert coupled_stock["de_tax_estimate"]["us_treaty_credit_max_eur"] == round(
+        300000.0 * 0.15 * rate, 2
+    )
+
+    # Zero-event simulator matches coupled + GKV on mixed stock + ETF + Unemployment progression
+    sim_mixed = simulate_tax_impact(
+        year=2026,
+        usd_to_eur_rate=rate,
+        baseline_us_breakdown={
+            "dividends": 35000.0,
+            "capital_gains": 2500.0,
+            "interest": 10000.0,
+            "wages_bonus": 0.0,
+        },
+        baseline_de_breakdown=mixed_de,
+        events=[],
+        de_progression_income_usd=9254.34,
+    )
+    coupled_mixed = calculate_coupled_us_de_taxes(
+        year=2026,
+        usd_to_eur_rate=rate,
+        us_dividends_usd=35000.0,
+        us_capital_gains_usd=2500.0,
+        us_interest_usd=10000.0,
+        de_breakdown=mixed_de,
+        gkv_sonderausgaben_eur=2460.25,
+        de_progression_income_usd=9254.34,
+    )
+    assert abs(sim_mixed["baseline"]["us_net_tax_usd"] - coupled_mixed["us_tax_estimate"]["net_tax_usd"]) <= 0.01
+    assert abs(sim_mixed["baseline"]["de_net_tax_eur"] - coupled_mixed["de_tax_estimate"]["net_tax_eur"]) <= 0.01
+    assert abs(sim_mixed["baseline"]["gkv_total_assessed_eur"] - gkv["total_assessed_eur"]) <= 0.01
+    assert all(v == 0.0 for v in sim_mixed["delta"].values())
+
+
+def test_de_guenstigerpruefung_post_credit_crossover():
+    # zvE = €68,000 (stock_dividends €69,000 - €1,000 SPB = €68,000 at FX 1.0) with €10,300 US credit:
+    # Pre-credit: § 32a = €17,430 < Abgeltung = €17,935 (€17,000 ESt + €935 Soli)
+    # Post-credit: § 32a = €7,130.00 > Abgeltung = €7,068.50 (€6,700 ESt + €368.50 Soli)
+    # § 32d Abs. 6 EStG requires choosing Abgeltungsteuer!
+    res = calculate_de_dividend_tax(
+        69000.0,
+        year=2026,
+        usd_to_eur_rate=1.0,
+        us_credit_max_eur_override=10300.0,
+        de_breakdown={"stock_dividends": 69000.0},
+    )
+    assert res["taxable_base_eur"] == 68000.0
+    assert res["guenstigerpruefung"]["total_eur"] < res["abgeltung"]["total_eur"]
+    assert res["abgeltung"]["net_total_eur"] < res["guenstigerpruefung"]["net_total_eur"]
+    assert res["abgeltung"]["net_total_eur"] == 7068.50
+    assert res["guenstigerpruefung"]["net_total_eur"] == 7130.00
+    assert res["applied_method"] == "abgeltungsteuer"
+    assert res["net_tax_eur"] == 7068.50
+
+
+def test_us_form_1116_ratable_deduction_and_qd_rate_diff():
+    # Edge case: $16,100 STCG + $80,000 100%-QD -> std ded zeroes taxable_ordinary_usd,
+    # ordinary_tax_usd is $0.00, yet Form 1116 ratably apportions std ded and applies
+    # § 904(b)(2)(B) QD rate-differential adjustment (0.4054 for 15% bracket).
+    us_pre = calculate_us_pre_ftc_tax(
+        year=2026,
+        dividends_usd=80000.0,
+        capital_gains_usd=16100.0,
+        qualified_dividend_ratio=1.0,
+        stcg_ratio=1.0,
+    )
+    assert us_pre["taxable_ordinary_usd"] == 0.0
+    assert us_pre["ordinary_tax_usd"] == 0.0
+    assert us_pre["preferential_tax_usd"] == 4582.50
+
+    attrib = calculate_us_form_1116_attribution(
+        us_pre,
+        {"de_div": (0.0, 80000.0), "de_cg": (16100.0, 0.0)},
+    )
+    assert attrib["attributed_tax"]["de_cg"] == 2590.08
+    assert attrib["attributed_tax"]["de_div"] == 1992.42
+    assert round(attrib["attributed_tax"]["de_cg"] + attrib["attributed_tax"]["de_div"], 2) == 4582.50
+
+    coupled = calculate_coupled_us_de_taxes(
+        year=2026,
+        usd_to_eur_rate=0.88,
+        us_dividends_usd=80000.0,
+        us_capital_gains_usd=16100.0,
+        qualified_dividend_ratio=1.0,
+        stcg_ratio=1.0,
+        de_breakdown={
+            "equity_fund_dividends": 80000.0,
+            "stock_capital_gains": 16100.0,
+        },
+    )
+    us_est = coupled["us_tax_estimate"]
+    assert us_est["us_tax_on_de_cg_usd"] == 2590.08
+    assert us_est["ftc_cg_applied_usd"] > 0.0
+    # Art. 23(5)(c): no 10-year excess Box f carryforward generated on US-source items
+    assert us_est["ftc_excess_carryforward_usd"] == 0.0
+    assert us_est["ftc_uncredited_de_tax_usd"] >= 0.0
+
+
+async def test_de_2026_german_bonus_lohnsteuer_and_us_general_ftc():
+    # 1. Ingestion grosses up N26 March 2026 bonus (€2,842 net + €358 Lohnsteuer = €3,200 gross)
+    mock_categories = {
+        "categories": [
+            {
+                "id": DE_DIVIDENDS_CATEGORY_ID,
+                "name": "Dividends",
+                "group": {"id": "grp_inc", "name": "Income", "type": "income"},
+            },
+            {
+                "id": "205512028735291851",
+                "name": "Bonus",
+                "group": {"id": "grp_inc", "name": "Income", "type": "income"},
+            },
+            {
+                "id": DE_UNEMPLOYMENT_INCOME_CATEGORY_ID,
+                "name": "Unemployment Income",
+                "group": {"id": "grp_inc", "name": "Income", "type": "income"},
+            },
+        ]
+    }
+    mock_accounts = {
+        "accounts": [
+            {
+                "id": "189288389787664529",
+                "displayName": "Brokerage",
+                "type": {"name": "brokerage", "display": "Investments"},
+                "subtype": {"name": "brokerage", "display": "Brokerage"},
+            },
+            {
+                "id": "246277269637972505",
+                "displayName": "N26",
+                "type": {"name": "depository", "display": "Cash"},
+                "subtype": {"name": "checking", "display": "Checking"},
+            },
+        ]
+    }
+    mock_cashflow = {
+        "summary": [
+            {
+                "summary": {
+                    "sumExpense": 0.0,
+                    "sumIncome": 52543.10,
+                    "savings": 52543.10,
+                    "savingsRate": 1.0,
+                }
+            }
+        ],
+        "byCategoryGroup": [],
+    }
+    mock_transactions = {
+        "allTransactions": {
+            "totalCount": 3,
+            "results": [
+                {
+                    "date": "2026-06-26",
+                    "amount": 40000.0,
+                    "category": {"id": DE_DIVIDENDS_CATEGORY_ID, "name": "Dividends"},
+                    "account": {"id": "189288389787664529", "displayName": "Brokerage"},
+                    "merchant": {"name": "VTSAX Dividend"},
+                    "tags": [],
+                },
+                {
+                    "date": "2026-03-25",
+                    "amount": 3288.76,
+                    "category": {"id": "205512028735291851", "name": "Bonus"},
+                    "account": {"id": "246277269637972505", "displayName": "N26"},
+                    "merchant": {"name": "Google Annual Bonus"},
+                    "notes": "Original Price: EUR 2842.00\nExchange Rate: 1.1572 USD/EUR",
+                    "tags": [],
+                },
+                {
+                    "date": "2026-02-25",
+                    "amount": 9254.34,
+                    "category": {
+                        "id": DE_UNEMPLOYMENT_INCOME_CATEGORY_ID,
+                        "name": "Unemployment Income",
+                    },
+                    "account": {"id": "246277269637972505", "displayName": "N26"},
+                    "merchant": {"name": "Bundesagentur für Arbeit"},
+                    "tags": [],
+                },
+            ],
+        }
+    }
+    mock_mm = SimpleNamespace(
+        get_transaction_categories=AsyncMock(return_value=mock_categories),
+        get_accounts=AsyncMock(return_value=mock_accounts),
+        get_cashflow=AsyncMock(return_value=mock_cashflow),
+        get_transactions=AsyncMock(return_value=mock_transactions),
+    )
+    computed = await fetch_and_compute_spending_report(
+        mock_mm, start_date="2026-01-01", end_date="2026-12-31"
+    )
+    summary = computed["summary"]
+    expected_lohn_usd = round(358.00 * 1.1572, 2)  # 414.28
+    expected_bonus_gross_usd = round(3288.76 + expected_lohn_usd, 2)  # 3703.04
+    assert summary["taxable_earnings_breakdown"]["wages_bonus"] == expected_bonus_gross_usd
+    assert summary["taxable_earnings"] == round(40000.0 + expected_bonus_gross_usd, 2)
+    assert summary["de_taxable_income"] == round(40000.0 + expected_bonus_gross_usd, 2)
+    de_bd = summary["de_taxable_income_breakdown"]
+    assert de_bd["wages_bonus"] == expected_bonus_gross_usd
+    assert de_bd["wages_bonus_gross_eur"] == 3200.0
+    assert de_bd["lohnsteuer_withheld_eur"] == 358.0
+
+    # 2. TK GKV excludes March 2026 employment bonus completely
+    rate = 0.88
+    gkv_with_bonus = calculate_de_gkv_liability(
+        summary["de_taxable_income"], year=2026, usd_to_eur_rate=rate, de_breakdown=de_bd
+    )
+    gkv_no_bonus = calculate_de_gkv_liability(
+        40000.0,
+        year=2026,
+        usd_to_eur_rate=rate,
+        de_breakdown={"equity_fund_dividends": 40000.0},
+    )
+    assert gkv_with_bonus["gross_eur"] == gkv_no_bonus["gross_eur"]
+    assert gkv_with_bonus["total_assessed_eur"] == gkv_no_bonus["total_assessed_eur"]
+
+    # 3. Single €1,230 AN-Pauschbetrag consumed by wages (€3,200 - €1,230 = €1,970),
+    #    NOT double-deducted from Unemployment Income; Lohnsteuer reduces owed only, not statutory tax;
+    #    US Form 1116 General Category credits DE tax on wages.
+    coupled = calculate_coupled_us_de_taxes(
+        year=2026,
+        usd_to_eur_rate=rate,
+        us_dividends_usd=40000.0,
+        us_capital_gains_usd=0.0,
+        us_interest_usd=20000.0,
+        us_wages_bonus_usd=expected_bonus_gross_usd,
+        de_breakdown=de_bd,
+        gkv_sonderausgaben_eur=2460.25,
+        de_gkv_assessed_eur=gkv_with_bonus["total_assessed_eur"],
+        de_gkv_remaining_owed_eur=gkv_with_bonus["remaining_owed_eur"],
+        de_gkv_already_paid_eur=2460.25,
+        de_progression_income_usd=9254.34,
+    )
+    de_est = coupled["de_tax_estimate"]
+    us_est = coupled["us_tax_estimate"]
+    comb = coupled["combined_tax_summary"]
+
+    assert de_est["wages_gross_eur"] == 3200.0
+    assert de_est["wages_pauschbetrag_eur"] == 1230.0
+    assert de_est["wages_taxable_eur"] == 1970.0
+    assert de_est["progression_pauschbetrag_eur"] == 0.0
+    assert de_est["progression_net_eur"] == de_est["progression_gross_eur"]
+    assert de_est["lohnsteuer_withheld_eur"] == 358.0
+    assert de_est["net_tax_on_wages_eur"] > 0.0
+    assert de_est["remaining_owed_eur"] == round(max(0.0, de_est["net_tax_eur"] - 358.0), 2)
+    assert comb["total_owed_eur"] == round(
+        max(
+            0.0,
+            us_est["net_tax_eur"]
+            + (de_est["net_tax_eur"] - 358.0)
+            + gkv_with_bonus["remaining_owed_eur"],
+        ),
+        2,
+    )
+    assert comb["total_tax_and_gkv_eur"] == round(
+        us_est["net_tax_eur"] + de_est["net_tax_eur"] + gkv_with_bonus["total_assessed_eur"],
+        2,
+    )
+    assert us_est["us_tax_on_de_wages_usd"] > 0.0
+    assert us_est["ftc_wages_applied_usd"] > 0.0
+    assert us_est["ftc_wages_applied_usd"] == round(
+        min(us_est["de_accrued_tax_on_wages_usd"], us_est["us_tax_on_de_wages_usd"]), 2
+    )
+    assert us_est["coupled_converged"] is True
+
+    # 4. Zero-event simulator matches coupled_us_de_taxes to within $0.01 / €0.01
+    sim_zero = simulate_tax_impact(
+        year=2026,
+        usd_to_eur_rate=rate,
+        baseline_us_breakdown={
+            "dividends": 40000.0,
+            "capital_gains": 0.0,
+            "interest": 20000.0,
+            "wages_bonus": expected_bonus_gross_usd,
+        },
+        baseline_de_breakdown=de_bd,
+        events=[],
+        de_progression_income_usd=9254.34,
+    )
+    assert abs(sim_zero["baseline"]["us_net_tax_usd"] - us_est["net_tax_usd"]) <= 0.01
+    assert abs(sim_zero["baseline"]["de_net_tax_eur"] - de_est["net_tax_eur"]) <= 0.01
+    assert abs(sim_zero["baseline"]["gkv_total_assessed_eur"] - gkv_with_bonus["total_assessed_eur"]) <= 0.01
+    assert sim_zero["baseline"]["de_lohnsteuer_withheld_eur"] == 358.0
+    assert sim_zero["baseline"]["de_remaining_owed_eur"] == de_est["remaining_owed_eur"]
+
+    # 5. Refund edge case: bonus is sole income (€3,200 gross -> €1,970 zvE < Grundfreibetrag)
+    refund_case = calculate_coupled_us_de_taxes(
+        year=2026,
+        usd_to_eur_rate=rate,
+        us_dividends_usd=0.0,
+        us_capital_gains_usd=0.0,
+        us_interest_usd=0.0,
+        us_wages_bonus_usd=expected_bonus_gross_usd,
+        de_breakdown={
+            "wages_bonus": expected_bonus_gross_usd,
+            "wages_bonus_gross_eur": 3200.0,
+            "lohnsteuer_withheld_eur": 358.0,
+        },
+    )
+    assert refund_case["de_tax_estimate"]["applied_method"] == "guenstigerpruefung"
+    assert refund_case["de_tax_estimate"]["net_tax_eur"] == 0.0
+    assert refund_case["de_tax_estimate"]["refund_eur"] == 358.0
+    assert refund_case["de_tax_estimate"]["remaining_owed_eur"] == 0.0
+    assert refund_case["us_tax_estimate"]["ftc_wages_applied_usd"] == 0.0

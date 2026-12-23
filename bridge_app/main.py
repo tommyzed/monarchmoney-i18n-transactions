@@ -5095,21 +5095,30 @@ async def get_spending_report_endpoint(
                     "is_fallback": True,
                 }
             de_taxable_usd = report.summary.get("de_taxable_income")
+            de_breakdown_raw = report.summary.get("de_taxable_income_breakdown")
+            de_breakdown_dict = (
+                de_breakdown_raw if isinstance(de_breakdown_raw, dict) else None
+            )
+            de_progression_usd = float(
+                report.summary.get("de_progression_income_usd") or 0.0
+            )
             de_gkv_estimate = (
                 calculate_de_gkv_liability(
                     de_taxable_usd,
                     year=report.year,
                     usd_to_eur_rate=fx_meta["rate"],
                     fx_meta=fx_meta,
+                    de_breakdown=de_breakdown_dict,
                 )
                 if has_de_taxable
                 else None
             )
             if has_us_breakdown:
-                de_breakdown = report.summary.get("de_taxable_income_breakdown")
-                if isinstance(de_breakdown, dict):
-                    de_div_usd = float(de_breakdown.get("dividends", 0.0) or 0.0)
-                    de_cg_usd = float(de_breakdown.get("capital_gains", 0.0) or 0.0)
+                if de_breakdown_dict is not None:
+                    de_div_usd = float(de_breakdown_dict.get("dividends", 0.0) or 0.0)
+                    de_cg_usd = float(
+                        de_breakdown_dict.get("capital_gains", 0.0) or 0.0
+                    )
                 elif has_de_taxable:
                     de_div_usd = float(de_taxable_usd or 0.0)
                     de_cg_usd = 0.0
@@ -5143,6 +5152,8 @@ async def get_spending_report_endpoint(
                         de_gkv_estimate["already_paid_eur"] if de_gkv_estimate else 0.0
                     ),
                     fx_meta=fx_meta,
+                    de_breakdown=de_breakdown_dict,
+                    de_progression_income_usd=de_progression_usd,
                 )
                 if coupled is not None:
                     us_tax_estimate = coupled["us_tax_estimate"]
@@ -5157,6 +5168,8 @@ async def get_spending_report_endpoint(
                     gkv_sonderausgaben_eur=(
                         de_gkv_estimate["already_paid_eur"] if de_gkv_estimate else 0.0
                     ),
+                    de_breakdown=de_breakdown_dict,
+                    de_progression_income_usd=de_progression_usd,
                 )
 
     return {
@@ -5258,6 +5271,7 @@ async def tax_simulator_endpoint(
             "is_fallback": True,
         }
 
+    de_progression_usd = float(summary.get("de_progression_income_usd") or 0.0)
     try:
         result = simulate_tax_impact(
             year=report.year,
@@ -5266,6 +5280,7 @@ async def tax_simulator_endpoint(
             baseline_de_breakdown=de_breakdown,
             events=[ev.model_dump() for ev in payload.events],
             fx_meta=fx_meta,
+            de_progression_income_usd=de_progression_usd,
         )
     except ValueError as val_err:
         raise HTTPException(status_code=400, detail=str(val_err))
