@@ -2049,7 +2049,7 @@ def test_simulate_tax_impact_gkv_bbg_cap_and_self_employment():
             usd_to_eur_rate=rate,
             baseline_us_breakdown={},
             baseline_de_breakdown={},
-            events=[{"event_type": "stcg_stock", "amount": -50.0, "currency": "USD"}],
+            events=[{"event_type": "interest", "amount": -50.0, "currency": "USD"}],
         )
 
 
@@ -2145,8 +2145,171 @@ def test_spending_html_tax_simulator_modal():
     assert "runTaxSimulation" in html
     assert "/api/spending/tax-simulator" in html
     assert "stcg_stock" in html
+    assert "ltcg_stock" in html
+    assert "stcg_etf" in html
+    assert "ltcg_etf" in html
+    assert "stcg_bond_fund" in html
+    assert "ltcg_bond_fund" in html
+    assert "stcl_stock" not in html
+    assert "ltcl_stock" not in html
+    assert "stcl_etf" not in html
+    assert "ltcl_etf" not in html
+    assert "stcl_bond_fund" not in html
+    assert "ltcl_bond_fund" not in html
     assert "de_self_employment" in html
+    assert "tax_shield_pct" in html
+    assert "Loss Carryforward" in html
+    assert "openTaxSimGuideBtn" in html
+    assert "taxSimGuideModal" in html
+    assert "openTaxSimGuideModal" in html
+    assert "closeTaxSimGuideModal" in html
+    assert "Aktienverlusttopf" in html
     assert "Tax What-If" in html
+
+
+def test_simulate_tax_impact_capital_losses_us_and_de_buckets():
+    rate = 0.88
+
+    # Scenario A: -$4,000 ltcl_stock with $10,000 baseline stock gain
+    with_gain = simulate_tax_impact(
+        year=2026,
+        usd_to_eur_rate=rate,
+        baseline_us_breakdown={
+            "dividends": 40000.0,
+            "capital_gains": 10000.0,
+            "interest": 5000.0,
+            "wages_bonus": 0.0,
+        },
+        baseline_de_breakdown={"dividends": 40000.0, "capital_gains": 10000.0},
+        events=[{"event_type": "ltcl_stock", "amount": 4000.0, "currency": "USD"}],
+    )
+    assert with_gain["is_net_loss"] is True
+    assert with_gain["event_total_usd"] == -4000.0
+    assert with_gain["de_stock_loss_used_usd"] == 4000.0
+    assert with_gain["de_stock_loss_carryforward_usd"] == 0.0
+    assert with_gain["us_cap_loss_deduction_usd"] == 0.0
+    assert with_gain["us_cap_loss_carryforward_usd"] == 0.0
+    assert with_gain["delta"]["de_net_tax_eur"] < 0.0
+    assert with_gain["delta"]["gkv_total_assessed_eur"] < 0.0
+    assert with_gain["delta"]["total_statutory_usd"] < 0.0
+    assert with_gain["tax_shield_pct"] > 0.0
+    assert any("Wash Sale" in msg for msg in with_gain["insights"])
+
+    # Scenario B: -$4,000 ltcl_stock with $0 baseline stock gain (only ETF dividends + interest)
+    no_gain = simulate_tax_impact(
+        year=2026,
+        usd_to_eur_rate=rate,
+        baseline_us_breakdown={
+            "dividends": 40000.0,  # $34,000 QD + $6,000 NQD
+            "capital_gains": 0.0,
+            "interest": 15000.0,  # Total ord = $21,000 -> taxable ord = $4,900
+            "wages_bonus": 0.0,
+        },
+        baseline_de_breakdown={"dividends": 40000.0, "capital_gains": 0.0},
+        events=[{"event_type": "ltcl_stock", "amount": 4000.0, "currency": "USD"}],
+    )
+    assert no_gain["is_net_loss"] is True
+    assert no_gain["de_stock_loss_used_usd"] == 0.0
+    assert no_gain["de_stock_loss_carryforward_usd"] == 4000.0
+    assert no_gain["delta"]["de_gross_tax_eur"] == 0.0
+    assert no_gain["delta"]["de_us_credit_applied_eur"] < 0.0
+    assert no_gain["delta"]["gkv_total_assessed_eur"] == 0.0
+    assert no_gain["us_cap_loss_deduction_usd"] == 3000.0
+    assert no_gain["us_cap_loss_carryforward_usd"] == 1000.0
+    assert no_gain["delta"]["us_net_tax_usd"] == -300.0
+    assert no_gain["delta"]["total_statutory_usd"] < 0.0
+    assert any("Aktienverlusttopf" in msg for msg in no_gain["insights"])
+    assert any("$3,000" in msg for msg in no_gain["insights"])
+
+    # Scenario C: Typing negative -4000 on ltcg_stock matches ltcl_stock with +4000
+    neg_gain = simulate_tax_impact(
+        year=2026,
+        usd_to_eur_rate=rate,
+        baseline_us_breakdown={
+            "dividends": 40000.0,
+            "capital_gains": 0.0,
+            "interest": 15000.0,
+            "wages_bonus": 0.0,
+        },
+        baseline_de_breakdown={"dividends": 40000.0, "capital_gains": 0.0},
+        events=[{"event_type": "ltcg_stock", "amount": -4000.0, "currency": "USD"}],
+    )
+    assert neg_gain["delta"] == no_gain["delta"]
+    assert neg_gain["us_cap_loss_deduction_usd"] == 3000.0
+    assert neg_gain["us_cap_loss_carryforward_usd"] == 1000.0
+
+    # Scenario D: -$4,000 ltcl_etf DOES offset German ETF dividends (70% tax-effective)
+    etf_loss = simulate_tax_impact(
+        year=2026,
+        usd_to_eur_rate=rate,
+        baseline_us_breakdown={
+            "dividends": 40000.0,
+            "capital_gains": 0.0,
+            "interest": 15000.0,
+            "wages_bonus": 0.0,
+        },
+        baseline_de_breakdown={"dividends": 40000.0, "capital_gains": 0.0},
+        events=[{"event_type": "ltcl_etf", "amount": 4000.0, "currency": "USD"}],
+    )
+    assert etf_loss["de_etf_loss_used_eur"] == round(4000.0 * rate * 0.70, 2)
+    assert etf_loss["de_etf_loss_carryforward_eur"] == 0.0
+    assert etf_loss["delta"]["de_net_tax_eur"] < 0.0
+    assert etf_loss["delta"]["gkv_total_assessed_eur"] < 0.0
+
+    # Scenario E: -$4,000 ltcl_bond_fund (e.g. PRHYX) offsets German ETF dividends at 100% (0% TFS)
+    bond_loss = simulate_tax_impact(
+        year=2026,
+        usd_to_eur_rate=rate,
+        baseline_us_breakdown={
+            "dividends": 40000.0,
+            "capital_gains": 0.0,
+            "interest": 15000.0,
+            "wages_bonus": 0.0,
+        },
+        baseline_de_breakdown={"dividends": 40000.0, "capital_gains": 0.0},
+        events=[{"event_type": "ltcl_bond_fund", "amount": 4000.0, "currency": "USD"}],
+    )
+    assert bond_loss["de_bond_fund_loss_used_eur"] == round(4000.0 * rate, 2)
+    assert bond_loss["de_bond_fund_loss_carryforward_eur"] == 0.0
+    assert bond_loss["delta"]["de_net_tax_eur"] < etf_loss["delta"]["de_net_tax_eur"]
+    assert bond_loss["delta"]["gkv_total_assessed_eur"] < etf_loss["delta"]["gkv_total_assessed_eur"]
+    assert bond_loss["us_cap_loss_deduction_usd"] == 3000.0
+    assert bond_loss["us_cap_loss_carryforward_usd"] == 1000.0
+    assert any("Bond / Non-Equity Fund" in msg for msg in bond_loss["insights"])
+
+    # Negative ltcg_bond_fund (-4000) matches ltcl_bond_fund (+4000)
+    neg_bond_gain = simulate_tax_impact(
+        year=2026,
+        usd_to_eur_rate=rate,
+        baseline_us_breakdown={
+            "dividends": 40000.0,
+            "capital_gains": 0.0,
+            "interest": 15000.0,
+            "wages_bonus": 0.0,
+        },
+        baseline_de_breakdown={"dividends": 40000.0, "capital_gains": 0.0},
+        events=[{"event_type": "ltcg_bond_fund", "amount": -4000.0, "currency": "USD"}],
+    )
+    assert neg_bond_gain["delta"] == bond_loss["delta"]
+
+    # Individual stock loss (Aktienverlusttopf) must NOT offset bond fund gain
+    mix_stock_loss_bond_gain = simulate_tax_impact(
+        year=2026,
+        usd_to_eur_rate=rate,
+        baseline_us_breakdown={
+            "dividends": 40000.0,
+            "capital_gains": 0.0,
+            "interest": 15000.0,
+            "wages_bonus": 0.0,
+        },
+        baseline_de_breakdown={"dividends": 40000.0, "capital_gains": 0.0},
+        events=[
+            {"event_type": "ltcg_bond_fund", "amount": 4000.0, "currency": "USD"},
+            {"event_type": "ltcl_stock", "amount": 4000.0, "currency": "USD"},
+        ],
+    )
+    assert mix_stock_loss_bond_gain["de_stock_loss_used_usd"] == 0.0
+    assert mix_stock_loss_bond_gain["de_stock_loss_carryforward_usd"] == 4000.0
 
 
 @pytest.mark.asyncio

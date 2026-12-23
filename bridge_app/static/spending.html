@@ -1305,6 +1305,85 @@
             max-width: 560px;
         }
 
+        .tax-sim-title-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding-right: 34px;
+            flex-wrap: wrap;
+        }
+
+        .tax-sim-info-btn {
+            background: rgba(56, 189, 248, 0.14);
+            border: 1px solid rgba(56, 189, 248, 0.35);
+            color: #7dd3fc;
+            padding: 2px 8px;
+            border-radius: 999px;
+            font-size: 0.72rem;
+            font-weight: 600;
+            font-family: inherit;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            transition: all 0.15s;
+            white-space: nowrap;
+        }
+
+        .tax-sim-info-btn:hover {
+            background: rgba(56, 189, 248, 0.24);
+            border-color: rgba(56, 189, 248, 0.55);
+            color: #e0f2fe;
+        }
+
+        #taxSimGuideModal {
+            z-index: 2050;
+        }
+
+        .tax-guide-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-bottom: 0.85rem;
+        }
+
+        .tax-guide-card {
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 10px 12px;
+        }
+
+        .tax-guide-card-title {
+            font-size: 0.84rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            margin-bottom: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .tax-guide-badge {
+            font-size: 0.68rem;
+            font-weight: 700;
+            padding: 1px 7px;
+            border-radius: 999px;
+            background: rgba(99, 102, 241, 0.18);
+            border: 1px solid rgba(99, 102, 241, 0.35);
+            color: #c7d2fe;
+            white-space: nowrap;
+        }
+
+        .tax-guide-card p {
+            font-size: 0.78rem;
+            color: var(--text-secondary);
+            line-height: 1.45;
+            margin: 0;
+        }
+
         .tax-sim-events-list {
             display: flex;
             flex-direction: column;
@@ -2746,9 +2825,14 @@
     <div class="modal-overlay" id="taxSimModal" role="dialog" aria-modal="true" aria-labelledby="taxSimModalTitle">
         <div class="modal-card de-tax-modal-card tax-sim-modal-card">
             <button class="modal-close" onclick="closeTaxSimModal()" title="Close" aria-label="Close">✕</button>
-            <div class="modal-title" id="taxSimModalTitle">🧮 Tax &amp; Health Ins. What-If</div>
-            <div class="modal-subtitle" id="taxSimModalSubtitle">Model incremental income events on top of your current
-                baseline.</div>
+            <div class="modal-title tax-sim-title-row" id="taxSimModalTitle">
+                <span>🧮 Tax &amp; Health Ins. What-If</span>
+                <button type="button" class="tax-sim-info-btn" id="openTaxSimGuideBtn"
+                    onclick="openTaxSimGuideModal()" title="Explain stock &amp; fund tax rules"
+                    aria-label="Explain stock and fund tax rules">ⓘ Asset Guide</button>
+            </div>
+            <div class="modal-subtitle" id="taxSimModalSubtitle">Model incremental events on top of your current
+                baseline. Enter a negative amount (e.g. -4000) for a capital loss.</div>
             <div id="taxSimEventsList" class="tax-sim-events-list"></div>
             <div class="tax-sim-controls-row">
                 <div class="tax-sim-presets">
@@ -2767,6 +2851,69 @@
                 </div>
             </div>
             <div id="taxSimResults"></div>
+        </div>
+    </div>
+
+    <!-- Asset & Loss Rules Reference Guide Modal -->
+    <div class="modal-overlay" id="taxSimGuideModal" role="dialog" aria-modal="true"
+        aria-labelledby="taxSimGuideModalTitle">
+        <div class="modal-card de-tax-modal-card tax-sim-modal-card">
+            <button class="modal-close" onclick="closeTaxSimGuideModal()" title="Close" aria-label="Close">✕</button>
+            <div class="modal-title" id="taxSimGuideModalTitle">📚 Stock &amp; Fund Tax Rules Guide</div>
+            <div class="modal-subtitle">How each event type is treated for 2026 German tax, TK GKV, and US taxes.</div>
+            <div class="tax-guide-list">
+                <div class="tax-guide-card">
+                    <div class="tax-guide-card-title">
+                        <span>Individual Stocks (e.g., ORCL, AAPL)</span>
+                        <span class="tax-guide-badge">0% TFS · DE Aktientopf</span>
+                    </div>
+                    <p><strong>100%</strong> of gains and losses count in Germany. Under § 20 Abs. 6 Satz 4 EStG
+                        (<em>Aktienverlusttopf</em>), stock losses can <strong>only</strong> offset individual stock
+                        gains — not ETF dividends, bond funds, or interest. Unused stock losses carry forward
+                        indefinitely <em>(BVerfG Az. 2 BvL 3/21 reform pending through Dec 31, 2027)</em>.</p>
+                </div>
+                <div class="tax-guide-card">
+                    <div class="tax-guide-card-title">
+                        <span>Equity ETFs (e.g., VTI, VOO — ≥51% stocks)</span>
+                        <span class="tax-guide-badge">30% TFS · General Pot</span>
+                    </div>
+                    <p>Only <strong>70%</strong> counts in Germany on gains, dividends, and losses (§ 20 InvStG).
+                        Losses enter the general capital loss pot (<em>Sonstiger Verlusttopf</em>), immediately
+                        offsetting 2026 ETF dividends, interest, and <strong>TK health insurance</strong>.</p>
+                </div>
+                <div class="tax-guide-card">
+                    <div class="tax-guide-card-title">
+                        <span>Bond / Non-Equity Funds (e.g., PRHYX)</span>
+                        <span class="tax-guide-badge">0% TFS · General Pot</span>
+                    </div>
+                    <p>Funds holding &lt;25% equities get <strong>0% Teilfreistellung</strong>, so
+                        <strong>100%</strong> of gains and losses count in Germany. Because they are funds (not
+                        individual stocks), losses enter the general pot and offset ETF dividends, interest, and
+                        <strong>TK health insurance</strong>. Watch monthly DRIP payouts for US wash sales.</p>
+                </div>
+                <div class="tax-guide-card">
+                    <div class="tax-guide-card-title">
+                        <span>Interest &amp; German Self-Employment</span>
+                        <span class="tax-guide-badge">0% TFS / Progressive</span>
+                    </div>
+                    <p><strong>Bank / HYSA Interest:</strong> Ordinary income in US; 0% TFS capital income in DE +
+                        TK GKV (Art. 11). <strong>Self-Employment Profit:</strong> Taxed strictly under progressive
+                        § 32a EStG in DE + TK GKV, credited on a separate US Form 1116 General Category basket, and
+                        exempt from US SE tax under the Totalization Agreement.</p>
+                </div>
+                <div class="tax-guide-card">
+                    <div class="tax-guide-card-title">
+                        <span>US Capital Loss Rules (All Securities)</span>
+                        <span class="tax-guide-badge">Schedule D · $3,000 Cap</span>
+                    </div>
+                    <p>Capital losses first net against ST/LT capital gains. Up to <strong>$3,000/yr</strong> of any
+                        remaining net loss deducts against US ordinary income (IRC § 1211(b)); excess carries forward
+                        indefinitely. Avoid buying back the same or substantially identical security within 30 days
+                        before or after a loss sale (<strong>Wash Sale Rule</strong>, IRC § 1091).</p>
+                </div>
+            </div>
+            <div class="de-tax-note">Enter a positive number for gains or a negative number (e.g. -4000) for capital
+                losses on any stock or fund sale row. Estimate only — not tax advice.</div>
         </div>
     </div>
 
@@ -3203,8 +3350,19 @@
                     if (e.target === taxSimModalEl) closeTaxSimModal();
                 });
             }
+            const taxSimGuideModalEl = document.getElementById('taxSimGuideModal');
+            if (taxSimGuideModalEl) {
+                taxSimGuideModalEl.addEventListener('click', (e) => {
+                    if (e.target === taxSimGuideModalEl) closeTaxSimGuideModal();
+                });
+            }
             document.addEventListener('keydown', (e) => {
                 if (e.key === 'Escape') {
+                    const guideModal = document.getElementById('taxSimGuideModal');
+                    if (guideModal && guideModal.classList.contains('show')) {
+                        closeTaxSimGuideModal();
+                        return;
+                    }
                     closeUsTaxModal();
                     closeDeTaxModal();
                     closeCombinedTaxModal();
@@ -5336,20 +5494,31 @@
         }
 
         const TAX_SIM_EVENT_OPTIONS = [
-            { value: 'stcg_stock', label: 'Short-Term Stock Sale (Gain — 0% DE TFS)' },
-            { value: 'ltcg_stock', label: 'Long-Term Stock Sale (Gain — 0% DE TFS)' },
-            { value: 'stcg_etf', label: 'Short-Term Equity ETF Sale (Gain — 30% TFS)' },
-            { value: 'ltcg_etf', label: 'Long-Term Equity ETF Sale (Gain — 30% TFS)' },
-            { value: 'us_etf_dividends', label: 'US Equity ETF Dividends (30% TFS)' },
-            { value: 'interest', label: 'Bank / HYSA Interest (0% TFS)' },
-            { value: 'de_self_employment', label: 'German Self-Employment (Net Profit)' },
+            { value: 'stcg_stock', label: 'Short-Term Stock Sale (±, 0% TFS · Aktientopf)', allowsLoss: true },
+            { value: 'ltcg_stock', label: 'Long-Term Stock Sale (±, 0% TFS · Aktientopf)', allowsLoss: true },
+            { value: 'stcg_etf', label: 'Short-Term Equity ETF Sale (±, 30% TFS)', allowsLoss: true },
+            { value: 'ltcg_etf', label: 'Long-Term Equity ETF Sale (±, 30% TFS)', allowsLoss: true },
+            { value: 'stcg_bond_fund', label: 'Short-Term Bond / Non-Equity Fund (±, 0% TFS)', allowsLoss: true },
+            { value: 'ltcg_bond_fund', label: 'Long-Term Bond / Non-Equity Fund (±, 0% TFS)', allowsLoss: true },
+            { value: 'us_etf_dividends', label: 'US Equity ETF Dividends (30% TFS)', allowsLoss: false },
+            { value: 'interest', label: 'Bank / HYSA Interest (0% TFS)', allowsLoss: false },
+            { value: 'de_self_employment', label: 'German Self-Employment (Net Profit)', allowsLoss: false },
         ];
         let taxSimEventsState = [];
+
+        function getTaxSimEventOption(eventType) {
+            return TAX_SIM_EVENT_OPTIONS.find(opt => opt.value === eventType) || null;
+        }
 
         function renderTaxSimEventRows() {
             const listEl = document.getElementById('taxSimEventsList');
             if (!listEl) return;
             listEl.innerHTML = taxSimEventsState.map((ev, idx) => {
+                const selectedOpt = getTaxSimEventOption(ev.event_type);
+                const allowsLoss = Boolean(selectedOpt && selectedOpt.allowsLoss);
+                const amountAttrs = allowsLoss
+                    ? 'placeholder="+ gain / − loss"'
+                    : 'min="0" placeholder="Amount"';
                 const optionsHtml = TAX_SIM_EVENT_OPTIONS.map(opt =>
                     `<option value="${escHtml(opt.value)}"${opt.value === ev.event_type ? ' selected' : ''}>${escHtml(opt.label)}</option>`
                 ).join('');
@@ -5359,7 +5528,7 @@
                 return `
                     <div class="tax-sim-event-row">
                         <select class="tax-sim-select" aria-label="Event type" onchange="updateTaxSimEvent(${idx}, 'event_type', this.value)">${optionsHtml}</select>
-                        <input type="number" class="tax-sim-input" aria-label="Amount" min="0" step="100" value="${Number(ev.amount)}" oninput="updateTaxSimEvent(${idx}, 'amount', this.value)">
+                        <input type="number" class="tax-sim-input" aria-label="Amount" step="100" ${amountAttrs} value="${Number(ev.amount)}" oninput="updateTaxSimEvent(${idx}, 'amount', this.value)">
                         <select class="tax-sim-select" aria-label="Currency" onchange="updateTaxSimEvent(${idx}, 'currency', this.value)">
                             <option value="USD"${ev.currency === 'USD' ? ' selected' : ''}>USD</option>
                             <option value="EUR"${ev.currency === 'EUR' ? ' selected' : ''}>EUR</option>
@@ -5373,9 +5542,16 @@
             if (!taxSimEventsState[idx]) return;
             if (field === 'amount') {
                 const parsed = parseFloat(value);
-                taxSimEventsState[idx].amount = Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+                taxSimEventsState[idx].amount = Number.isFinite(parsed) ? parsed : 0;
             } else {
                 taxSimEventsState[idx][field] = value;
+                if (field === 'event_type') {
+                    const selectedOpt = getTaxSimEventOption(value);
+                    if ((!selectedOpt || !selectedOpt.allowsLoss) && taxSimEventsState[idx].amount < 0) {
+                        taxSimEventsState[idx].amount = Math.abs(taxSimEventsState[idx].amount);
+                    }
+                    renderTaxSimEventRows();
+                }
             }
         }
 
@@ -5407,7 +5583,7 @@
             const subtitle = document.getElementById('taxSimModalSubtitle');
             if (!modal) return;
             if (subtitle) {
-                subtitle.textContent = `Model incremental ${currentYear} income events on top of your current baseline.`;
+                subtitle.textContent = `Model incremental ${currentYear} events on top of your baseline. Enter a negative amount (e.g. -4000) for a capital loss.`;
             }
             if (!taxSimEventsState.length) {
                 taxSimEventsState = [{ event_type: 'stcg_stock', amount: 1000, currency: 'USD' }];
@@ -5418,7 +5594,18 @@
         }
 
         function closeTaxSimModal() {
+            closeTaxSimGuideModal();
             const modal = document.getElementById('taxSimModal');
+            if (modal) modal.classList.remove('show');
+        }
+
+        function openTaxSimGuideModal() {
+            const modal = document.getElementById('taxSimGuideModal');
+            if (modal) modal.classList.add('show');
+        }
+
+        function closeTaxSimGuideModal() {
+            const modal = document.getElementById('taxSimGuideModal');
             if (modal) modal.classList.remove('show');
         }
 
@@ -5476,12 +5663,25 @@
                 `<div class="us-tax-callout is-opportunity">${escHtml(txt)}</div>`
             ).join('');
 
-            resultsEl.innerHTML = `
-                <div class="de-tax-fx-pill${data.fx_is_fallback ? ' is-fallback' : ''}">
-                    <span>💱</span>
-                    <span>${escHtml(fxBadgeText)}</span>
-                </div>
-
+            const deCarryforwardEur = Number(data.de_stock_loss_carryforward_eur || 0) + Number(data.de_etf_loss_carryforward_eur || 0) + Number(data.de_bond_fund_loss_carryforward_eur || 0);
+            const heroHtml = data.is_net_loss ? `
+                <div class="tax-sim-hero-grid">
+                    <div class="tax-sim-hero-tile">
+                        <div class="tax-sim-hero-label">Tax &amp; GKV Savings (Δ)</div>
+                        <div class="tax-sim-hero-val" style="color: ${Number(d.total_statutory_usd || 0) <= 0 ? '#6ee7b7' : '#fda4af'};">${_formatSignedUsd(d.total_statutory_usd)}</div>
+                        <div class="tax-sim-hero-sub">≈ ${_formatSignedEur(d.total_statutory_eur)}</div>
+                    </div>
+                    <div class="tax-sim-hero-tile">
+                        <div class="tax-sim-hero-label">Effective Tax Shield</div>
+                        <div class="tax-sim-hero-val" style="color: #fcd34d;">${Number(data.tax_shield_pct || 0).toFixed(1)}%</div>
+                        <div class="tax-sim-hero-sub">of ${formatCurrency(Math.abs(data.event_total_usd))} loss</div>
+                    </div>
+                    <div class="tax-sim-hero-tile">
+                        <div class="tax-sim-hero-label">Loss Carryforward</div>
+                        <div class="tax-sim-hero-val" style="color: #7dd3fc;">US ${formatCurrency(data.us_cap_loss_carryforward_usd || 0)}</div>
+                        <div class="tax-sim-hero-sub">DE ${formatEur(deCarryforwardEur)}</div>
+                    </div>
+                </div>` : `
                 <div class="tax-sim-hero-grid">
                     <div class="tax-sim-hero-tile">
                         <div class="tax-sim-hero-label">Incremental Cost (Δ)</div>
@@ -5498,7 +5698,15 @@
                         <div class="tax-sim-hero-val" style="color: #6ee7b7;">${formatCurrency(data.net_keep_home_usd)}</div>
                         <div class="tax-sim-hero-sub">${Number(data.keep_home_pct || 0).toFixed(1)}% kept</div>
                     </div>
+                </div>`;
+
+            resultsEl.innerHTML = `
+                <div class="de-tax-fx-pill${data.fx_is_fallback ? ' is-fallback' : ''}">
+                    <span>💱</span>
+                    <span>${escHtml(fxBadgeText)}</span>
                 </div>
+
+                ${heroHtml}
 
                 <table class="tax-sim-table">
                     <thead>

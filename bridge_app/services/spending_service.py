@@ -102,6 +102,7 @@ US_QUALIFIED_DIVIDEND_RATIO = 0.85  # 85% qualified / 15% non-qualified (per 202
 US_STCG_RATIO = 1.0  # 100% short-term capital gains (amendable)
 US_NIIT_RATE = 0.038
 US_NIIT_THRESHOLD_SINGLE_USD = 200000.0
+US_CAPITAL_LOSS_DEDUCTION_CAP_USD = 3000.0  # IRC § 1211(b), Single
 DE_US_COUPLED_MAX_ITERATIONS = 10
 DE_US_COUPLED_CONVERGENCE_TOL = 0.005
 
@@ -499,6 +500,7 @@ def calculate_us_pre_ftc_tax(
     wages_bonus_usd: float = 0.0,
     qualified_dividend_ratio: float = US_QUALIFIED_DIVIDEND_RATIO,
     stcg_ratio: float = US_STCG_RATIO,
+    capital_loss_deduction_usd: float = 0.0,
 ) -> Optional[Dict[str, Any]]:
     """
     Compute 2026+ US Federal income tax before Foreign Tax Credit (Single filer,
@@ -517,16 +519,24 @@ def calculate_us_pre_ftc_tax(
     wages_usd = max(0.0, float(wages_bonus_usd))
     qd_ratio = min(1.0, max(0.0, float(qualified_dividend_ratio)))
     stcg_r = min(1.0, max(0.0, float(stcg_ratio)))
+    cap_loss_ded = max(0.0, float(capital_loss_deduction_usd))
 
     qualified_dividends_usd = _round_currency(div_usd * qd_ratio)
     non_qualified_dividends_usd = _round_currency(div_usd - qualified_dividends_usd)
     stcg_usd = _round_currency(cg_usd * stcg_r)
     ltcg_usd = _round_currency(cg_usd - stcg_usd)
 
-    ordinary_income_usd = _round_currency(
+    raw_ordinary_income_usd = _round_currency(
         non_qualified_dividends_usd + stcg_usd + int_usd + wages_usd
     )
-    preferential_income_usd = _round_currency(qualified_dividends_usd + ltcg_usd)
+    raw_preferential_income_usd = _round_currency(qualified_dividends_usd + ltcg_usd)
+    ordinary_income_usd = _round_currency(
+        max(0.0, raw_ordinary_income_usd - cap_loss_ded)
+    )
+    rem_loss_ded = max(0.0, cap_loss_ded - raw_ordinary_income_usd)
+    preferential_income_usd = _round_currency(
+        max(0.0, raw_preferential_income_usd - rem_loss_ded)
+    )
     gross_income_usd = _round_currency(ordinary_income_usd + preferential_income_usd)
 
     std_ded = float(params["standard_deduction"])
@@ -553,7 +563,7 @@ def calculate_us_pre_ftc_tax(
     )
     regular_tax_pre_ftc_usd = _round_currency(ordinary_tax_usd + preferential_tax_usd)
 
-    nii_usd = _round_currency(div_usd + cg_usd + int_usd)
+    nii_usd = _round_currency(max(0.0, div_usd + cg_usd + int_usd - cap_loss_ded))
     niit_threshold = float(params["niit_threshold"])
     niit_base_usd = _round_currency(
         min(nii_usd, max(0.0, gross_income_usd - niit_threshold))
@@ -584,6 +594,7 @@ def calculate_us_pre_ftc_tax(
         "ltcg_usd": ltcg_usd,
         "interest_usd": _round_currency(int_usd),
         "wages_bonus_usd": _round_currency(wages_usd),
+        "capital_loss_deduction_usd": _round_currency(cap_loss_ded),
         "ordinary_income_usd": ordinary_income_usd,
         "preferential_income_usd": preferential_income_usd,
         "gross_income_usd": gross_income_usd,
@@ -971,31 +982,87 @@ SIMULATOR_EVENT_TYPES: Dict[str, Dict[str, Any]] = {
     "stcg_stock": {
         "label": "Short-Term Stock Sale (Gain)",
         "de_tfs_rate": 0.0,
+        "is_loss": False,
     },
     "ltcg_stock": {
         "label": "Long-Term Stock Sale (Gain)",
         "de_tfs_rate": 0.0,
+        "is_loss": False,
     },
     "stcg_etf": {
         "label": "Short-Term Equity ETF Sale (Gain)",
         "de_tfs_rate": DE_EQUITY_ETF_TEILFREISTELLUNG_RATE,
+        "is_loss": False,
     },
     "ltcg_etf": {
         "label": "Long-Term Equity ETF Sale (Gain)",
         "de_tfs_rate": DE_EQUITY_ETF_TEILFREISTELLUNG_RATE,
+        "is_loss": False,
+    },
+    "stcl_stock": {
+        "label": "Short-Term Stock Sale (Loss)",
+        "de_tfs_rate": 0.0,
+        "is_loss": True,
+    },
+    "ltcl_stock": {
+        "label": "Long-Term Stock Sale (Loss)",
+        "de_tfs_rate": 0.0,
+        "is_loss": True,
+    },
+    "stcl_etf": {
+        "label": "Short-Term Equity ETF Sale (Loss)",
+        "de_tfs_rate": DE_EQUITY_ETF_TEILFREISTELLUNG_RATE,
+        "is_loss": True,
+    },
+    "ltcl_etf": {
+        "label": "Long-Term Equity ETF Sale (Loss)",
+        "de_tfs_rate": DE_EQUITY_ETF_TEILFREISTELLUNG_RATE,
+        "is_loss": True,
+    },
+    "stcg_bond_fund": {
+        "label": "Short-Term Bond / Non-Equity Fund (Gain — 0% TFS)",
+        "de_tfs_rate": 0.0,
+        "is_loss": False,
+    },
+    "ltcg_bond_fund": {
+        "label": "Long-Term Bond / Non-Equity Fund (Gain — 0% TFS)",
+        "de_tfs_rate": 0.0,
+        "is_loss": False,
+    },
+    "stcl_bond_fund": {
+        "label": "Short-Term Bond / Non-Equity Fund (Loss — 0% TFS, General Pot)",
+        "de_tfs_rate": 0.0,
+        "is_loss": True,
+    },
+    "ltcl_bond_fund": {
+        "label": "Long-Term Bond / Non-Equity Fund (Loss — 0% TFS, General Pot)",
+        "de_tfs_rate": 0.0,
+        "is_loss": True,
     },
     "us_etf_dividends": {
         "label": "US Equity ETF Dividends",
         "de_tfs_rate": DE_EQUITY_ETF_TEILFREISTELLUNG_RATE,
+        "is_loss": False,
     },
     "interest": {
         "label": "Bank / HYSA Interest",
         "de_tfs_rate": 0.0,
+        "is_loss": False,
     },
     "de_self_employment": {
         "label": "German Self-Employment (Net Profit)",
         "de_tfs_rate": 0.0,
+        "is_loss": False,
     },
+}
+
+_NEGATIVE_GAIN_TO_LOSS_TYPE = {
+    "stcg_stock": "stcl_stock",
+    "ltcg_stock": "ltcl_stock",
+    "stcg_etf": "stcl_etf",
+    "ltcg_etf": "ltcl_etf",
+    "stcg_bond_fund": "stcl_bond_fund",
+    "ltcg_bond_fund": "ltcl_bond_fund",
 }
 
 
@@ -1014,11 +1081,18 @@ def _evaluate_tax_and_gkv_scenario(
     de_non_etf_cg_usd: float,
     de_interest_usd: float,
     gkv_sonderausgaben_eur: float,
+    us_stcl_usd: float = 0.0,
+    us_ltcl_usd: float = 0.0,
+    de_stock_loss_usd: float = 0.0,
+    de_etf_loss_usd: float = 0.0,
+    de_bond_fund_cg_usd: float = 0.0,
+    de_bond_fund_loss_usd: float = 0.0,
     fx_meta: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     Evaluate a coupled US + German income tax + TK GKV/PV scenario supporting
-    mixed 30%-TFS equity ETFs, 0%-TFS individual stocks/interest, and
+    mixed 30%-TFS equity ETFs, 0%-TFS individual stocks/interest, Schedule D /
+    Aktienverlusttopf / Sonstiger Verlusttopf capital loss rules, and
     progressive-only German self-employment profit.
     """
     config_year = year if year in _DE_GKV_CONFIGS else max(_DE_GKV_CONFIGS.keys())
@@ -1035,18 +1109,73 @@ def _evaluate_tax_and_gkv_scenario(
         sv_days = 360
         already_paid_eur = 0.0
 
-    # Capital income EUR base (exact parity with calculate_de_gkv_liability / calculate_de_dividend_tax when non-ETF == 0)
-    etf_gross_usd = max(0.0, float(de_etf_dividends_usd)) + max(0.0, float(de_etf_cg_usd))
+    # German Aktienverlusttopf (§ 20 Abs. 6 Satz 4 EStG): individual stock losses
+    # offset realized stock gains only (never ETF dividends, interest, or SE profit).
+    stock_loss_rem = max(0.0, float(de_stock_loss_usd))
+    used_vs_non_etf_cg = min(stock_loss_rem, max(0.0, float(de_non_etf_cg_usd)))
+    adj_de_non_etf_cg_usd = max(0.0, float(de_non_etf_cg_usd)) - used_vs_non_etf_cg
+    stock_loss_rem -= used_vs_non_etf_cg
+    used_vs_base_cg = min(stock_loss_rem, max(0.0, float(de_etf_cg_usd)))
+    adj_de_etf_cg_usd = max(0.0, float(de_etf_cg_usd)) - used_vs_base_cg
+    de_stock_loss_used_usd = _round_currency(used_vs_non_etf_cg + used_vs_base_cg)
+    de_stock_loss_carryforward_usd = _round_currency(
+        max(0.0, float(de_stock_loss_usd) - de_stock_loss_used_usd)
+    )
+    de_stock_loss_carryforward_eur = _round_currency(
+        de_stock_loss_carryforward_usd * usd_to_eur_rate
+    )
+
+    # Capital income EUR base (exact parity with calculate_de_gkv_liability / calculate_de_dividend_tax when losses == 0 and non-ETF == 0)
+    etf_gross_usd = max(0.0, float(de_etf_dividends_usd)) + adj_de_etf_cg_usd
     etf_gross_eur = _round_currency(etf_gross_usd * usd_to_eur_rate)
     etf_tfs_exempt_eur = _round_currency(
         etf_gross_eur * DE_EQUITY_ETF_TEILFREISTELLUNG_RATE
     )
     etf_after_tfs_eur = _round_currency(etf_gross_eur - etf_tfs_exempt_eur)
     non_etf_eur = _round_currency(
-        (max(0.0, float(de_non_etf_cg_usd)) + max(0.0, float(de_interest_usd)))
+        (
+            adj_de_non_etf_cg_usd
+            + max(0.0, float(de_bond_fund_cg_usd))
+            + max(0.0, float(de_interest_usd))
+        )
         * usd_to_eur_rate
     )
-    cap_after_tfs_eur = _round_currency(etf_after_tfs_eur + non_etf_eur)
+    cap_after_tfs_pre_etf_loss_eur = _round_currency(etf_after_tfs_eur + non_etf_eur)
+
+    # German Sonstiger Verlusttopf: equity ETF losses (30% TFS -> 70% effective)
+    # and bond/non-equity fund losses (0% TFS -> 100% effective) offset all German
+    # capital income (including ETF dividends & interest).
+    etf_loss_gross_eur = _round_currency(max(0.0, float(de_etf_loss_usd)) * usd_to_eur_rate)
+    etf_loss_after_tfs_eur = _round_currency(
+        etf_loss_gross_eur
+        - _round_currency(etf_loss_gross_eur * DE_EQUITY_ETF_TEILFREISTELLUNG_RATE)
+    )
+    de_etf_loss_used_eur = _round_currency(
+        min(etf_loss_after_tfs_eur, cap_after_tfs_pre_etf_loss_eur)
+    )
+    de_etf_loss_carryforward_eur = _round_currency(
+        max(0.0, etf_loss_after_tfs_eur - de_etf_loss_used_eur)
+    )
+    bond_loss_eur = _round_currency(
+        max(0.0, float(de_bond_fund_loss_usd)) * usd_to_eur_rate
+    )
+    de_bond_fund_loss_used_eur = _round_currency(
+        min(
+            bond_loss_eur,
+            max(0.0, cap_after_tfs_pre_etf_loss_eur - de_etf_loss_used_eur),
+        )
+    )
+    de_bond_fund_loss_carryforward_eur = _round_currency(
+        max(0.0, bond_loss_eur - de_bond_fund_loss_used_eur)
+    )
+    cap_after_tfs_eur = _round_currency(
+        max(
+            0.0,
+            cap_after_tfs_pre_etf_loss_eur
+            - de_etf_loss_used_eur
+            - de_bond_fund_loss_used_eur,
+        )
+    )
     se_eur = _round_currency(max(0.0, float(de_self_employment_usd)) * usd_to_eur_rate)
 
     # TK GKV + PV
@@ -1070,11 +1199,36 @@ def _evaluate_tax_and_gkv_scenario(
         max(0.0, gkv_total_assessed_eur - already_paid_eur)
     )
 
-    # US Pre-FTC Tax
-    total_cg_usd = max(0.0, float(us_stcg_usd)) + max(0.0, float(us_ltcg_usd))
-    stcg_ratio = (
-        (max(0.0, float(us_stcg_usd)) / total_cg_usd) if total_cg_usd > 0 else 1.0
+    # US Schedule D Netting (Part III)
+    us_st_net = max(0.0, float(us_stcg_usd)) - max(0.0, float(us_stcl_usd))
+    us_lt_net = max(0.0, float(us_ltcg_usd)) - max(0.0, float(us_ltcl_usd))
+    if us_st_net >= 0.0 and us_lt_net >= 0.0:
+        net_stcg, net_ltcg, net_cap_loss = us_st_net, us_lt_net, 0.0
+    elif us_st_net >= 0.0 and us_lt_net < 0.0:
+        combined = us_st_net + us_lt_net
+        if combined >= 0.0:
+            net_stcg, net_ltcg, net_cap_loss = combined, 0.0, 0.0
+        else:
+            net_stcg, net_ltcg, net_cap_loss = 0.0, 0.0, -combined
+    elif us_st_net < 0.0 and us_lt_net >= 0.0:
+        combined = us_st_net + us_lt_net
+        if combined >= 0.0:
+            net_stcg, net_ltcg, net_cap_loss = 0.0, combined, 0.0
+        else:
+            net_stcg, net_ltcg, net_cap_loss = 0.0, 0.0, -combined
+    else:
+        net_stcg, net_ltcg, net_cap_loss = 0.0, 0.0, -(us_st_net + us_lt_net)
+
+    us_cap_loss_deduction_usd = _round_currency(
+        min(US_CAPITAL_LOSS_DEDUCTION_CAP_USD, net_cap_loss)
     )
+    us_cap_loss_carryforward_usd = _round_currency(
+        max(0.0, net_cap_loss - us_cap_loss_deduction_usd)
+    )
+
+    # US Pre-FTC Tax
+    total_cg_usd = _round_currency(net_stcg + net_ltcg)
+    stcg_ratio = (net_stcg / total_cg_usd) if total_cg_usd > 0 else 1.0
     us_pre = calculate_us_pre_ftc_tax(
         year=year,
         dividends_usd=us_dividends_usd,
@@ -1084,6 +1238,7 @@ def _evaluate_tax_and_gkv_scenario(
         + max(0.0, float(de_self_employment_usd)),
         qualified_dividend_ratio=US_QUALIFIED_DIVIDEND_RATIO,
         stcg_ratio=stcg_ratio,
+        capital_loss_deduction_usd=us_cap_loss_deduction_usd,
     )
     assert us_pre is not None
 
@@ -1093,8 +1248,10 @@ def _evaluate_tax_and_gkv_scenario(
     de_div_usd = max(0.0, float(de_etf_dividends_usd))
     de_qd_usd = de_div_usd * US_QUALIFIED_DIVIDEND_RATIO
     de_nqd_usd = de_div_usd * (1.0 - US_QUALIFIED_DIVIDEND_RATIO)
-    de_cg_total_usd = max(0.0, float(de_etf_cg_usd)) + max(
-        0.0, float(de_non_etf_cg_usd)
+    de_cg_total_usd = (
+        adj_de_etf_cg_usd
+        + adj_de_non_etf_cg_usd
+        + max(0.0, float(de_bond_fund_cg_usd))
     )
     de_int_usd = max(0.0, float(de_interest_usd))
     de_se_usd = max(0.0, float(de_self_employment_usd))
@@ -1102,8 +1259,8 @@ def _evaluate_tax_and_gkv_scenario(
     # Attribute US STCG vs LTCG for German-taxed CG (exact when baseline has pure STCG; proportional otherwise)
     if total_cg_usd > 0:
         de_stcg_share = min(1.0, de_cg_total_usd / total_cg_usd)
-        de_stcg_usd = max(0.0, float(us_stcg_usd)) * de_stcg_share
-        de_ltcg_usd = max(0.0, float(us_ltcg_usd)) * de_stcg_share
+        de_stcg_usd = net_stcg * de_stcg_share
+        de_ltcg_usd = net_ltcg * de_stcg_share
     else:
         de_stcg_usd = 0.0
         de_ltcg_usd = 0.0
@@ -1148,10 +1305,12 @@ def _evaluate_tax_and_gkv_scenario(
         div_gross_eur - _round_currency(div_gross_eur * DE_EQUITY_ETF_TEILFREISTELLUNG_RATE)
     )
     div_share_of_cap = (
-        (div_after_tfs_eur / cap_after_tfs_eur) if cap_after_tfs_eur > 0 else 0.0
+        min(1.0, div_after_tfs_eur / cap_after_tfs_pre_etf_loss_eur)
+        if cap_after_tfs_pre_etf_loss_eur > 0
+        else 0.0
     )
     cg_int_share_of_cap = (
-        max(0.0, 1.0 - div_share_of_cap) if cap_after_tfs_eur > 0 else 0.0
+        max(0.0, 1.0 - div_share_of_cap) if cap_after_tfs_pre_etf_loss_eur > 0 else 0.0
     )
     gkv_ded = _round_currency(max(0.0, float(gkv_sonderausgaben_eur or 0.0)))
 
@@ -1373,6 +1532,15 @@ def _evaluate_tax_and_gkv_scenario(
         "total_tax_eur": total_tax_eur,
         "total_statutory_usd": total_statutory_usd,
         "total_statutory_eur": total_statutory_eur,
+        "us_cap_loss_deduction_usd": us_cap_loss_deduction_usd,
+        "us_cap_loss_carryforward_usd": us_cap_loss_carryforward_usd,
+        "de_stock_loss_used_usd": de_stock_loss_used_usd,
+        "de_stock_loss_carryforward_usd": de_stock_loss_carryforward_usd,
+        "de_stock_loss_carryforward_eur": de_stock_loss_carryforward_eur,
+        "de_etf_loss_used_eur": de_etf_loss_used_eur,
+        "de_etf_loss_carryforward_eur": de_etf_loss_carryforward_eur,
+        "de_bond_fund_loss_used_eur": de_bond_fund_loss_used_eur,
+        "de_bond_fund_loss_carryforward_eur": de_bond_fund_loss_carryforward_eur,
         "converged": converged,
         "iterations": iterations,
     }
@@ -1413,11 +1581,17 @@ def simulate_tax_impact(
     add_us_div = 0.0
     add_us_stcg = 0.0
     add_us_ltcg = 0.0
+    add_us_stcl = 0.0
+    add_us_ltcl = 0.0
     add_us_int = 0.0
     add_de_se = 0.0
     add_de_etf_div = 0.0
     add_de_etf_cg = 0.0
     add_de_non_etf_cg = 0.0
+    add_de_stock_loss = 0.0
+    add_de_etf_loss = 0.0
+    add_de_bond_fund_cg = 0.0
+    add_de_bond_fund_loss = 0.0
     add_de_int = 0.0
     event_total_usd = 0.0
     normalized_events: list[Dict[str, Any]] = []
@@ -1426,16 +1600,25 @@ def simulate_tax_impact(
         ev_type = str(ev.get("event_type") or "").strip()
         if ev_type not in SIMULATOR_EVENT_TYPES:
             raise ValueError(f"Unsupported event_type: {ev_type}")
-        amount = float(ev.get("amount") if ev.get("amount") is not None else -1.0)
-        if amount < 0:
-            raise ValueError("Event amount must be non-negative")
+        raw_amount = float(ev.get("amount") if ev.get("amount") is not None else -1.0)
         currency = str(ev.get("currency") or "USD").strip().upper()
         if currency not in ("USD", "EUR"):
             raise ValueError(f"Unsupported currency: {currency}")
 
+        if ev_type in _NEGATIVE_GAIN_TO_LOSS_TYPE and raw_amount < 0:
+            ev_type = _NEGATIVE_GAIN_TO_LOSS_TYPE[ev_type]
+            amount = abs(raw_amount)
+        elif SIMULATOR_EVENT_TYPES[ev_type].get("is_loss"):
+            amount = abs(raw_amount)
+        else:
+            if raw_amount < 0:
+                raise ValueError("Event amount must be non-negative")
+            amount = raw_amount
+
+        is_loss_event = bool(SIMULATOR_EVENT_TYPES[ev_type].get("is_loss"))
         amount_usd = amount if currency == "USD" else (amount / usd_to_eur_rate)
         amount_eur = amount if currency == "EUR" else (amount * usd_to_eur_rate)
-        event_total_usd += amount_usd
+        event_total_usd += (-amount_usd if is_loss_event else amount_usd)
 
         if ev_type == "stcg_stock":
             add_us_stcg += amount_usd
@@ -1449,6 +1632,30 @@ def simulate_tax_impact(
         elif ev_type == "ltcg_etf":
             add_us_ltcg += amount_usd
             add_de_etf_cg += amount_usd
+        elif ev_type == "stcl_stock":
+            add_us_stcl += amount_usd
+            add_de_stock_loss += amount_usd
+        elif ev_type == "ltcl_stock":
+            add_us_ltcl += amount_usd
+            add_de_stock_loss += amount_usd
+        elif ev_type == "stcl_etf":
+            add_us_stcl += amount_usd
+            add_de_etf_loss += amount_usd
+        elif ev_type == "ltcl_etf":
+            add_us_ltcl += amount_usd
+            add_de_etf_loss += amount_usd
+        elif ev_type == "stcg_bond_fund":
+            add_us_stcg += amount_usd
+            add_de_bond_fund_cg += amount_usd
+        elif ev_type == "ltcg_bond_fund":
+            add_us_ltcg += amount_usd
+            add_de_bond_fund_cg += amount_usd
+        elif ev_type == "stcl_bond_fund":
+            add_us_stcl += amount_usd
+            add_de_bond_fund_loss += amount_usd
+        elif ev_type == "ltcl_bond_fund":
+            add_us_ltcl += amount_usd
+            add_de_bond_fund_loss += amount_usd
         elif ev_type == "us_etf_dividends":
             add_us_div += amount_usd
             add_de_etf_div += amount_usd
@@ -1462,10 +1669,14 @@ def simulate_tax_impact(
             {
                 "event_type": ev_type,
                 "label": SIMULATOR_EVENT_TYPES[ev_type]["label"],
-                "amount": _round_currency(amount),
+                "amount": _round_currency(-amount if is_loss_event else amount),
                 "currency": currency,
-                "amount_usd": _round_currency(amount_usd),
-                "amount_eur": _round_currency(amount_eur),
+                "amount_usd": _round_currency(
+                    -amount_usd if is_loss_event else amount_usd
+                ),
+                "amount_eur": _round_currency(
+                    -amount_eur if is_loss_event else amount_eur
+                ),
             }
         )
 
@@ -1502,6 +1713,12 @@ def simulate_tax_impact(
         de_non_etf_cg_usd=add_de_non_etf_cg,
         de_interest_usd=add_de_int,
         gkv_sonderausgaben_eur=gkv_sonderausgaben_eur,
+        us_stcl_usd=add_us_stcl,
+        us_ltcl_usd=add_us_ltcl,
+        de_stock_loss_usd=add_de_stock_loss,
+        de_etf_loss_usd=add_de_etf_loss,
+        de_bond_fund_cg_usd=add_de_bond_fund_cg,
+        de_bond_fund_loss_usd=add_de_bond_fund_loss,
         fx_meta=fx_meta,
     )
 
@@ -1526,36 +1743,104 @@ def simulate_tax_impact(
     ]
     delta = {k: _round_currency(projected[k] - baseline[k]) for k in delta_keys}
 
-    if event_total_usd > 0:
+    event_abs_usd = abs(event_total_usd)
+    is_net_loss = event_total_usd < 0
+    if event_abs_usd > 0:
         marginal_us_rate_pct = round(
-            (delta["us_net_tax_usd"] / event_total_usd) * 100.0, 2
+            (delta["us_net_tax_usd"] / event_abs_usd) * 100.0, 2
         )
         marginal_de_rate_pct = round(
-            (delta["de_net_tax_usd"] / event_total_usd) * 100.0, 2
+            (delta["de_net_tax_usd"] / event_abs_usd) * 100.0, 2
         )
         marginal_gkv_rate_pct = round(
-            (delta["gkv_total_assessed_usd"] / event_total_usd) * 100.0, 2
+            (delta["gkv_total_assessed_usd"] / event_abs_usd) * 100.0, 2
         )
         marginal_total_rate_pct = round(
-            (delta["total_statutory_usd"] / event_total_usd) * 100.0, 2
+            (delta["total_statutory_usd"] / event_abs_usd) * 100.0, 2
         )
-        net_keep_home_usd = _round_currency(
-            event_total_usd - delta["total_statutory_usd"]
+        tax_shield_pct = (
+            round((-delta["total_statutory_usd"] / event_abs_usd) * 100.0, 2)
+            if is_net_loss
+            else 0.0
         )
-        net_keep_home_eur = _round_currency(
-            event_total_eur - delta["total_statutory_eur"]
+        net_keep_home_usd = (
+            _round_currency(event_total_usd - delta["total_statutory_usd"])
+            if not is_net_loss
+            else 0.0
         )
-        keep_home_pct = round((net_keep_home_usd / event_total_usd) * 100.0, 2)
+        net_keep_home_eur = (
+            _round_currency(event_total_eur - delta["total_statutory_eur"])
+            if not is_net_loss
+            else 0.0
+        )
+        keep_home_pct = (
+            round((net_keep_home_usd / event_abs_usd) * 100.0, 2)
+            if not is_net_loss
+            else 0.0
+        )
     else:
         marginal_us_rate_pct = 0.0
         marginal_de_rate_pct = 0.0
         marginal_gkv_rate_pct = 0.0
         marginal_total_rate_pct = 0.0
+        tax_shield_pct = 0.0
         net_keep_home_usd = 0.0
         net_keep_home_eur = 0.0
         keep_home_pct = 0.0
 
     insights: list[str] = []
+    if add_de_stock_loss > 0.0:
+        if projected["de_stock_loss_carryforward_usd"] > 0.0:
+            insights.append(
+                f"Aktienverlusttopf (§ 20 Abs. 6 Satz 4 EStG): ${projected['de_stock_loss_carryforward_usd']:,.2f} "
+                f"(€{projected['de_stock_loss_carryforward_eur']:,.2f}) of stock loss exceeded your {year} stock gains "
+                "and cannot offset ETF dividends, interest, or self-employment profit in 2026 — it carries forward "
+                "(BVerfG Az. 2 BvL 3/21 reform pending through Dec 31, 2027)."
+            )
+        elif projected["de_stock_loss_used_usd"] > 0.0:
+            insights.append(
+                f"Aktienverlusttopf (§ 20 Abs. 6 Satz 4 EStG): Full ${projected['de_stock_loss_used_usd']:,.2f} "
+                f"individual stock loss offset your {year} stock gains in Germany at 0% Teilfreistellung."
+            )
+    if add_de_etf_loss > 0.0:
+        if projected["de_etf_loss_carryforward_eur"] > 0.0:
+            insights.append(
+                f"ETF Loss (Sonstiger Verlusttopf, 30% TFS): €{projected['de_etf_loss_used_eur']:,.2f} (70% tax-effective) "
+                f"offset your {year} German capital income; €{projected['de_etf_loss_carryforward_eur']:,.2f} carries forward."
+            )
+        else:
+            insights.append(
+                f"ETF Loss (Sonstiger Verlusttopf, 30% TFS): €{projected['de_etf_loss_used_eur']:,.2f} (70% tax-effective) "
+                "offset your German capital income (including ETF dividends & interest)."
+            )
+    if add_de_bond_fund_loss > 0.0:
+        if projected["de_bond_fund_loss_carryforward_eur"] > 0.0:
+            insights.append(
+                f"Bond / Non-Equity Fund Loss (Sonstiger Verlusttopf, 0% TFS): €{projected['de_bond_fund_loss_used_eur']:,.2f} "
+                f"(100% effective) offset your {year} German capital income including ETF dividends, interest & TK GKV; "
+                f"€{projected['de_bond_fund_loss_carryforward_eur']:,.2f} carries forward. Watch monthly DRIP for US wash sales."
+            )
+        else:
+            insights.append(
+                f"Bond / Non-Equity Fund Loss (Sonstiger Verlusttopf, 0% TFS): Full €{projected['de_bond_fund_loss_used_eur']:,.2f} "
+                "(100% effective) offset your German capital income including ETF dividends, interest & TK GKV. "
+                "Watch monthly DRIP payouts for US wash sales."
+            )
+    if projected["us_cap_loss_deduction_usd"] > 0.0:
+        cf_note = (
+            f" The remaining ${projected['us_cap_loss_carryforward_usd']:,.2f} carries forward to {year + 1}+."
+            if projected["us_cap_loss_carryforward_usd"] > 0.0
+            else ""
+        )
+        insights.append(
+            f"US $3,000 Capital Loss Cap (IRC § 1211(b)): ${projected['us_cap_loss_deduction_usd']:,.2f} "
+            f"deducts against your US ordinary income this year.{cf_note}"
+        )
+    if add_us_stcl + add_us_ltcl > 0.0:
+        insights.append(
+            "US Wash Sale Rule (IRC § 1091): Avoid repurchasing the same or a substantially identical security "
+            "within 30 days before or after selling at a loss, or the US loss is disallowed."
+        )
     if (
         delta["us_preferential_tax_usd"] > 0.005
         and add_us_ltcg == 0.0
@@ -1626,6 +1911,19 @@ def simulate_tax_impact(
         "marginal_de_rate_pct": marginal_de_rate_pct,
         "marginal_gkv_rate_pct": marginal_gkv_rate_pct,
         "marginal_total_rate_pct": marginal_total_rate_pct,
+        "is_net_loss": is_net_loss,
+        "tax_shield_pct": tax_shield_pct,
+        "us_cap_loss_deduction_usd": projected["us_cap_loss_deduction_usd"],
+        "us_cap_loss_carryforward_usd": projected["us_cap_loss_carryforward_usd"],
+        "de_stock_loss_used_usd": projected["de_stock_loss_used_usd"],
+        "de_stock_loss_carryforward_usd": projected["de_stock_loss_carryforward_usd"],
+        "de_stock_loss_carryforward_eur": projected["de_stock_loss_carryforward_eur"],
+        "de_etf_loss_used_eur": projected["de_etf_loss_used_eur"],
+        "de_etf_loss_carryforward_eur": projected["de_etf_loss_carryforward_eur"],
+        "de_bond_fund_loss_used_eur": projected["de_bond_fund_loss_used_eur"],
+        "de_bond_fund_loss_carryforward_eur": projected[
+            "de_bond_fund_loss_carryforward_eur"
+        ],
         "net_keep_home_usd": net_keep_home_usd,
         "net_keep_home_eur": net_keep_home_eur,
         "keep_home_pct": keep_home_pct,
