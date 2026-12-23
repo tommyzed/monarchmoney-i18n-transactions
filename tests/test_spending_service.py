@@ -21,6 +21,8 @@ from bridge_app.services.spending_service import (
     calculate_de_soli,
     calculate_us_form_1116_attribution,
     calculate_us_pre_ftc_tax,
+    calculate_us_residency_comparison,
+    calculate_us_state_tax,
     classify_de_investment_transaction,
     classify_holding_security,
     compute_cc_fees_vs_benefits,
@@ -3110,3 +3112,294 @@ async def test_de_2026_german_bonus_lohnsteuer_and_us_general_ftc():
     assert refund_case["de_tax_estimate"]["refund_eur"] == 358.0
     assert refund_case["de_tax_estimate"]["remaining_owed_eur"] == 0.0
     assert refund_case["us_tax_estimate"]["ftc_wages_applied_usd"] == 0.0
+
+
+def test_us_residency_comparison_2026_and_2027_future_proof():
+    base_us = {
+        "dividends": 38481.76,
+        "capital_gains": 2616.90,
+        "interest": 13623.11,
+        "wages_bonus": 3711.28,
+    }
+    base_de = {
+        "equity_fund_dividends": 13307.46,
+        "stock_dividends": 25174.30,
+        "stock_capital_gains": 2616.90,
+        "wages_bonus": 3711.28,
+        "wages_bonus_gross_eur": 3207.00,
+        "lohnsteuer_withheld_eur": 358.00,
+    }
+    rate = 0.865
+
+    # 1. Year gate (< 2026 returns None)
+    assert (
+        calculate_us_residency_comparison(
+            year=2025,
+            usd_to_eur_rate=rate,
+            baseline_us_breakdown=base_us,
+            baseline_de_breakdown=base_de,
+        )
+        is None
+    )
+
+    # 2. 2026 default counterfactual (100% STCG, 85% QD, 0% state tax, $0 health)
+    res_2026 = calculate_us_residency_comparison(
+        year=2026,
+        usd_to_eur_rate=rate,
+        baseline_us_breakdown=base_us,
+        baseline_de_breakdown=base_de,
+        de_progression_income_usd=9254.34,
+    )
+    assert res_2026 is not None
+    assert res_2026["using_fallback_tariffs"] is False
+    us_26 = res_2026["us_resident"]
+    de_26 = res_2026["de_resident"]
+    cmp_26 = res_2026["comparison"]
+    assert us_26["gross_income_usd"] == 58433.05
+    assert us_26["federal_tax_usd"] == 962.36
+    assert us_26["federal_effective_rate_pct"] == 1.65
+    assert us_26["state_tax_usd"] == 0.0
+    assert us_26["preferential_tax_usd"] == 0.0
+    assert us_26["zero_pct_qd_headroom_usd"] == round(49450.0 - 42333.05, 2)
+    assert de_26["gkv_is_partial_year"] is True
+    assert cmp_26["income_tax_savings_usd"] == round(
+        de_26["total_tax_usd"] - us_26["total_tax_usd"], 2
+    )
+    assert cmp_26["income_tax_savings_usd"] > 5000.0
+    assert any("0% US Qualified Dividend" in msg for msg in res_2026["insights"])
+    assert any("Progressionsvorbehalt" in msg for msg in res_2026["insights"])
+    assert any("Partial-Year TK GKV" in msg for msg in res_2026["insights"])
+
+    # 3. All LTCG sensitivity drops federal tax to $700.66 (1.20%)
+    ltcg_res = calculate_us_residency_comparison(
+        year=2026,
+        usd_to_eur_rate=rate,
+        baseline_us_breakdown=base_us,
+        baseline_de_breakdown=base_de,
+        de_progression_income_usd=9254.34,
+        stcg_ratio=0.0,
+    )
+    assert ltcg_res["us_resident"]["federal_tax_usd"] == 700.66
+    assert ltcg_res["us_resident"]["federal_effective_rate_pct"] == 1.20
+
+    # 4. State tax presets (CA, NY, custom 5.0%)
+    ca_res = calculate_us_residency_comparison(
+        year=2026,
+        usd_to_eur_rate=rate,
+        baseline_us_breakdown=base_us,
+        baseline_de_breakdown=base_de,
+        state_code="ca",
+    )
+    ny_res = calculate_us_residency_comparison(
+        year=2026,
+        usd_to_eur_rate=rate,
+        baseline_us_breakdown=base_us,
+        baseline_de_breakdown=base_de,
+        state_code="ny",
+    )
+    custom_res = calculate_us_residency_comparison(
+        year=2026,
+        usd_to_eur_rate=rate,
+        baseline_us_breakdown=base_us,
+        baseline_de_breakdown=base_de,
+        state_code="custom",
+        custom_state_rate_pct=5.0,
+    )
+    assert ca_res["us_resident"]["state_tax_usd"] > 0.0
+    assert ny_res["us_resident"]["state_tax_usd"] > 0.0
+    assert custom_res["us_resident"]["state_tax_usd"] == round(42333.05 * 0.05, 2)
+
+    # 5. ACA health insurance affects total burden savings only, not income tax savings
+    aca_res = calculate_us_residency_comparison(
+        year=2026,
+        usd_to_eur_rate=rate,
+        baseline_us_breakdown=base_us,
+        baseline_de_breakdown=base_de,
+        de_progression_income_usd=9254.34,
+        us_health_insurance_usd=5500.0,
+    )
+    assert aca_res["comparison"]["income_tax_savings_usd"] == cmp_26["income_tax_savings_usd"]
+    assert aca_res["comparison"]["total_burden_savings_usd"] == round(
+        cmp_26["total_burden_savings_usd"] - 5500.0, 2
+    )
+    assert any("Health Insurance Included" in msg for msg in aca_res["insights"])
+
+    # 6. Excluding wages removes bonus from US-resident gross income
+    no_wages = calculate_us_residency_comparison(
+        year=2026,
+        usd_to_eur_rate=rate,
+        baseline_us_breakdown=base_us,
+        baseline_de_breakdown=base_de,
+        include_wages_bonus=False,
+    )
+    assert no_wages["us_resident"]["gross_income_usd"] == round(58433.05 - 3711.28, 2)
+
+    # 7. Future-proof 2027 rollover: full-year 12-mo TK GKV + fallback tariff metadata
+    res_2027 = calculate_us_residency_comparison(
+        year=2027,
+        usd_to_eur_rate=rate,
+        baseline_us_breakdown={
+            "dividends": 40000.0,
+            "capital_gains": 5000.0,
+            "interest": 10000.0,
+            "wages_bonus": 0.0,
+        },
+        baseline_de_breakdown={
+            "equity_fund_dividends": 15000.0,
+            "stock_dividends": 25000.0,
+            "stock_capital_gains": 5000.0,
+        },
+    )
+    assert res_2027 is not None
+    assert res_2027["tax_year"] == 2027
+    assert res_2027["using_fallback_tariffs"] is True
+    assert res_2027["us_resident"]["tariff_year"] == 2026
+    assert res_2027["de_resident"]["gkv_is_partial_year"] is False
+    assert res_2027["assumptions"]["has_wages_bonus"] is False
+    assert any("2027 statutory tables" in msg for msg in res_2027["insights"])
+    assert any("Full-Year TK GKV" in msg for msg in res_2027["insights"])
+
+    # 8. Input validation
+    with pytest.raises(ValueError):
+        calculate_us_state_tax(
+            gross_income_usd=50000.0,
+            total_taxable_income_usd=30000.0,
+            year=2026,
+            state_code="tx_invalid",
+        )
+    with pytest.raises(ValueError):
+        calculate_us_state_tax(
+            gross_income_usd=50000.0,
+            total_taxable_income_usd=30000.0,
+            year=2026,
+            state_code="custom",
+            custom_state_rate_pct=30.0,
+        )
+    with pytest.raises(ValueError):
+        calculate_us_residency_comparison(
+            year=2026,
+            usd_to_eur_rate=rate,
+            baseline_us_breakdown=base_us,
+            us_health_insurance_usd=-100.0,
+        )
+
+
+async def test_spending_api_residency_comparison_endpoint():
+    from fastapi import HTTPException
+    from sqlalchemy import delete
+    from bridge_app.database import AsyncSessionLocal
+    from bridge_app.main import (
+        ResidencyComparisonRequest,
+        get_spending_report_endpoint,
+        residency_comparison_endpoint,
+    )
+    from bridge_app.models import SpendingReport
+
+    async with AsyncSessionLocal() as db:
+        await db.execute(
+            delete(SpendingReport).where(SpendingReport.year.in_([2025, 2026, 2027]))
+        )
+        for yr in (2025, 2026, 2027):
+            db.add(
+                SpendingReport(
+                    user_id=1,
+                    year=yr,
+                    start_date=f"{yr}-01-01",
+                    end_date=f"{yr}-12-31",
+                    summary={
+                        "de_taxable_income": 40000.0,
+                        "taxable_earnings": 52000.0,
+                        "taxable_earnings_breakdown": {
+                            "dividends": 38000.0,
+                            "capital_gains": 2000.0,
+                            "interest": 12000.0,
+                            "wages_bonus": 0.0,
+                        },
+                        "de_taxable_income_breakdown": {
+                            "equity_fund_dividends": 13000.0,
+                            "stock_dividends": 25000.0,
+                            "stock_capital_gains": 2000.0,
+                        },
+                    },
+                    sync_status="ready",
+                )
+            )
+        await db.commit()
+
+    fx_mock = AsyncMock(
+        return_value={
+            "rate": 0.88,
+            "start_date": "2026-01-02",
+            "end_date": "2026-12-23",
+            "days_count": 250,
+            "year": 2026,
+            "source": "frankfurter_annual_avg",
+            "is_fallback": False,
+        }
+    )
+    dummy_request = SimpleNamespace()
+    with patch("bridge_app.services.currency.get_annual_average_rate", new=fx_mock):
+        async with AsyncSessionLocal() as db:
+            get_2025 = await get_spending_report_endpoint(dummy_request, year=2025, db=db)
+            assert get_2025["us_residency_comparison"] is None
+
+            get_2026 = await get_spending_report_endpoint(dummy_request, year=2026, db=db)
+            assert get_2026["us_residency_comparison"] is not None
+            assert get_2026["us_residency_comparison"]["us_resident"]["state_tax_usd"] == 0.0
+
+            post_2026 = await residency_comparison_endpoint(
+                ResidencyComparisonRequest(
+                    year=2026,
+                    state_code="ca",
+                    us_health_insurance_usd=5000.0,
+                    stcg_ratio=0.0,
+                ),
+                dummy_request,
+                db=db,
+            )
+            assert post_2026["status"] == "ok"
+            assert post_2026["us_resident"]["state_code"] == "ca"
+            assert post_2026["us_resident"]["state_tax_usd"] > 0.0
+            assert post_2026["us_resident"]["health_insurance_usd"] == 5000.0
+
+            post_2027 = await residency_comparison_endpoint(
+                ResidencyComparisonRequest(year=2027, state_code="none"),
+                dummy_request,
+                db=db,
+            )
+            assert post_2027["status"] == "ok"
+            assert post_2027["tax_year"] == 2027
+            assert post_2027["using_fallback_tariffs"] is True
+            assert post_2027["de_resident"]["gkv_is_partial_year"] is False
+
+            with pytest.raises(HTTPException) as exc_2025:
+                await residency_comparison_endpoint(
+                    ResidencyComparisonRequest(year=2025), dummy_request, db=db
+                )
+            assert exc_2025.value.status_code == 400
+
+            with pytest.raises(HTTPException) as exc_bad_state:
+                await residency_comparison_endpoint(
+                    ResidencyComparisonRequest(year=2026, state_code="mars"),
+                    dummy_request,
+                    db=db,
+                )
+            assert exc_bad_state.value.status_code == 400
+
+
+def test_spending_html_us_residency_what_if():
+    html = Path("bridge_app/static/spending.html").read_text(encoding="utf-8")
+    assert "taxSimTabResidency" in html
+    assert "taxSimResidencyPane" in html
+    assert "/api/spending/residency-comparison" in html
+    assert "runResidencyComparison" in html
+    assert "switchTaxSimTab" in html
+    assert "resSimState" in html
+    assert "resSimHealthUsd" in html
+    assert "CURRENT_CALENDAR_YEAR" in html
+    assert "Compare US vs. DE" in html
+    assert ".res-sim-field[hidden]" in html
+    assert "customInput.disabled = !isCustom;" in html
+    assert "customInput.value = '';" in html
+    assert 'placeholder="—" disabled onchange="runResidencyComparison()"' in html
+    assert 'value="5.0"' not in html

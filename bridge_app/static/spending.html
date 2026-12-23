@@ -1619,6 +1619,158 @@
             }
         }
 
+        .tax-sim-tabs {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 6px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 4px;
+            margin-bottom: 1rem;
+        }
+
+        .tax-sim-tab {
+            appearance: none;
+            background: transparent;
+            border: 1px solid transparent;
+            color: var(--text-secondary);
+            border-radius: 7px;
+            padding: 7px 10px;
+            font-size: 0.81rem;
+            font-weight: 600;
+            font-family: inherit;
+            cursor: pointer;
+            transition: background 0.15s, color 0.15s, border-color 0.15s;
+            white-space: nowrap;
+        }
+
+        .tax-sim-tab:hover {
+            color: var(--text-primary);
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        .tax-sim-tab[aria-selected="true"] {
+            background: rgba(99, 102, 241, 0.22);
+            border-color: rgba(99, 102, 241, 0.55);
+            color: #eef2ff;
+        }
+
+        .tax-sim-tab:focus-visible {
+            outline: 2px solid rgba(129, 140, 248, 0.9);
+            outline-offset: 1px;
+        }
+
+        .res-sim-controls-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+            margin-bottom: 0.85rem;
+        }
+
+        .res-sim-field {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            min-width: 0;
+        }
+
+        .res-sim-field[hidden] {
+            display: none;
+        }
+
+        .res-sim-field.is-disabled .res-sim-label {
+            opacity: 0.5;
+        }
+
+        .tax-sim-input:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        .res-sim-field.is-full {
+            grid-column: 1 / -1;
+        }
+
+        .res-sim-label {
+            font-size: 0.72rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+        }
+
+        .res-sim-inline-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .res-sim-checkbox-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 8px 10px;
+            cursor: pointer;
+        }
+
+        .res-sim-checkbox-row input[type="checkbox"] {
+            accent-color: #6366f1;
+            width: 15px;
+            height: 15px;
+            cursor: pointer;
+        }
+
+        .res-sim-banner {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+            background: rgba(56, 189, 248, 0.1);
+            border: 1px solid rgba(56, 189, 248, 0.3);
+            border-radius: 10px;
+            padding: 10px 12px;
+            margin-bottom: 0.9rem;
+            font-size: 0.8rem;
+            color: #e0f2fe;
+        }
+
+        .res-sim-banner-btn {
+            background: rgba(56, 189, 248, 0.18);
+            border: 1px solid rgba(56, 189, 248, 0.45);
+            color: #e0f2fe;
+            border-radius: 7px;
+            padding: 5px 10px;
+            font-size: 0.76rem;
+            font-weight: 600;
+            font-family: inherit;
+            cursor: pointer;
+            transition: background 0.15s;
+            white-space: nowrap;
+        }
+
+        .res-sim-banner-btn:hover {
+            background: rgba(56, 189, 248, 0.3);
+        }
+
+        .res-sim-delta-save {
+            color: #6ee7b7;
+            font-weight: 600;
+        }
+
+        @media (max-width: 540px) {
+            .res-sim-controls-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
         .kpi-card::before {
             content: '';
             position: absolute;
@@ -2831,26 +2983,97 @@
                     onclick="openTaxSimGuideModal()" title="Explain stock &amp; fund tax rules"
                     aria-label="Explain stock and fund tax rules">ⓘ Asset Guide</button>
             </div>
-            <div class="modal-subtitle" id="taxSimModalSubtitle">Model incremental events on top of your current
-                baseline. Enter a negative amount (e.g. -4000) for a capital loss.</div>
-            <div id="taxSimEventsList" class="tax-sim-events-list"></div>
-            <div class="tax-sim-controls-row">
-                <div class="tax-sim-presets">
-                    <button type="button" class="tax-sim-preset-btn" onclick="applyTaxSimPreset(1000)">+$1,000</button>
-                    <button type="button" class="tax-sim-preset-btn" onclick="applyTaxSimPreset(5000)">+$5,000</button>
-                    <button type="button" class="tax-sim-preset-btn"
-                        onclick="applyTaxSimPreset(10000)">+$10,000</button>
-                    <button type="button" class="tax-sim-preset-btn"
-                        onclick="applyTaxSimPreset(25000)">+$25,000</button>
-                </div>
-                <div class="tax-sim-btn-row">
-                    <button type="button" class="tax-sim-add-btn" onclick="addTaxSimEventRow()">+ Add Event</button>
-                    <button type="button" class="modal-btn modal-btn-primary"
-                        style="padding: 7px 14px; font-size: 0.82rem;" onclick="runTaxSimulation()">Simulate
-                        Impact</button>
-                </div>
+            <div class="tax-sim-tabs" role="tablist" aria-label="Tax simulator mode">
+                <button type="button" class="tax-sim-tab" id="taxSimTabEvents" role="tab"
+                    aria-selected="true" aria-controls="taxSimEventsPane" tabindex="0"
+                    onclick="switchTaxSimTab('events')" onkeydown="handleTaxSimTabKeydown(event)">
+                    📈 Event Simulator
+                </button>
+                <button type="button" class="tax-sim-tab" id="taxSimTabResidency" role="tab"
+                    aria-selected="false" aria-controls="taxSimResidencyPane" tabindex="-1"
+                    onclick="switchTaxSimTab('residency')" onkeydown="handleTaxSimTabKeydown(event)">
+                    🇺🇸 US Resident What-If
+                </button>
             </div>
-            <div id="taxSimResults"></div>
+
+            <div id="taxSimEventsPane" role="tabpanel" aria-labelledby="taxSimTabEvents">
+                <div class="modal-subtitle" id="taxSimModalSubtitle">Model incremental events on top of your current
+                    baseline. Enter a negative amount (e.g. -4000) for a capital loss.</div>
+                <div id="taxSimEventsList" class="tax-sim-events-list"></div>
+                <div class="tax-sim-controls-row">
+                    <div class="tax-sim-presets">
+                        <button type="button" class="tax-sim-preset-btn" onclick="applyTaxSimPreset(1000)">+$1,000</button>
+                        <button type="button" class="tax-sim-preset-btn" onclick="applyTaxSimPreset(5000)">+$5,000</button>
+                        <button type="button" class="tax-sim-preset-btn"
+                            onclick="applyTaxSimPreset(10000)">+$10,000</button>
+                        <button type="button" class="tax-sim-preset-btn"
+                            onclick="applyTaxSimPreset(25000)">+$25,000</button>
+                    </div>
+                    <div class="tax-sim-btn-row">
+                        <button type="button" class="tax-sim-add-btn" onclick="addTaxSimEventRow()">+ Add Event</button>
+                        <button type="button" class="modal-btn modal-btn-primary"
+                            style="padding: 7px 14px; font-size: 0.82rem;" onclick="runTaxSimulation()">Simulate
+                            Impact</button>
+                    </div>
+                </div>
+                <div id="taxSimResults"></div>
+            </div>
+
+            <div id="taxSimResidencyPane" role="tabpanel" aria-labelledby="taxSimTabResidency" hidden>
+                <div class="modal-subtitle" id="resSimSubtitle">Compare your hypothetical US-resident tax &amp; health insurance burden against living in Germany.</div>
+                <div class="res-sim-controls-grid">
+                    <div class="res-sim-field">
+                        <label class="res-sim-label" for="resSimState">US State Tax</label>
+                        <select id="resSimState" class="tax-sim-select" onchange="onResSimStateChange()">
+                            <option value="none" selected>No State Tax (TX / FL / WA / NV)</option>
+                            <option value="ca">California (CA)</option>
+                            <option value="ny">New York (NY)</option>
+                            <option value="custom">Custom Flat Rate (%)</option>
+                        </select>
+                    </div>
+                    <div class="res-sim-field is-disabled" id="resSimCustomRateWrap">
+                        <label class="res-sim-label" for="resSimCustomRate">Custom State Rate (%)</label>
+                        <input type="number" id="resSimCustomRate" class="tax-sim-input" min="0" max="25" step="0.1"
+                            placeholder="—" disabled onchange="runResidencyComparison()">
+                    </div>
+                    <div class="res-sim-field">
+                        <label class="res-sim-label" for="resSimCgMode">Capital Gains Holding Period</label>
+                        <select id="resSimCgMode" class="tax-sim-select" onchange="runResidencyComparison()">
+                            <option value="1.0" selected>Actual / Default (100% STCG)</option>
+                            <option value="0.0">All Long-Term (0% / 15% LTCG)</option>
+                        </select>
+                    </div>
+                    <div class="res-sim-field">
+                        <label class="res-sim-label" for="resSimQdPct">Qualified Dividends (%)</label>
+                        <input type="number" id="resSimQdPct" class="tax-sim-input" min="0" max="100" step="1"
+                            value="85" onchange="runResidencyComparison()">
+                    </div>
+                    <div class="res-sim-field is-full">
+                        <label class="res-sim-label" for="resSimHealthUsd">Est. Annual US Health Insurance (ACA, USD)</label>
+                        <div class="res-sim-inline-row">
+                            <input type="number" id="resSimHealthUsd" class="tax-sim-input" style="max-width: 150px;"
+                                min="0" step="100" value="0" onchange="runResidencyComparison()">
+                            <div class="tax-sim-presets">
+                                <button type="button" class="tax-sim-preset-btn" onclick="applyResSimHealthPreset(0)">$0 (Tax Only)</button>
+                                <button type="button" class="tax-sim-preset-btn" onclick="applyResSimHealthPreset(4800)">$4,800</button>
+                                <button type="button" class="tax-sim-preset-btn" onclick="applyResSimHealthPreset(6000)">$6,000</button>
+                                <button type="button" class="tax-sim-preset-btn" onclick="applyResSimHealthPreset(8400)">$8,400</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="res-sim-field is-full" id="resSimWagesWrap" hidden>
+                        <label class="res-sim-checkbox-row" for="resSimIncludeWages">
+                            <input type="checkbox" id="resSimIncludeWages" checked onchange="runResidencyComparison()">
+                            <span id="resSimWagesLabel">Include wages / bonus in US-resident scenario</span>
+                        </label>
+                    </div>
+                </div>
+                <div class="tax-sim-controls-row" style="justify-content: flex-end;">
+                    <button type="button" class="modal-btn modal-btn-primary"
+                        style="padding: 7px 14px; font-size: 0.82rem;" onclick="runResidencyComparison()">Compare US vs. DE</button>
+                </div>
+                <div id="taxSimResidencyResults"></div>
+            </div>
         </div>
     </div>
 
@@ -2969,7 +3192,11 @@
     <script src="/freshness_pill.js"></script>
     <script>
         // State
-        const DEFAULT_YEARS = [2026, 2025, 2024];
+        const CURRENT_CALENDAR_YEAR = Math.max(2026, new Date().getFullYear());
+        const DEFAULT_YEARS = Array.from(
+            { length: CURRENT_CALENDAR_YEAR - 2024 + 1 },
+            (_, idx) => CURRENT_CALENDAR_YEAR - idx
+        );
         const DE_TAX_MIN_YEAR = 2026;
         const TAX_KPI_EXPANDED_STORAGE_KEY = 'spending_tax_kpi_expanded';
 
@@ -3005,16 +3232,19 @@
             }
             setTaxKpiExpandedPref(willExpand);
         }
-        let currentYear = 2026;
+        let currentYear = CURRENT_CALENDAR_YEAR;
         let availableYears = [...DEFAULT_YEARS];
         let reportData = null;
         let currentUsTaxEstimate = null;
         let currentDeTaxEstimate = null;
         let currentCombinedTaxSummary = null;
         let currentDeGkvEstimate = null;
+        let currentUsResidencyComparison = null;
+        let activeTaxSimTab = 'events';
+        let activeResSimRequestId = 0;
         let cachedPrevYearData = null;
         let selectedMonth = null;
-        let annualSectionYear = 2026;
+        let annualSectionYear = CURRENT_CALENDAR_YEAR;
         let cachedAnnualReports = {};
         const EXPENSE_OFFSET_CATEGORY_IDS = new Set(['261971193764397207']);
         let categoryToGroupMap = {};
@@ -3559,6 +3789,7 @@
             currentDeTaxEstimate = deTax;
             currentCombinedTaxSummary = combinedTax;
             currentDeGkvEstimate = deGkv;
+            currentUsResidencyComparison = showDeCards ? (data.us_residency_comparison || null) : null;
             const taxSimGroup = document.getElementById('taxSimActionGroup');
             if (taxSimGroup) {
                 taxSimGroup.style.display = (showDeCards && usTax && deTax && deGkv) ? 'flex' : 'none';
@@ -5647,6 +5878,15 @@
                     </div>
                 </div>` : ''}
 
+                ${currentUsResidencyComparison ? `
+                <div class="res-sim-banner">
+                    <div>
+                        <strong>🇺🇸 What if you lived in the US (0% state tax)?</strong><br/>
+                        <span style="color: #bae6fd;">Federal Tax: ${formatCurrency(currentUsResidencyComparison.us_resident.federal_tax_usd)} (${Number(currentUsResidencyComparison.us_resident.federal_effective_rate_pct).toFixed(1)}%) · Save ${formatCurrency(currentUsResidencyComparison.comparison.income_tax_savings_usd)} in income tax</span>
+                    </div>
+                    <button type="button" class="res-sim-banner-btn" onclick="closeCombinedTaxModal(); openTaxSimModal('residency');">Compare US vs. DE →</button>
+                </div>` : ''}
+
                 <div class="de-tax-note">
                     Solved iteratively (${combined.coupled_converged ? 'converged' : 'max iterations'} in ${combined.coupled_iterations} step${combined.coupled_iterations === 1 ? '' : 's'}) using US–Germany Treaty Articles 10, 13(5), and 23(5), § 34c EStG / § 20 InvStG / § 32b EStG, and US Form 1116 accrued method. Effective tax rate is Statutory Burden divided by gross US taxable income (${formatCurrency(combined.gross_us_income_usd)}). Estimate only — not tax advice.
                 </div>
@@ -5753,7 +5993,281 @@
             runTaxSimulation();
         }
 
-        function openTaxSimModal() {
+        function handleTaxSimTabKeydown(event) {
+            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+            event.preventDefault();
+            const nextTab = activeTaxSimTab === 'events' ? 'residency' : 'events';
+            switchTaxSimTab(nextTab);
+            const nextBtn = document.getElementById(nextTab === 'events' ? 'taxSimTabEvents' : 'taxSimTabResidency');
+            if (nextBtn) nextBtn.focus();
+        }
+
+        function switchTaxSimTab(tabName) {
+            const target = tabName === 'residency' ? 'residency' : 'events';
+            activeTaxSimTab = target;
+
+            const eventsTab = document.getElementById('taxSimTabEvents');
+            const resTab = document.getElementById('taxSimTabResidency');
+            const eventsPane = document.getElementById('taxSimEventsPane');
+            const resPane = document.getElementById('taxSimResidencyPane');
+            const guideBtn = document.getElementById('openTaxSimGuideBtn');
+
+            const isEvents = target === 'events';
+            if (eventsTab) {
+                eventsTab.setAttribute('aria-selected', isEvents ? 'true' : 'false');
+                eventsTab.tabIndex = isEvents ? 0 : -1;
+            }
+            if (resTab) {
+                resTab.setAttribute('aria-selected', isEvents ? 'false' : 'true');
+                resTab.tabIndex = isEvents ? -1 : 0;
+            }
+            if (eventsPane) eventsPane.hidden = !isEvents;
+            if (resPane) resPane.hidden = isEvents;
+            if (guideBtn) guideBtn.style.display = isEvents ? '' : 'none';
+
+            if (!isEvents) {
+                syncResSimControlsFromReport();
+                if (isResSimAtDefaults() && currentUsResidencyComparison && Number(currentUsResidencyComparison.tax_year) === Number(currentYear)) {
+                    renderResidencyComparison(currentUsResidencyComparison);
+                } else {
+                    runResidencyComparison();
+                }
+            }
+        }
+
+        function syncResSimControlsFromReport() {
+            const resSubtitle = document.getElementById('resSimSubtitle');
+            if (resSubtitle) {
+                resSubtitle.textContent = `Compare your hypothetical ${currentYear} US-resident tax & health insurance burden against living in Germany.`;
+            }
+            const wagesWrap = document.getElementById('resSimWagesWrap');
+            const wagesLabel = document.getElementById('resSimWagesLabel');
+            const wagesAmt = Number(reportData?.summary?.taxable_earnings_breakdown?.wages_bonus || 0);
+            if (wagesWrap) {
+                wagesWrap.hidden = !(wagesAmt > 0);
+            }
+            if (wagesLabel && wagesAmt > 0) {
+                wagesLabel.textContent = `Include ${currentYear} wages / bonus (${formatCurrency(wagesAmt)}) in US-resident scenario`;
+            }
+            onResSimStateChange(false);
+        }
+
+        function onResSimStateChange(shouldFetch = true) {
+            const stateEl = document.getElementById('resSimState');
+            const customWrap = document.getElementById('resSimCustomRateWrap');
+            const customInput = document.getElementById('resSimCustomRate');
+            const isCustom = Boolean(stateEl && stateEl.value === 'custom');
+            if (customInput) {
+                customInput.disabled = !isCustom;
+                if (!isCustom) {
+                    customInput.value = '';
+                    customInput.placeholder = '—';
+                } else {
+                    customInput.placeholder = 'e.g. 5.0';
+                }
+            }
+            if (customWrap) {
+                customWrap.classList.toggle('is-disabled', !isCustom);
+            }
+            if (shouldFetch) {
+                runResidencyComparison();
+            }
+        }
+
+        function applyResSimHealthPreset(amount) {
+            const input = document.getElementById('resSimHealthUsd');
+            if (input) input.value = String(amount);
+            runResidencyComparison();
+        }
+
+        function isResSimAtDefaults() {
+            const stateCode = document.getElementById('resSimState')?.value || 'none';
+            const cgMode = parseFloat(document.getElementById('resSimCgMode')?.value ?? '1.0');
+            const qdPct = parseFloat(document.getElementById('resSimQdPct')?.value ?? '85');
+            const healthUsd = parseFloat(document.getElementById('resSimHealthUsd')?.value ?? '0');
+            const includeWages = document.getElementById('resSimIncludeWages')?.checked !== false;
+            return (
+                stateCode === 'none'
+                && Math.abs(cgMode - 1.0) < 1e-6
+                && Math.abs(qdPct - 85) < 1e-6
+                && Math.abs(healthUsd) < 1e-6
+                && includeWages
+            );
+        }
+
+        async function runResidencyComparison() {
+            const resultsEl = document.getElementById('taxSimResidencyResults');
+            if (!resultsEl) return;
+            const reqId = ++activeResSimRequestId;
+
+            const stateCode = document.getElementById('resSimState')?.value || 'none';
+            const customRateRaw = parseFloat(document.getElementById('resSimCustomRate')?.value ?? '0');
+            const customStateRatePct = Number.isFinite(customRateRaw) ? Math.min(25, Math.max(0, customRateRaw)) : 0;
+            const stcgRaw = parseFloat(document.getElementById('resSimCgMode')?.value ?? '1.0');
+            const stcgRatio = Number.isFinite(stcgRaw) ? Math.min(1, Math.max(0, stcgRaw)) : 1.0;
+            const qdPctRaw = parseFloat(document.getElementById('resSimQdPct')?.value ?? '85');
+            const qdRatio = Number.isFinite(qdPctRaw) ? Math.min(1, Math.max(0, qdPctRaw / 100)) : 0.85;
+            const healthRaw = parseFloat(document.getElementById('resSimHealthUsd')?.value ?? '0');
+            const usHealthUsd = Number.isFinite(healthRaw) ? Math.max(0, healthRaw) : 0;
+            const includeWages = document.getElementById('resSimIncludeWages')?.checked !== false;
+
+            resultsEl.innerHTML = `<div class="tax-sim-loading">Comparing US vs. Germany residency for ${currentYear}...</div>`;
+            try {
+                const res = await fetch('/api/spending/residency-comparison', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        year: currentYear,
+                        state_code: stateCode,
+                        custom_state_rate_pct: customStateRatePct,
+                        us_health_insurance_usd: usHealthUsd,
+                        qualified_dividend_ratio: qdRatio,
+                        stcg_ratio: stcgRatio,
+                        include_wages_bonus: includeWages,
+                    }),
+                });
+                const data = await res.json();
+                if (reqId !== activeResSimRequestId) return;
+                if (!res.ok) {
+                    resultsEl.innerHTML = `<div class="tax-sim-error">${escHtml(data.detail || 'Could not run residency comparison.')}</div>`;
+                    return;
+                }
+                if (isResSimAtDefaults()) {
+                    currentUsResidencyComparison = data;
+                }
+                renderResidencyComparison(data);
+            } catch (err) {
+                if (reqId !== activeResSimRequestId) return;
+                resultsEl.innerHTML = `<div class="tax-sim-error">${escHtml('Network error: ' + err.message)}</div>`;
+            }
+        }
+
+        function renderResidencyComparison(data) {
+            const resultsEl = document.getElementById('taxSimResidencyResults');
+            if (!resultsEl || !data) return;
+
+            const us = data.us_resident || {};
+            const de = data.de_resident || {};
+            const cmp = data.comparison || {};
+
+            const fxRateText = `1 USD = ${Number(data.usd_to_eur_rate).toFixed(4)} EUR`;
+            const fxRangeText = (data.fx_start_date && data.fx_end_date && data.fx_days)
+                ? ` (${data.fx_start_date} – ${data.fx_end_date}, ${data.fx_days}d)`
+                : '';
+            const fxBadgeText = data.fx_is_fallback
+                ? `Fallback Frankfurter Rate: ${fxRateText}`
+                : `Avg ${data.tax_year} Frankfurter Rate: ${fxRateText}${fxRangeText}`;
+
+            const formatSavings = (valUsd) => {
+                const n = Number(valUsd || 0);
+                if (Math.abs(n) < 0.005) return `<span class="tax-sim-delta-zero">$0.00</span>`;
+                if (n > 0) return `<span class="res-sim-delta-save">−${formatCurrency(n)}</span>`;
+                return `<span class="tax-sim-delta-pos">+${formatCurrency(Math.abs(n))}</span>`;
+            };
+
+            const taxDiffCell = `${formatSavings(cmp.income_tax_savings_usd)}<span class="tax-sim-sub">${Number(cmp.income_tax_savings_usd || 0) >= 0 ? 'US saves ' : 'US adds '}${Math.abs(Number(cmp.income_tax_rate_diff_pp || 0)).toFixed(1)} pp</span>`;
+            const totalDiffCell = `${formatSavings(cmp.total_burden_savings_usd)}<span class="tax-sim-sub">${Number(cmp.total_burden_savings_usd || 0) >= 0 ? 'US saves ' : 'US adds '}${Math.abs(Number(cmp.total_burden_rate_diff_pp || 0)).toFixed(1)} pp</span>`;
+
+            const fallbackPill = data.using_fallback_tariffs
+                ? `<div class="de-tax-fx-pill is-fallback" style="margin-bottom: 0.7rem;"><span>📅</span><span>${escHtml(`${data.tax_year} tables not yet published — using ${us.tariff_year} IRS, ${de.de_tariff_year} DE § 32a & ${de.gkv_config_year} TK GKV rates`)}</span></div>`
+                : '';
+
+            const insightsHtml = (data.insights || []).map(txt =>
+                `<div class="us-tax-callout is-opportunity">${escHtml(txt)}</div>`
+            ).join('');
+
+            const qdPct = Math.round(Number(data.assumptions?.qualified_dividend_ratio ?? 0.85) * 100);
+            const stcgPct = Math.round(Number(data.assumptions?.stcg_ratio ?? 1.0) * 100);
+
+            resultsEl.innerHTML = `
+                <div class="de-tax-fx-pill${data.fx_is_fallback ? ' is-fallback' : ''}" style="margin-bottom: 0.5rem;">
+                    <span>💱</span>
+                    <span>${escHtml(fxBadgeText)}</span>
+                </div>
+                ${fallbackPill}
+
+                <div class="tax-sim-hero-grid">
+                    <div class="tax-sim-hero-tile">
+                        <div class="tax-sim-hero-label">US Resident Tax</div>
+                        <div class="tax-sim-hero-val" style="color: #7dd3fc;">${formatCurrency(us.total_tax_usd)}</div>
+                        <div class="tax-sim-hero-sub">${Number(us.total_tax_effective_rate_pct || 0).toFixed(2)}% eff. (${formatEur(us.total_tax_eur)})</div>
+                    </div>
+                    <div class="tax-sim-hero-tile">
+                        <div class="tax-sim-hero-label">Income Tax Saved</div>
+                        <div class="tax-sim-hero-val" style="color: ${Number(cmp.income_tax_savings_usd || 0) >= 0 ? '#6ee7b7' : '#fda4af'};">${formatCurrency(Math.abs(Number(cmp.income_tax_savings_usd || 0)))}</div>
+                        <div class="tax-sim-hero-sub">${Number(cmp.income_tax_savings_usd || 0) >= 0 ? 'Less' : 'More'} than DE (${Math.abs(Number(cmp.income_tax_rate_diff_pp || 0)).toFixed(1)} pp)</div>
+                    </div>
+                    <div class="tax-sim-hero-tile">
+                        <div class="tax-sim-hero-label">Total Saved (incl. Health)</div>
+                        <div class="tax-sim-hero-val" style="color: ${Number(cmp.total_burden_savings_usd || 0) >= 0 ? '#6ee7b7' : '#fda4af'};">${formatCurrency(Math.abs(Number(cmp.total_burden_savings_usd || 0)))}</div>
+                        <div class="tax-sim-hero-sub">vs. DE ${formatCurrency(de.total_statutory_usd)} (${Number(de.total_statutory_effective_rate_pct || 0).toFixed(1)}%)</div>
+                    </div>
+                </div>
+
+                <table class="tax-sim-table">
+                    <thead>
+                        <tr>
+                            <th>Metric</th>
+                            <th>🇺🇸 US Resident</th>
+                            <th>🇩🇪 DE Resident</th>
+                            <th>US vs. DE</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Gross Income</td>
+                            <td>${formatCurrency(us.gross_income_usd)}</td>
+                            <td>${formatCurrency(de.gross_income_usd)}</td>
+                            <td>${formatSavings(Number(de.gross_income_usd || 0) - Number(us.gross_income_usd || 0))}</td>
+                        </tr>
+                        <tr>
+                            <td>US Federal Tax</td>
+                            <td>${formatCurrency(us.federal_tax_usd)}<span class="tax-sim-sub">${Number(us.federal_effective_rate_pct || 0).toFixed(2)}% eff.</span></td>
+                            <td>${formatCurrency(de.us_net_tax_usd)}<span class="tax-sim-sub">after −${formatCurrency(de.us_ftc_applied_usd)} FTC</span></td>
+                            <td>${formatSavings(Number(de.us_net_tax_usd || 0) - Number(us.federal_tax_usd || 0))}</td>
+                        </tr>
+                        <tr>
+                            <td>US State Tax</td>
+                            <td>${formatCurrency(us.state_tax_usd)}<span class="tax-sim-sub">${escHtml(us.state_label || 'None')}</span></td>
+                            <td>—</td>
+                            <td>${formatSavings(-Number(us.state_tax_usd || 0))}</td>
+                        </tr>
+                        <tr>
+                            <td>German Income Tax</td>
+                            <td>—</td>
+                            <td>${formatCurrency(de.de_net_tax_usd)}<span class="tax-sim-sub">${formatEur(de.de_net_tax_eur)}</span></td>
+                            <td>${formatSavings(de.de_net_tax_usd)}</td>
+                        </tr>
+                        <tr class="tax-sim-total-row">
+                            <td>Total Income Tax</td>
+                            <td>${formatCurrency(us.total_tax_usd)}<span class="tax-sim-sub">${Number(us.total_tax_effective_rate_pct || 0).toFixed(2)}% eff.</span></td>
+                            <td>${formatCurrency(de.total_tax_usd)}<span class="tax-sim-sub">${Number(de.total_tax_effective_rate_pct || 0).toFixed(2)}% eff.</span></td>
+                            <td>${taxDiffCell}</td>
+                        </tr>
+                        <tr>
+                            <td>Health Insurance</td>
+                            <td>${Number(us.health_insurance_usd || 0) > 0 ? formatCurrency(us.health_insurance_usd) : '—'}<span class="tax-sim-sub">${Number(us.health_insurance_usd || 0) > 0 ? 'ACA est.' : 'not entered'}</span></td>
+                            <td>${formatCurrency(de.gkv_assessed_usd)}<span class="tax-sim-sub">${formatEur(de.gkv_assessed_eur)} · ${de.gkv_is_partial_year ? 'part yr' : '12 mo'}</span></td>
+                            <td>${formatSavings(Number(de.gkv_assessed_usd || 0) - Number(us.health_insurance_usd || 0))}</td>
+                        </tr>
+                        <tr class="tax-sim-total-row">
+                            <td>Total Tax + Health</td>
+                            <td>${formatCurrency(us.total_statutory_usd)}<span class="tax-sim-sub">${Number(us.total_statutory_effective_rate_pct || 0).toFixed(2)}% eff.</span></td>
+                            <td>${formatCurrency(de.total_statutory_usd)}<span class="tax-sim-sub">${Number(de.total_statutory_effective_rate_pct || 0).toFixed(2)}% eff.</span></td>
+                            <td>${totalDiffCell}</td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                ${insightsHtml}
+
+                <div class="de-tax-note">
+                    Single filer, ${formatCurrency(us.standard_deduction_usd)} standard deduction, ${qdPct}% qualified dividends, ${stcgPct}% STCG. Both columns apply the same QD/STCG ratio for an apples-to-apples comparison. Estimate only — not tax advice.
+                </div>
+            `;
+        }
+
+        function openTaxSimModal(initialTab = 'events') {
             const modal = document.getElementById('taxSimModal');
             const subtitle = document.getElementById('taxSimModalSubtitle');
             if (!modal) return;
@@ -5765,7 +6279,12 @@
             }
             renderTaxSimEventRows();
             modal.classList.add('show');
-            runTaxSimulation();
+            if (initialTab === 'residency') {
+                switchTaxSimTab('residency');
+            } else {
+                switchTaxSimTab('events');
+                runTaxSimulation();
+            }
         }
 
         function closeTaxSimModal() {

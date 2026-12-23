@@ -5051,6 +5051,7 @@ async def get_spending_report_endpoint(
         calculate_coupled_us_de_taxes,
         calculate_de_dividend_tax,
         calculate_de_gkv_liability,
+        calculate_us_residency_comparison,
     )
 
     target_year = year or datetime.now().year
@@ -5074,6 +5075,7 @@ async def get_spending_report_endpoint(
     de_tax_estimate = None
     de_gkv_estimate = None
     combined_tax_summary = None
+    us_residency_comparison = None
     if report.year >= DE_TAX_ESTIMATE_MIN_YEAR and isinstance(report.summary, dict):
         has_de_taxable = report.summary.get("de_taxable_income") is not None
         us_breakdown = report.summary.get("taxable_earnings_breakdown")
@@ -5159,6 +5161,16 @@ async def get_spending_report_endpoint(
                     us_tax_estimate = coupled["us_tax_estimate"]
                     de_tax_estimate = coupled["de_tax_estimate"] if has_de_taxable else None
                     combined_tax_summary = coupled["combined_tax_summary"]
+                    us_residency_comparison = calculate_us_residency_comparison(
+                        year=report.year,
+                        usd_to_eur_rate=fx_meta["rate"],
+                        baseline_us_breakdown=us_breakdown,
+                        baseline_de_breakdown=de_breakdown_dict,
+                        de_progression_income_usd=de_progression_usd,
+                        fx_meta=fx_meta,
+                        coupled_baseline=coupled,
+                        de_gkv_baseline=de_gkv_estimate,
+                    )
             else:
                 de_tax_estimate = calculate_de_dividend_tax(
                     de_taxable_usd,
@@ -5183,6 +5195,7 @@ async def get_spending_report_endpoint(
         "de_tax_estimate": de_tax_estimate,
         "de_gkv_estimate": de_gkv_estimate,
         "combined_tax_summary": combined_tax_summary,
+        "us_residency_comparison": us_residency_comparison,
         "category_groups": report.category_groups,
         "categories": report.categories,
         "category_to_group": report.category_to_group or {},
@@ -5281,6 +5294,110 @@ async def tax_simulator_endpoint(
             events=[ev.model_dump() for ev in payload.events],
             fx_meta=fx_meta,
             de_progression_income_usd=de_progression_usd,
+        )
+    except ValueError as val_err:
+        raise HTTPException(status_code=400, detail=str(val_err))
+
+    return {"status": "ok", **(result or {})}
+
+
+class ResidencyComparisonRequest(BaseModel):
+    year: Optional[int] = None
+    state_code: str = "none"
+    custom_state_rate_pct: float = 0.0
+    us_health_insurance_usd: float = 0.0
+    qualified_dividend_ratio: Optional[float] = None
+    stcg_ratio: Optional[float] = None
+    include_wages_bonus: bool = True
+
+
+@app.post("/api/spending/residency-comparison")
+async def residency_comparison_endpoint(
+    payload: ResidencyComparisonRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    """Compare hypothetical US-resident taxes & healthcare vs. Germany-resident burden."""
+    from .services.currency import get_annual_average_rate
+    from .services.spending_service import (
+        DE_TAX_ESTIMATE_MIN_YEAR,
+        US_QUALIFIED_DIVIDEND_RATIO,
+        US_STCG_RATIO,
+        calculate_us_residency_comparison,
+    )
+
+    target_year = payload.year or datetime.now().year
+    if target_year < DE_TAX_ESTIMATE_MIN_YEAR:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Residency comparison is only available for {DE_TAX_ESTIMATE_MIN_YEAR} and later.",
+        )
+
+    stmt = (
+        select(SpendingReport)
+        .where(SpendingReport.year == target_year)
+        .order_by(SpendingReport.updated_at.desc())
+    )
+    res = await db.execute(stmt)
+    report = res.scalars().first()
+    if not report:
+        raise HTTPException(
+            status_code=404,
+            detail=f"No spending report found for {target_year}. Click Refresh Data to generate one.",
+        )
+
+    summary = report.summary if isinstance(report.summary, dict) else {}
+    us_breakdown = summary.get("taxable_earnings_breakdown")
+    if not isinstance(us_breakdown, dict):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Spending report for {target_year} needs recalculation before running the residency comparison.",
+        )
+
+    de_breakdown = summary.get("de_taxable_income_breakdown")
+    if not isinstance(de_breakdown, dict):
+        de_breakdown = {
+            "dividends": float(summary.get("de_taxable_income") or 0.0),
+            "capital_gains": 0.0,
+        }
+
+    try:
+        fx_meta = await get_annual_average_rate("USD", "EUR", report.year)
+    except Exception as fx_err:
+        logger.warning(
+            f"Failed to fetch annual USD->EUR FX rate for {report.year}: {fx_err}"
+        )
+        fx_meta = {
+            "rate": 0.92,
+            "start_date": None,
+            "end_date": None,
+            "days_count": 0,
+            "year": report.year,
+            "source": "static_fallback",
+            "is_fallback": True,
+        }
+
+    de_progression_usd = float(summary.get("de_progression_income_usd") or 0.0)
+    qd_ratio = (
+        payload.qualified_dividend_ratio
+        if payload.qualified_dividend_ratio is not None
+        else US_QUALIFIED_DIVIDEND_RATIO
+    )
+    stcg_ratio = payload.stcg_ratio if payload.stcg_ratio is not None else US_STCG_RATIO
+    try:
+        result = calculate_us_residency_comparison(
+            year=report.year,
+            usd_to_eur_rate=fx_meta["rate"],
+            baseline_us_breakdown=us_breakdown,
+            baseline_de_breakdown=de_breakdown,
+            de_progression_income_usd=de_progression_usd,
+            state_code=payload.state_code,
+            custom_state_rate_pct=payload.custom_state_rate_pct,
+            us_health_insurance_usd=payload.us_health_insurance_usd,
+            qualified_dividend_ratio=qd_ratio,
+            stcg_ratio=stcg_ratio,
+            include_wages_bonus=payload.include_wages_bonus,
+            fx_meta=fx_meta,
         )
     except ValueError as val_err:
         raise HTTPException(status_code=400, detail=str(val_err))

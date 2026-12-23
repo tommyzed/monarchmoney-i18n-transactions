@@ -192,6 +192,102 @@ _US_TAX_PARAMS: Dict[int, Dict[str, Any]] = {
     },
 }
 
+_US_STATE_TAX_PARAMS: Dict[int, Dict[str, Any]] = {
+    2026: {
+        "none": {
+            "label": "No State Income Tax (TX / FL / WA / NV)",
+            "standard_deduction": 0.0,
+            "personal_credit": 0.0,
+            "brackets": [],
+        },
+        "ca": {
+            "label": "California (CA)",
+            "standard_deduction": 5706.0,
+            "personal_credit": 153.0,
+            "brackets": [
+                (11079.0, 0.01),
+                (26264.0, 0.02),
+                (41452.0, 0.04),
+                (57542.0, 0.06),
+                (72724.0, 0.08),
+                (371479.0, 0.093),
+                (445771.0, 0.103),
+                (742953.0, 0.113),
+                (1000000.0, 0.123),
+                (float("inf"), 0.133),
+            ],
+        },
+        "ny": {
+            "label": "New York (NY)",
+            "standard_deduction": 8000.0,
+            "personal_credit": 0.0,
+            "brackets": [
+                (8500.0, 0.04),
+                (11700.0, 0.045),
+                (13900.0, 0.0525),
+                (80650.0, 0.055),
+                (215400.0, 0.06),
+                (1077550.0, 0.0685),
+                (5000000.0, 0.0965),
+                (25000000.0, 0.103),
+                (float("inf"), 0.109),
+            ],
+        },
+    },
+}
+
+
+def calculate_us_state_tax(
+    *,
+    gross_income_usd: float,
+    total_taxable_income_usd: float,
+    year: int,
+    state_code: str = "none",
+    custom_state_rate_pct: float = 0.0,
+) -> Dict[str, Any]:
+    """
+    Estimate US state income tax for a single filer. Preset states (CA/NY) use
+    year-versioned progressive brackets (falling back to the latest configured
+    year for 2027+). Taxes qualified dividends & LTCG as ordinary income.
+    """
+    code = str(state_code or "none").strip().lower()
+    if code not in ("none", "ca", "ny", "custom"):
+        raise ValueError(f"Unsupported state_code: {state_code}")
+
+    tariff_year = (
+        year if year in _US_STATE_TAX_PARAMS else max(_US_STATE_TAX_PARAMS.keys())
+    )
+    gross = max(0.0, float(gross_income_usd or 0.0))
+
+    if code == "none":
+        cfg = _US_STATE_TAX_PARAMS[tariff_year]["none"]
+        taxable_usd = 0.0
+        state_tax_usd = 0.0
+        label = cfg["label"]
+    elif code == "custom":
+        rate_pct = float(custom_state_rate_pct)
+        if rate_pct < 0.0 or rate_pct > 25.0:
+            raise ValueError("custom_state_rate_pct must be between 0 and 25")
+        taxable_usd = _round_currency(max(0.0, float(total_taxable_income_usd or 0.0)))
+        state_tax_usd = _round_currency(taxable_usd * (rate_pct / 100.0))
+        label = f"Custom State ({rate_pct:.2f}%)"
+    else:
+        cfg = _US_STATE_TAX_PARAMS[tariff_year][code]
+        taxable_usd = _round_currency(max(0.0, gross - float(cfg["standard_deduction"])))
+        raw_tax = _calculate_progressive_tax_usd(taxable_usd, cfg["brackets"])
+        state_tax_usd = _round_currency(max(0.0, raw_tax - float(cfg["personal_credit"])))
+        label = cfg["label"]
+
+    eff_rate_pct = round((state_tax_usd / gross) * 100.0, 2) if gross > 0 else 0.0
+    return {
+        "state_code": code,
+        "state_label": label,
+        "state_tariff_year": tariff_year,
+        "taxable_income_usd": taxable_usd,
+        "state_tax_usd": state_tax_usd,
+        "effective_rate_pct": eff_rate_pct,
+    }
+
 
 def _round_currency(val: float) -> float:
     """Round currency value to 2 decimals and normalize near-zero to avoid -0.0."""
@@ -2750,6 +2846,315 @@ def simulate_tax_impact(
         "net_keep_home_usd": net_keep_home_usd,
         "net_keep_home_eur": net_keep_home_eur,
         "keep_home_pct": keep_home_pct,
+        "insights": insights,
+    }
+
+
+def calculate_us_residency_comparison(
+    *,
+    year: int,
+    usd_to_eur_rate: float,
+    baseline_us_breakdown: Dict[str, Any],
+    baseline_de_breakdown: Optional[Dict[str, Any]] = None,
+    de_progression_income_usd: float = 0.0,
+    state_code: str = "none",
+    custom_state_rate_pct: float = 0.0,
+    us_health_insurance_usd: float = 0.0,
+    qualified_dividend_ratio: float = US_QUALIFIED_DIVIDEND_RATIO,
+    stcg_ratio: float = US_STCG_RATIO,
+    include_wages_bonus: bool = True,
+    fx_meta: Optional[Dict[str, Any]] = None,
+    coupled_baseline: Optional[Dict[str, Any]] = None,
+    de_gkv_baseline: Optional[Dict[str, Any]] = None,
+) -> Optional[Dict[str, Any]]:
+    """
+    Compare a hypothetical US-resident tax & health insurance burden against the
+    actual Germany-resident coupled US/DE/TK GKV burden for years >= 2026.
+    Automatically falls back to the latest configured statutory brackets for 2027+.
+    """
+    if year < US_TAX_ESTIMATE_MIN_YEAR:
+        return None
+    if usd_to_eur_rate <= 0:
+        raise ValueError("usd_to_eur_rate must be positive")
+    health_usd_raw = float(us_health_insurance_usd)
+    if health_usd_raw < 0.0:
+        raise ValueError("us_health_insurance_usd must be non-negative")
+    qd_ratio = float(qualified_dividend_ratio)
+    if qd_ratio < 0.0 or qd_ratio > 1.0:
+        raise ValueError("qualified_dividend_ratio must be between 0 and 1")
+    stcg_r = float(stcg_ratio)
+    if stcg_r < 0.0 or stcg_r > 1.0:
+        raise ValueError("stcg_ratio must be between 0 and 1")
+
+    us_div = max(0.0, float((baseline_us_breakdown or {}).get("dividends", 0.0) or 0.0))
+    us_cg = max(0.0, float((baseline_us_breakdown or {}).get("capital_gains", 0.0) or 0.0))
+    us_int = max(0.0, float((baseline_us_breakdown or {}).get("interest", 0.0) or 0.0))
+    us_wages = max(0.0, float((baseline_us_breakdown or {}).get("wages_bonus", 0.0) or 0.0))
+    res_wages_usd = us_wages if include_wages_bonus else 0.0
+
+    # 1. Hypothetical US Resident calculation
+    us_pre = calculate_us_pre_ftc_tax(
+        year=year,
+        dividends_usd=us_div,
+        capital_gains_usd=us_cg,
+        interest_usd=us_int,
+        wages_bonus_usd=res_wages_usd,
+        qualified_dividend_ratio=qd_ratio,
+        stcg_ratio=stcg_r,
+    )
+    assert us_pre is not None
+
+    state_res = calculate_us_state_tax(
+        gross_income_usd=us_pre["gross_income_usd"],
+        total_taxable_income_usd=us_pre["total_taxable_income_usd"],
+        year=year,
+        state_code=state_code,
+        custom_state_rate_pct=custom_state_rate_pct,
+    )
+
+    us_tariff_year = us_pre["tariff_year"]
+    zero_pct_qd_threshold_usd = float(
+        _US_TAX_PARAMS[us_tariff_year]["preferential_brackets"][0][0]
+    )
+    zero_pct_qd_headroom_usd = _round_currency(
+        max(0.0, zero_pct_qd_threshold_usd - us_pre["total_taxable_income_usd"])
+    )
+
+    us_gross_usd = us_pre["gross_income_usd"]
+    us_fed_tax_usd = us_pre["gross_tax_usd"]
+    us_fed_tax_eur = _round_currency(us_fed_tax_usd * usd_to_eur_rate)
+    us_state_tax_usd = state_res["state_tax_usd"]
+    us_state_tax_eur = _round_currency(us_state_tax_usd * usd_to_eur_rate)
+    us_total_tax_usd = _round_currency(us_fed_tax_usd + us_state_tax_usd)
+    us_total_tax_eur = _round_currency(us_total_tax_usd * usd_to_eur_rate)
+    us_health_usd = _round_currency(health_usd_raw)
+    us_health_eur = _round_currency(us_health_usd * usd_to_eur_rate)
+    us_total_stat_usd = _round_currency(us_total_tax_usd + us_health_usd)
+    us_total_stat_eur = _round_currency(us_total_stat_usd * usd_to_eur_rate)
+    us_fed_eff_rate = (
+        round((us_fed_tax_usd / us_gross_usd) * 100.0, 2) if us_gross_usd > 0 else 0.0
+    )
+    us_tax_eff_rate = (
+        round((us_total_tax_usd / us_gross_usd) * 100.0, 2) if us_gross_usd > 0 else 0.0
+    )
+    us_stat_eff_rate = (
+        round((us_total_stat_usd / us_gross_usd) * 100.0, 2) if us_gross_usd > 0 else 0.0
+    )
+
+    # 2. Germany Resident baseline (apples-to-apples QD & STCG ratios)
+    de_bd_dict = baseline_de_breakdown if isinstance(baseline_de_breakdown, dict) else {}
+    if de_gkv_baseline is not None:
+        gkv_est = de_gkv_baseline
+    else:
+        gkv_est = calculate_de_gkv_liability(
+            None,
+            year=year,
+            usd_to_eur_rate=usd_to_eur_rate,
+            fx_meta=fx_meta,
+            de_breakdown=de_bd_dict,
+        )
+
+    can_reuse_coupled = (
+        coupled_baseline is not None
+        and abs(qd_ratio - US_QUALIFIED_DIVIDEND_RATIO) < 1e-9
+        and abs(stcg_r - US_STCG_RATIO) < 1e-9
+    )
+    if can_reuse_coupled:
+        coupled = coupled_baseline
+    else:
+        coupled = calculate_coupled_us_de_taxes(
+            year=year,
+            usd_to_eur_rate=usd_to_eur_rate,
+            us_dividends_usd=us_div,
+            us_capital_gains_usd=us_cg,
+            us_interest_usd=us_int,
+            us_wages_bonus_usd=us_wages,
+            gkv_sonderausgaben_eur=(
+                gkv_est["already_paid_eur"] if gkv_est else 0.0
+            ),
+            de_gkv_assessed_eur=(
+                gkv_est["total_assessed_eur"] if gkv_est else 0.0
+            ),
+            de_gkv_remaining_owed_eur=(
+                gkv_est["remaining_owed_eur"] if gkv_est else 0.0
+            ),
+            de_gkv_already_paid_eur=(
+                gkv_est["already_paid_eur"] if gkv_est else 0.0
+            ),
+            fx_meta=fx_meta,
+            qualified_dividend_ratio=qd_ratio,
+            stcg_ratio=stcg_r,
+            de_breakdown=de_bd_dict,
+            de_progression_income_usd=de_progression_income_usd,
+        )
+    assert coupled is not None
+
+    de_us_est = coupled["us_tax_estimate"]
+    de_tax_est = coupled["de_tax_estimate"]
+    de_comb = coupled["combined_tax_summary"]
+
+    de_gross_usd = de_us_est["gross_income_usd"]
+    de_us_net_tax_usd = de_us_est["net_tax_usd"]
+    de_us_net_tax_eur = de_us_est["net_tax_eur"]
+    de_us_ftc_applied_usd = de_us_est["ftc_applied_usd"]
+    de_net_tax_eur = de_tax_est["net_tax_eur"]
+    de_net_tax_usd = de_tax_est["net_tax_usd"]
+    de_applied_method = de_tax_est["applied_method"]
+    de_tariff_year = int(de_tax_est.get("tariff_year") or year)
+    de_total_tax_usd = de_comb["total_tax_usd"]
+    de_total_tax_eur = de_comb["total_tax_eur"]
+    de_tax_eff_rate = de_comb["combined_effective_rate"]
+    gkv_assessed_eur = de_comb["de_gkv_assessed_eur"]
+    gkv_assessed_usd = de_comb["de_gkv_assessed_usd"]
+    gkv_coverage_label = (
+        gkv_est["coverage_period_label"] if gkv_est else f"Jan 1 – Dec 31, {year}"
+    )
+    gkv_is_partial_year = bool(gkv_est["is_partial_year"]) if gkv_est else False
+    gkv_config_year = int((gkv_est or {}).get("config_year") or year)
+    de_total_stat_usd = de_comb["total_tax_and_gkv_usd"]
+    de_total_stat_eur = de_comb["total_tax_and_gkv_eur"]
+    de_stat_eff_rate = de_comb["statutory_effective_rate"]
+    de_prog_usd = _round_currency(max(0.0, float(de_progression_income_usd or 0.0)))
+
+    # 3. Deltas (positive = US resident pays less)
+    income_tax_savings_usd = _round_currency(de_total_tax_usd - us_total_tax_usd)
+    income_tax_savings_eur = _round_currency(de_total_tax_eur - us_total_tax_eur)
+    income_tax_rate_diff_pp = round(de_tax_eff_rate - us_tax_eff_rate, 2)
+    total_burden_savings_usd = _round_currency(de_total_stat_usd - us_total_stat_usd)
+    total_burden_savings_eur = _round_currency(de_total_stat_eur - us_total_stat_eur)
+    total_burden_rate_diff_pp = round(de_stat_eff_rate - us_stat_eff_rate, 2)
+
+    using_fallback_tariffs = bool(
+        us_tariff_year < year
+        or de_tariff_year < year
+        or gkv_config_year < year
+        or state_res["state_tariff_year"] < year
+    )
+
+    insights: list[str] = []
+    if us_pre["preferential_tax_usd"] == 0.0 and us_pre["taxable_preferential_usd"] > 0.0:
+        insights.append(
+            f"0% US Qualified Dividend / LTCG Bracket: Your taxable preferential income "
+            f"(${us_pre['taxable_preferential_usd']:,.2f}) pays $0 federal tax because total "
+            f"taxable income (${us_pre['total_taxable_income_usd']:,.2f}) stays under "
+            f"${zero_pct_qd_threshold_usd:,.0f}, leaving ${zero_pct_qd_headroom_usd:,.2f} of 0% headroom."
+        )
+    elif us_pre["preferential_tax_usd"] > 0.0:
+        pref_pct = int(round(us_pre["marginal_preferential_rate"] * 100))
+        insights.append(
+            f"Preferential Bracket Reached: Qualified dividends / LTCG above "
+            f"${zero_pct_qd_threshold_usd:,.0f} reach the {pref_pct}% federal rate, adding "
+            f"${us_pre['preferential_tax_usd']:,.2f} in preferential tax."
+        )
+    if de_prog_usd > 0.0:
+        insights.append(
+            f"German § 32b Progressionsvorbehalt: ${de_prog_usd:,.2f} of German Unemployment Income "
+            "raises your German tax bracket rate (with no US equivalent)."
+        )
+    gkv_note_prefix = (
+        f"Partial-Year TK GKV ({gkv_coverage_label})"
+        if gkv_is_partial_year
+        else f"Full-Year TK GKV ({gkv_coverage_label})"
+    )
+    if us_health_usd == 0.0:
+        insights.append(
+            f"{gkv_note_prefix}: German column includes ${gkv_assessed_usd:,.2f} (€{gkv_assessed_eur:,.2f}) "
+            "of TK GKV + PV. Enter an estimated annual US ACA premium above for an apples-to-apples healthcare comparison."
+        )
+    else:
+        insights.append(
+            f"Health Insurance Included: Compares ${us_health_usd:,.2f} US ACA premium against "
+            f"${gkv_assessed_usd:,.2f} (€{gkv_assessed_eur:,.2f}) {gkv_note_prefix.lower()}."
+        )
+    if using_fallback_tariffs:
+        insights.append(
+            f"{year} statutory tables are not yet published — using {us_tariff_year} IRS, "
+            f"{de_tariff_year} German § 32a, and {gkv_config_year} TK GKV parameters."
+        )
+
+    return {
+        "tax_year": year,
+        "usd_to_eur_rate": round(float(usd_to_eur_rate), 6),
+        "fx_start_date": (fx_meta or {}).get("start_date"),
+        "fx_end_date": (fx_meta or {}).get("end_date"),
+        "fx_days": (fx_meta or {}).get("days_count"),
+        "fx_source": (fx_meta or {}).get("source", "frankfurter_annual_avg"),
+        "fx_is_fallback": bool((fx_meta or {}).get("is_fallback", False)),
+        "using_fallback_tariffs": using_fallback_tariffs,
+        "assumptions": {
+            "state_code": state_res["state_code"],
+            "state_label": state_res["state_label"],
+            "custom_state_rate_pct": _round_currency(float(custom_state_rate_pct)),
+            "us_health_insurance_usd": us_health_usd,
+            "qualified_dividend_ratio": round(qd_ratio, 4),
+            "stcg_ratio": round(stcg_r, 4),
+            "include_wages_bonus": bool(include_wages_bonus),
+            "has_wages_bonus": us_wages > 0.0,
+            "wages_bonus_usd": _round_currency(us_wages),
+        },
+        "us_resident": {
+            "tariff_year": us_tariff_year,
+            "state_tariff_year": state_res["state_tariff_year"],
+            "state_code": state_res["state_code"],
+            "state_label": state_res["state_label"],
+            "gross_income_usd": us_gross_usd,
+            "standard_deduction_usd": us_pre["standard_deduction_usd"],
+            "taxable_ordinary_usd": us_pre["taxable_ordinary_usd"],
+            "taxable_preferential_usd": us_pre["taxable_preferential_usd"],
+            "total_taxable_income_usd": us_pre["total_taxable_income_usd"],
+            "zero_pct_qd_threshold_usd": zero_pct_qd_threshold_usd,
+            "zero_pct_qd_headroom_usd": zero_pct_qd_headroom_usd,
+            "ordinary_tax_usd": us_pre["ordinary_tax_usd"],
+            "preferential_tax_usd": us_pre["preferential_tax_usd"],
+            "niit_usd": us_pre["niit_usd"],
+            "marginal_ordinary_rate": us_pre["marginal_ordinary_rate"],
+            "marginal_preferential_rate": us_pre["marginal_preferential_rate"],
+            "federal_tax_usd": us_fed_tax_usd,
+            "federal_tax_eur": us_fed_tax_eur,
+            "federal_effective_rate_pct": us_fed_eff_rate,
+            "state_taxable_income_usd": state_res["taxable_income_usd"],
+            "state_tax_usd": us_state_tax_usd,
+            "state_tax_eur": us_state_tax_eur,
+            "state_effective_rate_pct": state_res["effective_rate_pct"],
+            "total_tax_usd": us_total_tax_usd,
+            "total_tax_eur": us_total_tax_eur,
+            "total_tax_effective_rate_pct": us_tax_eff_rate,
+            "health_insurance_usd": us_health_usd,
+            "health_insurance_eur": us_health_eur,
+            "total_statutory_usd": us_total_stat_usd,
+            "total_statutory_eur": us_total_stat_eur,
+            "total_statutory_effective_rate_pct": us_stat_eff_rate,
+        },
+        "de_resident": {
+            "de_tariff_year": de_tariff_year,
+            "gkv_config_year": gkv_config_year,
+            "gross_income_usd": de_gross_usd,
+            "us_net_tax_usd": de_us_net_tax_usd,
+            "us_net_tax_eur": de_us_net_tax_eur,
+            "us_ftc_applied_usd": de_us_ftc_applied_usd,
+            "de_net_tax_eur": de_net_tax_eur,
+            "de_net_tax_usd": de_net_tax_usd,
+            "de_applied_method": de_applied_method,
+            "total_tax_usd": de_total_tax_usd,
+            "total_tax_eur": de_total_tax_eur,
+            "total_tax_effective_rate_pct": de_tax_eff_rate,
+            "gkv_assessed_eur": gkv_assessed_eur,
+            "gkv_assessed_usd": gkv_assessed_usd,
+            "gkv_coverage_label": gkv_coverage_label,
+            "gkv_is_partial_year": gkv_is_partial_year,
+            "total_statutory_usd": de_total_stat_usd,
+            "total_statutory_eur": de_total_stat_eur,
+            "total_statutory_effective_rate_pct": de_stat_eff_rate,
+            "progression_income_usd": de_prog_usd,
+        },
+        "comparison": {
+            "income_tax_savings_usd": income_tax_savings_usd,
+            "income_tax_savings_eur": income_tax_savings_eur,
+            "income_tax_rate_diff_pp": income_tax_rate_diff_pp,
+            "total_burden_savings_usd": total_burden_savings_usd,
+            "total_burden_savings_eur": total_burden_savings_eur,
+            "total_burden_rate_diff_pp": total_burden_rate_diff_pp,
+        },
         "insights": insights,
     }
 
