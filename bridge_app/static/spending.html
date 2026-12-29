@@ -903,6 +903,276 @@
             }
         }
 
+        /* Annual Net Top-Line Card */
+        .annual-net-card {
+            container: annual-net / inline-size;
+            inline-size: 100%;
+            position: relative;
+            overflow: clip;
+            border-radius: var(--radius);
+            padding: 1rem 1.35rem 1.1rem;
+            margin-block-end: 1.25rem;
+            border: 1px solid rgba(16, 185, 129, 0.24);
+            background: linear-gradient(135deg, rgba(16, 185, 129, 0.08) 0%, rgba(255, 255, 255, 0.035) 50%, rgba(16, 185, 129, 0.09) 100%);
+            box-shadow: 0 8px 28px -8px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.02) inset;
+            transition: border-color 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        .annual-net-card::before {
+            content: '';
+            position: absolute;
+            inset-block-start: 0;
+            inset-inline: 0;
+            block-size: 2px;
+            background: linear-gradient(90deg, #10b981 0%, #f43f5e 42%, #ec4899 68%, #10b981 100%);
+        }
+
+        .annual-net-card.is-loss {
+            border-color: rgba(244, 63, 94, 0.28);
+            background: linear-gradient(135deg, rgba(16, 185, 129, 0.05) 0%, rgba(255, 255, 255, 0.035) 45%, rgba(244, 63, 94, 0.11) 100%);
+        }
+
+        .annual-net-card.is-loss::before {
+            background: linear-gradient(90deg, #10b981 0%, #f43f5e 45%, #ec4899 70%, #f43f5e 100%);
+        }
+
+        .annual-net-card.is-neutral {
+            border-color: var(--border);
+            background: linear-gradient(135deg, rgba(99, 102, 241, 0.07) 0%, rgba(255, 255, 255, 0.035) 55%, rgba(99, 102, 241, 0.06) 100%);
+        }
+
+        .annual-net-card.is-neutral::before {
+            background: linear-gradient(90deg, #10b981 0%, #f43f5e 45%, #6366f1 100%);
+        }
+
+        .annual-net-header {
+            display: flex;
+            align-items: safe center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-block-end: 0.85rem;
+        }
+
+        .annual-net-title {
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--text-secondary);
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .annual-net-dot {
+            inline-size: 8px;
+            block-size: 8px;
+            border-radius: 999px;
+            background: var(--accent-green);
+            box-shadow: 0 0 10px rgba(16, 185, 129, 0.75);
+            flex-shrink: 0;
+        }
+
+        .annual-net-card.is-loss .annual-net-dot {
+            background: var(--accent-rose);
+            box-shadow: 0 0 10px rgba(244, 63, 94, 0.75);
+        }
+
+        .annual-net-card.is-neutral .annual-net-dot {
+            background: var(--accent-brand);
+            box-shadow: 0 0 10px rgba(99, 102, 241, 0.65);
+        }
+
+        .annual-net-equation {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1.25fr);
+            align-items: center;
+            gap: 10px 12px;
+        }
+
+        .annual-net-equation.is-simplified {
+            grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1.25fr);
+        }
+
+        .annual-net-term {
+            min-inline-size: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+            padding: 0.5rem 0.7rem;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.025);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .annual-net-term-meta {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+            min-inline-size: 0;
+        }
+
+        .annual-net-term-label {
+            font-size: 0.72rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            white-space: nowrap;
+            overflow: clip;
+            text-overflow: ellipsis;
+        }
+
+        .annual-net-term-val {
+            font-size: clamp(1rem, 2.05cqi, 1.32rem);
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            font-variant-numeric: tabular-nums;
+            line-height: 1.2;
+            white-space: nowrap;
+        }
+
+        .annual-net-term-val.val-income {
+            color: #6ee7b7;
+        }
+
+        .annual-net-term-val.val-spending {
+            color: #fda4af;
+        }
+
+        .annual-net-term-val.val-tax {
+            color: #f9a8d4;
+        }
+
+        .annual-net-term-val.val-gain {
+            color: #34d399;
+        }
+
+        .annual-net-term-val.val-loss {
+            color: #fb7185;
+        }
+
+        .annual-net-term-val.val-neutral {
+            color: var(--text-primary);
+        }
+
+        .annual-net-term-sub {
+            font-size: 0.69rem;
+            color: var(--text-muted);
+            white-space: nowrap;
+            overflow: clip;
+            text-overflow: ellipsis;
+        }
+
+        .annual-net-inline-sign {
+            display: none;
+        }
+
+        .annual-net-op {
+            inline-size: 26px;
+            block-size: 26px;
+            border-radius: 999px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.92rem;
+            font-weight: 700;
+            color: var(--text-secondary);
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            flex-shrink: 0;
+            user-select: none;
+        }
+
+        .annual-net-card.is-gain .annual-net-op.is-equals {
+            color: #6ee7b7;
+            background: rgba(16, 185, 129, 0.14);
+            border-color: rgba(16, 185, 129, 0.35);
+        }
+
+        .annual-net-card.is-loss .annual-net-op.is-equals {
+            color: #fda4af;
+            background: rgba(244, 63, 94, 0.14);
+            border-color: rgba(244, 63, 94, 0.35);
+        }
+
+        .annual-net-card.is-neutral .annual-net-op.is-equals {
+            color: #c7d2fe;
+            background: rgba(99, 102, 241, 0.14);
+            border-color: rgba(99, 102, 241, 0.32);
+        }
+
+        .annual-net-result {
+            padding: 0.6rem 0.9rem;
+            border-radius: 12px;
+            background: rgba(16, 185, 129, 0.12);
+            border: 1px solid rgba(16, 185, 129, 0.3);
+        }
+
+        .annual-net-card.is-loss .annual-net-result {
+            background: rgba(244, 63, 94, 0.12);
+            border-color: rgba(244, 63, 94, 0.32);
+        }
+
+        .annual-net-card.is-neutral .annual-net-result {
+            background: rgba(99, 102, 241, 0.1);
+            border-color: rgba(99, 102, 241, 0.25);
+        }
+
+        .annual-net-result .annual-net-term-val {
+            font-size: clamp(1.15rem, 2.4cqi, 1.55rem);
+        }
+
+        @container annual-net (inline-size < 740px) {
+            .annual-net-equation {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                gap: 8px;
+            }
+
+            .annual-net-equation.is-simplified {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
+            .annual-net-op {
+                display: none;
+            }
+
+            .annual-net-inline-sign {
+                display: inline;
+            }
+
+            .annual-net-result {
+                grid-column: 1 / -1;
+                flex-direction: row;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+            }
+        }
+
+        @container annual-net (inline-size < 460px) {
+            .annual-net-equation,
+            .annual-net-equation.is-simplified {
+                grid-template-columns: 1fr;
+                gap: 6px;
+            }
+
+            .annual-net-term {
+                flex-direction: row;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+                padding: 0.5rem 0.7rem;
+            }
+
+            .annual-net-result {
+                padding: 0.65rem 0.85rem;
+            }
+        }
+
         /* KPI Cards Grid */
         .kpi-grid {
             display: grid;
@@ -2496,6 +2766,11 @@
                 font-size: 0.8rem;
             }
 
+            .annual-net-card {
+                padding: 0.9rem 1rem;
+                margin-block-end: 1rem;
+            }
+
             .kpi-grid,
             .kpi-grid.kpi-grid-8 {
                 grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3795,6 +4070,88 @@
                 taxSimGroup.style.display = (showDeCards && usTax && deTax && deGkv) ? 'flex' : 'none';
             }
 
+            const hasCombinedTax = Boolean(showDeCards && combinedTax);
+            const totalTaxOwed = hasCombinedTax ? Number(combinedTax.total_owed_usd || 0) : 0;
+            const rawAnnualNet = hasCombinedTax
+                ? (totalIncome - totalExpense - totalTaxOwed)
+                : (totalIncome - totalExpense);
+            const annualNet = Math.abs(rawAnnualNet) < 0.005 ? 0 : rawAnnualNet;
+            const netState = annualNet > 0 ? 'gain' : (annualNet < 0 ? 'loss' : 'neutral');
+            const formattedAnnualNet = annualNet > 0
+                ? ('+' + formatCurrency(annualNet))
+                : (annualNet < 0 ? ('\u2212' + formatCurrency(Math.abs(annualNet))) : formatCurrency(0));
+            const netRatePct = totalIncome > 0 ? (annualNet / totalIncome) * 100 : null;
+            const annualNetPendingTax = Boolean(showDeCards && !hasCombinedTax);
+            const annualNetPctSuffix = (!annualNetPendingTax && netRatePct !== null && netState !== 'neutral')
+                ? ` (${Math.abs(netRatePct).toFixed(1)}%)`
+                : '';
+
+            const annualNetResultLabel = (netState === 'gain'
+                ? (showDeCards ? 'Est Annual Gain' : 'Annual Gain')
+                : (netState === 'loss'
+                    ? (showDeCards ? 'Est Annual Loss' : 'Annual Loss')
+                    : (showDeCards ? 'Est Annual Net' : 'Annual Net'))) + annualNetPctSuffix;
+            const annualNetSubHtml = annualNetPendingTax
+                ? '\n                                <span class="annual-net-term-sub">Pre-tax · Recalculate for tax</span>'
+                : '';
+
+            let taxOwedTermHtml = '';
+            if (showDeCards) {
+                if (hasCombinedTax) {
+                    taxOwedTermHtml = `
+                        <span class="annual-net-op" aria-hidden="true">−</span>
+                        <div class="annual-net-term">
+                            <div class="annual-net-term-meta">
+                                <span class="annual-net-term-label">Est. Tax Owed</span>
+                            </div>
+                            <span class="annual-net-term-val val-tax"><span class="annual-net-inline-sign">−</span>${formatCurrency(totalTaxOwed)}</span>
+                        </div>`;
+                } else {
+                    taxOwedTermHtml = `
+                        <span class="annual-net-op" aria-hidden="true">−</span>
+                        <div class="annual-net-term">
+                            <div class="annual-net-term-meta">
+                                <span class="annual-net-term-label">Est. Tax Owed</span>
+                                <span class="annual-net-term-sub">Needs recalculation</span>
+                            </div>
+                            <span class="annual-net-term-val val-tax">—</span>
+                        </div>`;
+                }
+            }
+
+            const annualNetCardHtml = `
+                <article class="annual-net-card is-${netState}" id="annualNetCard" aria-label="Estimated Annual Net Summary">
+                    <header class="annual-net-header">
+                        <span class="annual-net-title">
+                            <span class="annual-net-dot" aria-hidden="true"></span>
+                            <span>${showDeCards ? 'Estimated Annual Net' : 'Annual Net Cash Flow'} · ${reportYear}</span>
+                        </span>
+                    </header>
+                    <div class="annual-net-equation${showDeCards ? '' : ' is-simplified'}">
+                        <div class="annual-net-term">
+                            <div class="annual-net-term-meta">
+                                <span class="annual-net-term-label">Total Income</span>
+                            </div>
+                            <span class="annual-net-term-val val-income">${formatCurrency(totalIncome)}</span>
+                        </div>
+                        <span class="annual-net-op" aria-hidden="true">−</span>
+                        <div class="annual-net-term">
+                            <div class="annual-net-term-meta">
+                                <span class="annual-net-term-label">Total Spending</span>
+                            </div>
+                            <span class="annual-net-term-val val-spending"><span class="annual-net-inline-sign">−</span>${formatCurrency(totalExpense)}</span>
+                        </div>
+                        ${taxOwedTermHtml}
+                        <span class="annual-net-op is-equals" aria-hidden="true">=</span>
+                        <div class="annual-net-term annual-net-result">
+                            <div class="annual-net-term-meta">
+                                <span class="annual-net-term-label">${annualNetResultLabel}</span>${annualNetSubHtml}
+                            </div>
+                            <span class="annual-net-term-val val-${netState}">${formattedAnnualNet}</span>
+                        </div>
+                    </div>
+                </article>`;
+
             let usTaxCardHtml = '';
             let deTaxCardHtml = '';
             let combinedTaxCardHtml = '';
@@ -3966,6 +4323,7 @@
 
             const contentArea = document.getElementById('contentArea');
             contentArea.innerHTML = `
+                ${annualNetCardHtml}
                 <!-- KPI Grid -->
                 <div class="kpi-grid${showDeCards ? ' kpi-grid-8 kpi-grid-has-taxes' : ''}">
                     <div class="kpi-card" style="--card-accent: #f43f5e;">

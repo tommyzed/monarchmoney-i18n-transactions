@@ -3403,3 +3403,30 @@ def test_spending_html_us_residency_what_if():
     assert "customInput.value = '';" in html
     assert 'placeholder="—" disabled onchange="runResidencyComparison()"' in html
     assert 'value="5.0"' not in html
+
+
+def test_spending_html_annual_net_card():
+    html = Path("bridge_app/static/spending.html").read_text(encoding="utf-8")
+    assert 'id="annualNetCard"' in html
+    assert ".annual-net-card" in html
+    assert "container: annual-net / inline-size;" in html
+    assert "@container annual-net" in html
+    assert "annual-net-equation" in html
+    assert "is-simplified" in html
+    assert "combinedTax.total_owed_usd" in html
+    assert "totalIncome - totalExpense - totalTaxOwed" in html
+    assert "totalIncome - totalExpense" in html
+    assert "annual-net-mode-chip" not in html
+    assert "annual-net-pill" not in html
+    assert "annual-net-term-btn" not in html
+    assert "Est. after US/DE Tax & GKV" not in html
+    assert "▲ Net Gain" not in html
+    assert "Gross inflow" not in html
+    assert "Net expenses" not in html
+    assert "US + DE + Health" not in html
+    assert "Est Annual Gain" in html
+    assert "of income retained" not in html
+    card_pos = html.index("${annualNetCardHtml}")
+    kpi_pos = html.index("<!-- KPI Grid -->")
+    assert card_pos < kpi_pos
+
