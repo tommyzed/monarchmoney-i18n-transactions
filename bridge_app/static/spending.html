@@ -318,28 +318,132 @@
             flex-wrap: wrap;
         }
 
+        .filter-pill-group {
+            display: inline-flex;
+            gap: 8px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .year-selector-sep {
+            display: inline-block;
+            block-size: 22px;
+            border-inline-start: 1px solid rgba(255, 255, 255, 0.16);
+            margin-inline: 2px;
+        }
+
         .year-btn {
             background: transparent;
             border: 1px solid var(--border);
             color: var(--text-secondary);
             padding: 8px 16px;
+            min-block-size: 34px;
+            min-inline-size: 44px;
             border-radius: 999px;
             font-size: 0.9rem;
             font-weight: 600;
             cursor: pointer;
-            transition: all 0.2s;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
         }
 
-        .year-btn:hover {
-            background: rgba(255, 255, 255, 0.06);
-            color: var(--text-primary);
+        @media (prefers-reduced-motion: no-preference) {
+            .year-btn {
+                transition: background-color 0.2s, border-color 0.2s, color 0.2s, box-shadow 0.2s;
+            }
         }
 
+        @media (hover: hover) {
+            .year-btn:hover {
+                background: rgba(255, 255, 255, 0.06);
+                color: var(--text-primary);
+            }
+        }
+
+        .year-btn:focus-visible {
+            outline: 2px solid #818cf8;
+            outline-offset: 2px;
+        }
+
+        .year-btn[aria-pressed="true"],
         .year-btn.active {
             background: var(--accent-brand);
             border-color: var(--accent-brand);
             color: #ffffff;
             box-shadow: 0 0 15px rgba(99, 102, 241, 0.4);
+        }
+
+        .year-btn.is-rolling[aria-pressed="true"],
+        .year-btn.is-rolling.active {
+            background: linear-gradient(135deg, #6366f1, #0ea5e9);
+            border-color: #38bdf8;
+            box-shadow: 0 0 15px rgba(56, 189, 248, 0.35);
+        }
+
+        .year-btn-check {
+            font-size: 0.78rem;
+            line-height: 1;
+            opacity: 0.95;
+        }
+
+        .year-btn.is-multi[aria-pressed="true"] {
+            padding-inline: 12px 14px;
+        }
+
+        @media (forced-colors: active) {
+            .year-btn[aria-pressed="true"],
+            .year-btn.active {
+                background: Highlight;
+                color: HighlightText;
+                border-color: Highlight;
+            }
+
+            .year-selector-sep {
+                border-inline-start-color: ButtonText;
+            }
+        }
+
+        .partial-sync-notice {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            padding: 0.75rem 1rem;
+            margin-bottom: 1rem;
+            border-radius: 12px;
+            border: 1px solid rgba(245, 158, 11, 0.35);
+            background: rgba(245, 158, 11, 0.08);
+            color: #fde68a;
+            font-size: 0.85rem;
+            line-height: 1.4;
+        }
+
+        .partial-sync-notice-btn {
+            background: rgba(245, 158, 11, 0.16);
+            border: 1px solid rgba(245, 158, 11, 0.45);
+            color: #fef3c7;
+            padding: 6px 12px;
+            border-radius: 8px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+
+        @media (hover: hover) {
+            .partial-sync-notice-btn:hover {
+                background: rgba(245, 158, 11, 0.25);
+            }
+        }
+
+        .period-drilldown-mode .year-chips-row,
+        .period-drilldown-mode .col-delta,
+        .period-drilldown-mode #prevYearBtn,
+        .period-drilldown-mode #nextYearBtn {
+            display: none !important;
         }
 
         .action-group {
@@ -1190,6 +1294,11 @@
         .kpi-grid.kpi-grid-8 {
             grid-template-columns: repeat(4, minmax(0, 1fr));
             gap: 12px;
+        }
+
+        .kpi-grid.kpi-grid-3 {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 14px;
         }
 
         .kpi-grid.kpi-grid-8 .kpi-card {
@@ -2756,9 +2865,15 @@
                 gap: 6px;
             }
 
+            .filter-pill-group {
+                gap: 6px;
+            }
+
             .year-btn {
                 padding: 6px 12px;
                 font-size: 0.82rem;
+                min-block-size: 32px;
+                min-inline-size: 40px;
             }
 
             .action-group {
@@ -2778,10 +2893,15 @@
             }
 
             .kpi-grid,
-            .kpi-grid.kpi-grid-8 {
+            .kpi-grid.kpi-grid-8,
+            .kpi-grid.kpi-grid-3 {
                 grid-template-columns: repeat(2, minmax(0, 1fr));
                 gap: 10px;
                 margin-bottom: 1.5rem;
+            }
+
+            .kpi-grid.kpi-grid-3 > .kpi-card:last-child {
+                grid-column: 1 / -1;
             }
 
             .de-tax-compare-grid {
@@ -3425,7 +3545,7 @@
     <main class="container">
         <!-- Controls Bar -->
         <section class="controls-bar">
-            <div class="year-selector" id="yearSelector">
+            <div class="year-selector" id="yearSelector" role="toolbar" focusgroup="toolbar wrap" aria-label="Spending timeframe filter" aria-controls="contentArea">
                 <!-- Year pills populated by JS -->
             </div>
             <div class="action-group" id="taxSimActionGroup" style="display: none;">
@@ -3514,7 +3634,10 @@
             setTaxKpiExpandedPref(willExpand);
         }
         let currentYear = CURRENT_CALENDAR_YEAR;
+        let selectionMode = 'years'; // 'years' | 'last12m'
+        let selectedYears = [CURRENT_CALENDAR_YEAR]; // sorted descending
         let availableYears = [...DEFAULT_YEARS];
+        let toolbarRovingInitialized = false;
         let reportData = null;
         let currentUsTaxEstimate = null;
         let currentDeTaxEstimate = null;
@@ -3898,7 +4021,7 @@
             }
 
             renderYearSelector();
-            await loadReport(currentYear);
+            await loadActiveView();
 
             // Unified passive rAF-throttled resize listener for all ECharts instances
             let resizeRaf = null;
@@ -3913,26 +4036,564 @@
             }, { passive: true });
         }
 
-        // Render Year Selector Tabs
+        // Timeframe helpers for Single-Year, Multi-Year & Last 12M views
+        function getLast12MonthKeys(referenceDate = new Date()) {
+            const endIdx = referenceDate.getFullYear() * 12 + referenceDate.getMonth();
+            const keys = [];
+            for (let offset = 11; offset >= 0; offset--) {
+                const idx = endIdx - offset;
+                const y = Math.floor(idx / 12);
+                const m = (idx % 12) + 1;
+                keys.push(`${y}-${String(m).padStart(2, '0')}`);
+            }
+            return keys;
+        }
+
+        function getViewMode() {
+            if (selectionMode === 'last12m') return 'last12m';
+            return selectedYears.length > 1 ? 'multi' : 'single';
+        }
+
+        function getActiveConstituentYears() {
+            if (selectionMode === 'last12m') {
+                const keys = getLast12MonthKeys();
+                return [...new Set(keys.map(k => parseInt(k.slice(0, 4), 10)))].sort((a, b) => b - a);
+            }
+            return [...selectedYears].sort((a, b) => b - a);
+        }
+
+        function formatMonthShortLabel(monthKey, includeYear = false) {
+            if (!monthKey || typeof monthKey !== 'string' || monthKey.length < 7) return String(monthKey || '');
+            const yStr = monthKey.slice(2, 4);
+            const mNum = parseInt(monthKey.slice(5, 7), 10);
+            const shortName = MONTH_SHORT_NAMES[mNum] || monthKey;
+            return includeYear ? `${shortName} '${yStr}` : shortName;
+        }
+
+        function formatSelectedYearsLabel(years) {
+            const sortedAsc = [...new Set(years.map(Number).filter(n => !Number.isNaN(n)))].sort((a, b) => a - b);
+            if (sortedAsc.length === 0) return '';
+            if (sortedAsc.length === 1) return String(sortedAsc[0]);
+            const isContiguous = sortedAsc.every((y, i) => i === 0 || y === sortedAsc[i - 1] + 1);
+            if (isContiguous) {
+                return `${sortedAsc[0]}–${sortedAsc[sortedAsc.length - 1]}`;
+            }
+            return sortedAsc.join(', ');
+        }
+
+        function getOldestSyncedAt(reports) {
+            let oldestMs = Infinity;
+            let oldestIso = null;
+            let oldestYear = null;
+            for (const r of reports) {
+                if (!r || r.status !== 'ok') continue;
+                const iso = getReportSyncedAt(r);
+                if (!iso) continue;
+                const ms = Date.parse(iso);
+                if (!Number.isNaN(ms) && ms < oldestMs) {
+                    oldestMs = ms;
+                    oldestIso = iso;
+                    oldestYear = Number(r.year) || null;
+                }
+            }
+            return { syncedAt: oldestIso, year: oldestYear };
+        }
+
+        function computeCompletedMonthsAvg(monthly) {
+            const months = Object.keys(monthly || {}).sort();
+            const now = new Date();
+            const currentMonthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+            const completedMonths = months.filter(m => m < currentMonthPrefix);
+            if (completedMonths.length === 0) {
+                return { completedMonths: [], avgSpend: null, totalCompletedSpend: 0 };
+            }
+            const totalCompletedSpend = completedMonths.reduce((acc, m) => acc + Number(monthly[m] || 0), 0);
+            return {
+                completedMonths,
+                avgSpend: totalCompletedSpend / completedMonths.length,
+                totalCompletedSpend
+            };
+        }
+
+        function ensureToolbarRovingFallback(bar) {
+            if (!bar || toolbarRovingInitialized || ('focusGroup' in HTMLElement.prototype)) return;
+            toolbarRovingInitialized = true;
+            bar.addEventListener('focusin', ({ target }) => {
+                const items = Array.from(bar.querySelectorAll('button'));
+                if (items.includes(target)) {
+                    items.forEach(b => { b.tabIndex = (b === target) ? 0 : -1; });
+                }
+            });
+            bar.addEventListener('keydown', (e) => {
+                const items = Array.from(bar.querySelectorAll('button'));
+                if (items.length === 0) return;
+                const activeIdx = items.indexOf(document.activeElement);
+                if (activeIdx === -1) return;
+                const rtl = getComputedStyle(bar).direction === 'rtl';
+                const steps = { ArrowRight: rtl ? -1 : 1, ArrowLeft: rtl ? 1 : -1 };
+                let nextIdx = null;
+                if (Object.prototype.hasOwnProperty.call(steps, e.key)) {
+                    nextIdx = (activeIdx + steps[e.key] + items.length) % items.length;
+                } else if (e.key === 'Home') {
+                    nextIdx = 0;
+                } else if (e.key === 'End') {
+                    nextIdx = items.length - 1;
+                }
+                if (nextIdx !== null) {
+                    e.preventDefault();
+                    items.forEach((b, i) => { b.tabIndex = (i === nextIdx) ? 0 : -1; });
+                    items[nextIdx].focus();
+                }
+            });
+        }
+
+        // Render Year Selector Toolbar (Last 12M + Multi-Toggle Years)
         function renderYearSelector() {
             const container = document.getElementById('yearSelector');
+            if (!container) return;
+            const prevFocusKey = document.activeElement && container.contains(document.activeElement)
+                ? document.activeElement.dataset.filterKey
+                : null;
             container.innerHTML = '';
-            const frag = document.createDocumentFragment();
+
+            const isLast12m = (selectionMode === 'last12m');
+            const isMulti = (selectionMode === 'years' && selectedYears.length > 1);
+
+            const rollingGroup = document.createElement('div');
+            rollingGroup.className = 'filter-pill-group';
+            rollingGroup.setAttribute('role', 'group');
+            rollingGroup.setAttribute('aria-label', 'Rolling timeframe');
+
+            const last12Btn = document.createElement('button');
+            last12Btn.type = 'button';
+            last12Btn.className = `year-btn is-rolling${isLast12m ? ' active' : ''}`;
+            last12Btn.dataset.filterKey = 'last12m';
+            last12Btn.setAttribute('aria-pressed', isLast12m ? 'true' : 'false');
+            last12Btn.title = 'Trailing 12 months including current month';
+            last12Btn.textContent = 'Last 12M';
+            last12Btn.onclick = () => selectLast12Months();
+            rollingGroup.appendChild(last12Btn);
+
+            const sep = document.createElement('span');
+            sep.className = 'year-selector-sep';
+            sep.setAttribute('role', 'separator');
+            sep.setAttribute('aria-orientation', 'vertical');
+
+            const yearsGroup = document.createElement('div');
+            yearsGroup.className = 'filter-pill-group';
+            yearsGroup.setAttribute('role', 'group');
+            yearsGroup.setAttribute('aria-label', 'Calendar years');
+
             availableYears.forEach(year => {
+                const isSelected = (!isLast12m && selectedYears.includes(year));
                 const btn = document.createElement('button');
-                btn.className = `year-btn ${year === currentYear ? 'active' : ''}`;
-                btn.textContent = year;
-                btn.onclick = () => switchYear(year);
-                frag.appendChild(btn);
+                btn.type = 'button';
+                btn.dataset.filterKey = String(year);
+                btn.className = `year-btn${isSelected ? ' active' : ''}${isMulti && isSelected ? ' is-multi' : ''}`;
+                btn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+                if (isMulti && isSelected) {
+                    btn.innerHTML = `<span class="year-btn-check" aria-hidden="true">✓</span><span>${year}</span>`;
+                } else {
+                    btn.textContent = String(year);
+                }
+                btn.title = isLast12m
+                    ? `Show ${year}`
+                    : (isSelected && selectedYears.length > 1 ? `Remove ${year} from selection` : (isSelected ? `Showing ${year}` : `Add ${year} to selection`));
+                btn.onclick = () => toggleYearSelection(year);
+                yearsGroup.appendChild(btn);
             });
-            container.appendChild(frag);
+
+            container.appendChild(rollingGroup);
+            container.appendChild(sep);
+            container.appendChild(yearsGroup);
+
+            if (!('focusGroup' in HTMLElement.prototype)) {
+                ensureToolbarRovingFallback(container);
+                const items = Array.from(container.querySelectorAll('button'));
+                let focusIdx = prevFocusKey ? items.findIndex(b => b.dataset.filterKey === prevFocusKey) : 0;
+                if (focusIdx < 0) focusIdx = 0;
+                items.forEach((b, i) => { b.tabIndex = (i === focusIdx) ? 0 : -1; });
+            }
+            if (prevFocusKey) {
+                const restored = Array.from(container.querySelectorAll('button')).find(b => b.dataset.filterKey === prevFocusKey);
+                if (restored) restored.focus();
+            }
+        }
+
+        async function selectLast12Months() {
+            if (selectionMode === 'last12m') return;
+            selectionMode = 'last12m';
+            currentYear = CURRENT_CALENDAR_YEAR;
+            renderYearSelector();
+            await loadActiveView();
+        }
+
+        async function toggleYearSelection(year) {
+            if (selectionMode === 'last12m') {
+                selectionMode = 'years';
+                selectedYears = [year];
+            } else if (selectedYears.includes(year)) {
+                if (selectedYears.length <= 1) return; // keep at least one year selected
+                selectedYears = selectedYears.filter(y => y !== year).sort((a, b) => b - a);
+            } else {
+                selectedYears = [...selectedYears, year].sort((a, b) => b - a);
+            }
+            currentYear = selectedYears[0];
+            renderYearSelector();
+            await loadActiveView();
         }
 
         async function switchYear(year) {
-            if (year === currentYear) return;
+            if (selectionMode === 'years' && selectedYears.length === 1 && selectedYears[0] === year) return;
+            selectionMode = 'years';
+            selectedYears = [year];
             currentYear = year;
             renderYearSelector();
-            await loadReport(year);
+            await loadActiveView();
+        }
+
+        async function fetchYearReport(year, { force = false } = {}) {
+            if (!force && cachedAnnualReports[year] && cachedAnnualReports[year].status === 'ok') {
+                return cachedAnnualReports[year];
+            }
+            const res = await fetch(`/api/spending?year=${year}`);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const data = await res.json();
+            if (data.status === 'ok') {
+                cachedAnnualReports[year] = data;
+                mergeReportCategoryMetadata(data);
+            } else {
+                delete cachedAnnualReports[year];
+            }
+            return data;
+        }
+
+        function mergeCcFeesVsBenefits(okReports) {
+            const withCc = okReports.filter(r => r && r.summary && r.summary.cc_fees_vs_benefits);
+            if (withCc.length === 0) return null;
+
+            const cardMap = {};
+            withCc.forEach(r => {
+                const cards = Array.isArray(r.summary.cc_fees_vs_benefits.cards)
+                    ? r.summary.cc_fees_vs_benefits.cards
+                    : [];
+                cards.forEach(card => {
+                    const key = String(card.account_id || card.account_name || 'unknown');
+                    if (!cardMap[key]) {
+                        cardMap[key] = {
+                            account_id: String(card.account_id || ''),
+                            account_name: card.account_name || 'Unknown Credit Card',
+                            mask: card.mask || '',
+                            institution: card.institution || '',
+                            annual_fees: 0,
+                            benefits: 0,
+                            fee_count: 0,
+                            benefit_count: 0
+                        };
+                    }
+                    cardMap[key].annual_fees += Number(card.annual_fees || 0);
+                    cardMap[key].benefits += Number(card.benefits || 0);
+                    cardMap[key].fee_count += Number(card.fee_count || 0);
+                    cardMap[key].benefit_count += Number(card.benefit_count || 0);
+                });
+            });
+
+            const cards = Object.values(cardMap).map(c => ({
+                ...c,
+                annual_fees: Math.round(c.annual_fees * 100) / 100,
+                benefits: Math.round(c.benefits * 100) / 100,
+                net_value: Math.round((c.benefits - c.annual_fees) * 100) / 100
+            }));
+            cards.sort((a, b) => (b.annual_fees - a.annual_fees) || (b.net_value - a.net_value));
+
+            const totalFees = Math.round(cards.reduce((s, c) => s + c.annual_fees, 0) * 100) / 100;
+            const totalBenefits = Math.round(cards.reduce((s, c) => s + c.benefits, 0) * 100) / 100;
+            const totalNet = Math.round((totalBenefits - totalFees) * 100) / 100;
+            const feeCount = cards.reduce((s, c) => s + c.fee_count, 0);
+            const benefitCount = cards.reduce((s, c) => s + c.benefit_count, 0);
+
+            return {
+                cards,
+                totals: {
+                    annual_fees: totalFees,
+                    benefits: totalBenefits,
+                    net_value: totalNet,
+                    fee_count: feeCount,
+                    benefit_count: benefitCount,
+                    card_count: cards.length
+                }
+            };
+        }
+
+        function buildMultiYearReport(okReports, requestedYears, missingYears) {
+            let totalExpense = 0;
+            let totalIncome = 0;
+            const categoryGroups = {};
+            const categories = {};
+            const monthlySpending = {};
+            const monthlyCategoryGroups = {};
+            const monthlyCategories = {};
+
+            const orderedReports = [...okReports].sort((a, b) => Number(a.year) - Number(b.year));
+            orderedReports.forEach(r => {
+                const sum = r.summary || {};
+                totalExpense += Number(sum.total_expense || 0);
+                totalIncome += Number(sum.total_income || 0);
+
+                Object.entries(r.category_groups || {}).forEach(([k, v]) => {
+                    categoryGroups[k] = (categoryGroups[k] || 0) + Number(v || 0);
+                });
+                Object.entries(r.categories || {}).forEach(([k, v]) => {
+                    categories[k] = (categories[k] || 0) + Number(v || 0);
+                });
+                Object.entries(r.monthly_spending || {}).forEach(([m, v]) => {
+                    monthlySpending[m] = Number(v || 0);
+                });
+                Object.entries(r.monthly_category_groups || {}).forEach(([m, grpObj]) => {
+                    monthlyCategoryGroups[m] = Object.assign({}, monthlyCategoryGroups[m] || {}, grpObj);
+                });
+                Object.entries(r.monthly_categories || {}).forEach(([m, catObj]) => {
+                    monthlyCategories[m] = Object.assign({}, monthlyCategories[m] || {}, catObj);
+                });
+            });
+
+            const netSavings = totalIncome - totalExpense;
+            const savingsRate = totalIncome > 0 ? (netSavings / totalIncome) : 0;
+            const oldest = getOldestSyncedAt(okReports);
+            const ccCombined = mergeCcFeesVsBenefits(okReports);
+            const activeYears = orderedReports.map(r => Number(r.year));
+
+            return {
+                status: 'ok',
+                year: Math.max(...requestedYears),
+                summary: {
+                    total_expense: totalExpense,
+                    total_income: totalIncome,
+                    net_savings: netSavings,
+                    savings_rate: savingsRate,
+                    cc_fees_vs_benefits: ccCombined
+                },
+                category_groups: categoryGroups,
+                categories,
+                monthly_spending: monthlySpending,
+                monthly_category_groups: monthlyCategoryGroups,
+                monthly_categories: monthlyCategories,
+                last_synced_at: oldest.syncedAt,
+                updated_at: oldest.syncedAt,
+                _viewMode: 'multi',
+                _selectedYears: requestedYears,
+                _activeYears: activeYears,
+                _missingYears: missingYears,
+                _periodLabel: formatSelectedYearsLabel(activeYears.length > 0 ? activeYears : requestedYears),
+                _rangeLabel: '',
+                _hasMonthlyIncome: true,
+                _yearsMissingMonthlyIncome: [],
+                _freshnessYear: oldest.year || Math.max(...requestedYears)
+            };
+        }
+
+        function buildLast12MonthsReport(okReports, monthKeys, missingYears) {
+            const rawMonthlySpending = {};
+            const rawMonthlyGroups = {};
+            const rawMonthlyCats = {};
+            const rawMonthlyIncome = {};
+            const okYears = new Set();
+            const yearsMissingMonthlyIncome = [];
+
+            okReports.forEach(r => {
+                const yr = Number(r.year);
+                okYears.add(yr);
+                Object.entries(r.monthly_spending || {}).forEach(([m, v]) => {
+                    rawMonthlySpending[m] = Number(v || 0);
+                });
+                Object.entries(r.monthly_category_groups || {}).forEach(([m, grpObj]) => {
+                    rawMonthlyGroups[m] = grpObj;
+                });
+                Object.entries(r.monthly_categories || {}).forEach(([m, catObj]) => {
+                    rawMonthlyCats[m] = catObj;
+                });
+                const sum = r.summary || {};
+                if (sum.monthly_income && typeof sum.monthly_income === 'object') {
+                    Object.entries(sum.monthly_income).forEach(([m, v]) => {
+                        rawMonthlyIncome[m] = Number(v || 0);
+                    });
+                } else {
+                    yearsMissingMonthlyIncome.push(yr);
+                }
+            });
+
+            const now = new Date();
+            const currentMonthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+            const monthlySpending = {};
+            const monthlyCategoryGroups = {};
+            const monthlyCategories = {};
+            const categoryGroups = {};
+            const categories = {};
+            let totalExpense = 0;
+            let totalIncome = 0;
+
+            const hasMonthlyIncome = (okReports.length > 0 && yearsMissingMonthlyIncome.length === 0);
+
+            monthKeys.forEach(m => {
+                const yr = parseInt(m.slice(0, 4), 10);
+                const hasSpend = Object.prototype.hasOwnProperty.call(rawMonthlySpending, m);
+                if (hasSpend) {
+                    const val = rawMonthlySpending[m];
+                    monthlySpending[m] = val;
+                    totalExpense += val;
+                } else if (m === currentMonthPrefix && okYears.has(yr)) {
+                    // Always show the current in-progress month bar so it grows as the month progresses
+                    monthlySpending[m] = 0;
+                }
+                if (rawMonthlyGroups[m]) {
+                    monthlyCategoryGroups[m] = rawMonthlyGroups[m];
+                    Object.entries(rawMonthlyGroups[m]).forEach(([k, v]) => {
+                        categoryGroups[k] = (categoryGroups[k] || 0) + Number(v || 0);
+                    });
+                }
+                if (rawMonthlyCats[m]) {
+                    monthlyCategories[m] = rawMonthlyCats[m];
+                    Object.entries(rawMonthlyCats[m]).forEach(([k, v]) => {
+                        categories[k] = (categories[k] || 0) + Number(v || 0);
+                    });
+                }
+                if (hasMonthlyIncome && Object.prototype.hasOwnProperty.call(rawMonthlyIncome, m)) {
+                    totalIncome += rawMonthlyIncome[m];
+                }
+            });
+
+            const netSavings = totalIncome - totalExpense;
+            const savingsRate = (hasMonthlyIncome && totalIncome > 0) ? (netSavings / totalIncome) : 0;
+            const oldest = getOldestSyncedAt(okReports);
+            const rangeLabel = `${formatMonthShortLabel(monthKeys[0], true)} – ${formatMonthShortLabel(monthKeys[monthKeys.length - 1], true)}`;
+
+            return {
+                status: 'ok',
+                year: CURRENT_CALENDAR_YEAR,
+                summary: {
+                    total_expense: totalExpense,
+                    total_income: hasMonthlyIncome ? totalIncome : null,
+                    net_savings: hasMonthlyIncome ? netSavings : null,
+                    savings_rate: hasMonthlyIncome ? savingsRate : null
+                },
+                category_groups: categoryGroups,
+                categories,
+                monthly_spending: monthlySpending,
+                monthly_category_groups: monthlyCategoryGroups,
+                monthly_categories: monthlyCategories,
+                last_synced_at: oldest.syncedAt,
+                updated_at: oldest.syncedAt,
+                _viewMode: 'last12m',
+                _monthKeys: monthKeys,
+                _missingYears: missingYears,
+                _periodLabel: 'Last 12 Months',
+                _rangeLabel: rangeLabel,
+                _hasMonthlyIncome: hasMonthlyIncome,
+                _yearsMissingMonthlyIncome: [...new Set(yearsMissingMonthlyIncome)].sort((a, b) => b - a),
+                _freshnessYear: oldest.year || CURRENT_CALENDAR_YEAR
+            };
+        }
+
+        async function loadActiveView() {
+            const mode = getViewMode();
+            if (mode === 'single') {
+                await loadReport(selectedYears[0]);
+                return;
+            }
+
+            const thisLoadId = ++activeLoadId;
+            const contentArea = document.getElementById('contentArea');
+            const constituentYears = getActiveConstituentYears();
+            const label = mode === 'last12m'
+                ? 'Last 12 Months'
+                : formatSelectedYearsLabel(constituentYears);
+
+            contentArea.innerHTML = `
+                <div class="empty-state">
+                    <div class="spinner" style="width:36px; height:36px; border-width:3px; margin-bottom:1rem;"></div>
+                    <div class="empty-title">Loading Spending Report for ${escHtml(label)}...</div>
+                </div>
+            `;
+
+            try {
+                const results = await Promise.all(
+                    constituentYears.map(async (yr) => {
+                        try {
+                            const data = await fetchYearReport(yr);
+                            return { year: yr, data };
+                        } catch (e) {
+                            console.warn(`Could not fetch report for ${yr}`, e);
+                            return { year: yr, data: null, error: e };
+                        }
+                    })
+                );
+
+                if (thisLoadId !== activeLoadId) return;
+
+                const okReports = [];
+                const missingYears = [];
+                results.forEach(({ year, data }) => {
+                    if (data && data.status === 'ok' && data.summary) {
+                        okReports.push(data);
+                    } else {
+                        missingYears.push(year);
+                    }
+                });
+
+                if (okReports.length === 0) {
+                    const fContainer = document.getElementById('freshnessContainer');
+                    if (fContainer) fContainer.innerHTML = FreshnessPill.unknownHtml();
+                    renderEmptyState(label, constituentYears);
+                    return;
+                }
+
+                // Best-effort prefetch of the year preceding the earliest constituent year for first-month M/M delta
+                const earliestYr = Math.min(...constituentYears);
+                const prevYr = earliestYr - 1;
+                if (prevYr >= 2000 && cachedAnnualReports[prevYr] === undefined) {
+                    try {
+                        const prevData = await fetchYearReport(prevYr);
+                        if (prevData && prevData.status === 'ok') {
+                            cachedPrevYearData = prevData;
+                        }
+                    } catch (_) {
+                        // optional prefetch
+                    }
+                } else if (cachedAnnualReports[prevYr] && cachedAnnualReports[prevYr].status === 'ok') {
+                    cachedPrevYearData = cachedAnnualReports[prevYr];
+                }
+
+                if (thisLoadId !== activeLoadId) return;
+
+                const combined = mode === 'last12m'
+                    ? buildLast12MonthsReport(okReports, getLast12MonthKeys(), missingYears)
+                    : buildMultiYearReport(okReports, constituentYears, missingYears);
+
+                reportData = combined;
+                const freshness = getFreshnessDetails(getReportSyncedAt(combined), combined._freshnessYear || CURRENT_CALENDAR_YEAR);
+                const fContainer = document.getElementById('freshnessContainer');
+                if (fContainer) fContainer.innerHTML = freshness.pillHtml;
+
+                const syncingYear = okReports.find(r => r.sync_status === 'syncing');
+                if (syncingYear) {
+                    setSyncingState(true);
+                    startPolling(Number(syncingYear.year));
+                } else {
+                    setSyncingState(false);
+                }
+
+                await renderDashboard(combined, cachedPrevYearData);
+            } catch (err) {
+                if (thisLoadId !== activeLoadId) return;
+                contentArea.innerHTML = `
+                    <div class="empty-state">
+                        <div class="empty-icon">⚠️</div>
+                        <div class="empty-title">Error Loading Report</div>
+                        <div class="empty-desc">${escHtml(err.message)}</div>
+                        <button class="recalc-btn" style="margin:0 auto;" onclick="loadActiveView()">Try Again</button>
+                    </div>
+                `;
+            }
         }
 
         // Load Report for Year
@@ -4023,19 +4684,24 @@
         }
 
         // Render Empty State
-        function renderEmptyState(year) {
+        function renderEmptyState(yearLabel, yearsToRefresh = null) {
             const taxSimGroup = document.getElementById('taxSimActionGroup');
             if (taxSimGroup) taxSimGroup.style.display = 'none';
             closeTaxSimModal();
+            const targetYears = Array.isArray(yearsToRefresh) && yearsToRefresh.length > 0
+                ? yearsToRefresh
+                : getActiveConstituentYears();
+            const safeLabel = escHtml(String(yearLabel));
+            const refreshArg = `[${targetYears.map(Number).filter(n => !Number.isNaN(n)).join(',')}]`;
             const contentArea = document.getElementById('contentArea');
             contentArea.innerHTML = `
                 <div class="empty-state">
                     <div class="empty-icon">📊</div>
-                    <div class="empty-title">No Report Calculated for ${year}</div>
+                    <div class="empty-title">No Report Calculated for ${safeLabel}</div>
                     <div class="empty-desc">Click below to fetch and analyze your transactions from Monarch Money in read-only mode.</div>
-                    <button id="emptyRecalcBtn" class="recalc-btn" style="margin: 0 auto; font-size:1rem; padding: 12px 24px;" onclick="triggerRecalculate()">
+                    <button id="emptyRecalcBtn" class="recalc-btn" style="margin: 0 auto; font-size:1rem; padding: 12px 24px;" onclick="startMultiYearRefresh(${refreshArg})">
                         <span>🔄</span>
-                        <span>Calculate ${year} Spending</span>
+                        <span>Calculate ${safeLabel} Spending</span>
                     </button>
                 </div>
             `;
@@ -4048,20 +4714,25 @@
             closeCombinedTaxModal();
             closeDeGkvModal();
             closeTaxSimModal();
+            const viewMode = data._viewMode || 'single';
+            const isSingleYear = (viewMode === 'single');
+            const isLast12m = (viewMode === 'last12m');
+            const isMulti = (viewMode === 'multi');
             const sum = data.summary || {};
             const monthly = data.monthly_spending || {};
 
-            const totalExpense = sum.total_expense || 0;
-            const totalIncome = sum.total_income || 0;
-            const netSavings = sum.net_savings || 0;
-            const savingsRate = (sum.savings_rate || 0) * 100;
+            const totalExpense = Number(sum.total_expense || 0);
+            const hasIncome = isLast12m ? Boolean(data._hasMonthlyIncome) : true;
+            const totalIncome = hasIncome ? Number(sum.total_income || 0) : 0;
+            const netSavings = hasIncome ? Number(sum.net_savings || 0) : 0;
+            const savingsRate = hasIncome ? ((Number(sum.savings_rate || 0)) * 100) : 0;
             const hasTaxable = sum.taxable_earnings != null;
             const taxableEarnings = hasTaxable ? sum.taxable_earnings : 0;
             const hasDeTaxable = sum.de_taxable_income != null;
             const deTaxableIncome = hasDeTaxable ? sum.de_taxable_income : 0;
 
             const reportYear = Number(data.year || currentYear);
-            const showDeCards = reportYear >= DE_TAX_MIN_YEAR;
+            const showDeCards = isSingleYear && reportYear >= DE_TAX_MIN_YEAR;
             const usTax = showDeCards ? (data.us_tax_estimate || null) : null;
             const deTax = showDeCards ? (data.de_tax_estimate || null) : null;
             const combinedTax = showDeCards ? (data.combined_tax_summary || null) : null;
@@ -4125,12 +4796,22 @@
                 }
             }
 
-            const annualNetCardHtml = `
+            let annualNetCardHtml = '';
+            if (isSingleYear || hasIncome) {
+                const netCardTitle = isLast12m
+                    ? `Last 12M Net Cash Flow · ${escHtml(data._rangeLabel || '')}`
+                    : (isMulti
+                        ? `Combined Net Cash Flow · ${escHtml(data._periodLabel || '')}`
+                        : `${showDeCards ? 'Estimated Annual Net' : 'Annual Net Cash Flow'} · ${reportYear}`);
+                const resultLabelText = isSingleYear
+                    ? annualNetResultLabel
+                    : ((netState === 'gain' ? 'Net Gain' : (netState === 'loss' ? 'Net Loss' : 'Net Cash Flow')) + annualNetPctSuffix);
+                annualNetCardHtml = `
                 <article class="annual-net-card is-${netState}" id="annualNetCard" aria-label="Estimated Annual Net Summary">
                     <header class="annual-net-header">
                         <span class="annual-net-title">
                             <span class="annual-net-dot" aria-hidden="true"></span>
-                            <span>${showDeCards ? 'Estimated Annual Net' : 'Annual Net Cash Flow'} · ${reportYear}</span>
+                            <span>${netCardTitle}</span>
                         </span>
                     </header>
                     <div class="annual-net-equation${showDeCards ? '' : ' is-simplified'}">
@@ -4151,12 +4832,13 @@
                         <span class="annual-net-op is-equals" aria-hidden="true">=</span>
                         <div class="annual-net-term annual-net-result">
                             <div class="annual-net-term-meta">
-                                <span class="annual-net-term-label">${annualNetResultLabel}</span>${annualNetSubHtml}
+                                <span class="annual-net-term-label">${resultLabelText}</span>${annualNetSubHtml}
                             </div>
                             <span class="annual-net-term-val val-${netState}">${formattedAnnualNet}</span>
                         </div>
                     </div>
                 </article>`;
+            }
 
             let usTaxCardHtml = '';
             let deTaxCardHtml = '';
@@ -4327,10 +5009,34 @@
                     </div>
                 </div>` : '';
 
-            const contentArea = document.getElementById('contentArea');
-            contentArea.innerHTML = `
-                ${annualNetCardHtml}
-                <!-- KPI Grid -->
+            // Build partial-sync notice for missing years or unrefreshed monthly income in Last 12M mode
+            let partialNoticeHtml = '';
+            const missingYearsList = Array.isArray(data._missingYears) ? data._missingYears : [];
+            const missingIncomeYears = (isLast12m && !data._hasMonthlyIncome && Array.isArray(data._yearsMissingMonthlyIncome))
+                ? data._yearsMissingMonthlyIncome
+                : [];
+            if (!isSingleYear && (missingYearsList.length > 0 || missingIncomeYears.length > 0)) {
+                const yearsToRefresh = [...new Set([...missingYearsList, ...missingIncomeYears])].sort((a, b) => b - a);
+                const msgParts = [];
+                if (missingYearsList.length > 0) {
+                    msgParts.push(`Data for ${missingYearsList.join(', ')} hasn't been calculated yet.`);
+                }
+                if (missingIncomeYears.length > 0) {
+                    msgParts.push(`Refresh ${missingIncomeYears.join(', ')} to load monthly income &amp; savings rate for Last 12M.`);
+                }
+                partialNoticeHtml = `
+                <div class="partial-sync-notice" role="status">
+                    <span>ℹ️ ${msgParts.join(' ')}</span>
+                    <button type="button" class="partial-sync-notice-btn" onclick="startMultiYearRefresh([${yearsToRefresh.join(',')}])">
+                        🔄 Refresh ${escHtml(yearsToRefresh.join(', '))}
+                    </button>
+                </div>`;
+            }
+
+            // Build KPI Grid HTML (4 cards in single year, 3 cards in multi-year / Last 12M)
+            let kpiGridHtml = '';
+            if (isSingleYear) {
+                kpiGridHtml = `
                 <div class="kpi-grid${showDeCards ? ' kpi-grid-8 kpi-grid-has-taxes' : ''}">
                     <div class="kpi-card" style="--card-accent: #f43f5e;">
                         <div class="kpi-label">Total Spending (Net)</div>
@@ -4352,7 +5058,61 @@
                         <div class="kpi-value" style="color: #93c5fd;">${formatCurrency(deTaxableIncome)}</div>
                         <div class="kpi-sub">${hasDeTaxable ? (Number(sum.de_taxable_income_breakdown?.wages_bonus || 0) > 0 ? 'Dividends, cap. gains & DE wages' : 'Only dividends & capital gains') : 'Needs recalculation'}</div>
                     </div>
-                </div>
+                </div>`;
+            } else {
+                const { completedMonths, avgSpend } = computeCompletedMonthsAvg(monthly);
+                const avgSubText = completedMonths.length > 0
+                    ? `${completedMonths.length} completed month${completedMonths.length === 1 ? '' : 's'} (${formatMonthShortLabel(completedMonths[0], true)}–${formatMonthShortLabel(completedMonths[completedMonths.length - 1], true)})`
+                    : 'No completed months yet';
+                const spendSubText = isLast12m
+                    ? escHtml(data._rangeLabel || 'Trailing 12 months')
+                    : `${escHtml(data._periodLabel || '')} combined · Excl. transfers`;
+                const incomeCardBody = hasIncome
+                    ? `<div class="kpi-value" style="color: #6ee7b7;">${formatCurrency(totalIncome)}</div>
+                       <div class="kpi-sub">Savings Rate: ${formatCurrency(netSavings)} (${savingsRate.toFixed(1)}%)</div>`
+                    : `<div class="kpi-value" style="color: var(--text-muted);">—</div>
+                       <div class="kpi-sub">Refresh to load 12M income</div>`;
+                kpiGridHtml = `
+                <div class="kpi-grid kpi-grid-3">
+                    <div class="kpi-card" style="--card-accent: #f43f5e;">
+                        <div class="kpi-label">Total Spending (Net)</div>
+                        <div class="kpi-value" style="color: #fda4af;">${formatCurrency(totalExpense)}</div>
+                        <div class="kpi-sub">${spendSubText}</div>
+                    </div>
+                    <div class="kpi-card" style="--card-accent: #10b981;">
+                        <div class="kpi-label">Total Income</div>
+                        ${incomeCardBody}
+                    </div>
+                    <div class="kpi-card" style="--card-accent: #f59e0b;">
+                        <div class="kpi-label">Monthly Average</div>
+                        <div class="kpi-value" style="color: #fcd34d;">${avgSpend !== null ? formatCurrency(avgSpend) : '—'}</div>
+                        <div class="kpi-sub">${escHtml(avgSubText)}</div>
+                    </div>
+                </div>`;
+            }
+
+            const ccSectionHtml = isLast12m ? '' : `
+                <!-- Credit Card Annual Fees vs. Benefits Comparison -->
+                <section class="section-card deferred-table-section" id="ccFeesBenefitsCard">
+                    <div class="drilldown-header">
+                        <div class="drilldown-header-left">
+                            <span class="drilldown-title-full">💳 Credit Card Fees vs. Benefits</span>
+                            <span class="drilldown-title-short">💳 CC Fees vs. Benefits</span>
+                            <span id="ccYearBadge" class="month-active-badge">${isMulti ? escHtml(data._periodLabel || '') : (data.year || currentYear)}</span>
+                        </div>
+                        <div class="drilldown-header-right">
+                            <span id="ccHeaderNetBadge" class="drilldown-total-spend"></span>
+                        </div>
+                    </div>
+                    <div id="ccFeesBenefitsContainer"></div>
+                </section>`;
+
+            const contentArea = document.getElementById('contentArea');
+            contentArea.innerHTML = `
+                ${partialNoticeHtml}
+                ${annualNetCardHtml}
+                <!-- KPI Grid -->
+                ${kpiGridHtml}
                 ${taxKpiSectionHtml}
 
                 <!-- Monthly Spending Trend Chart -->
@@ -4415,14 +5175,14 @@
                     </div>
                 </div>
 
-                <!-- Annual Spending Breakdown & Ranked Categories Section -->
-                <div class="section-card" id="annualCategoryGroupCard">
+                <!-- Annual / Period Spending Breakdown & Ranked Categories Section -->
+                <div class="section-card${isSingleYear ? '' : ' period-drilldown-mode'}" id="annualCategoryGroupCard">
                     <div class="drilldown-header">
                         <div class="drilldown-header-left">
-                            <span class="drilldown-title-full">🏷️ Annual Drill-Down</span>
-                            <span class="drilldown-title-short">🏷️ Annual</span>
-                            <span id="annualYearBadge" class="month-active-badge">${annualSectionYear}</span>
-                            <span id="annualCatGroupSubtitle" class="drilldown-subtitle"></span>
+                            <span class="drilldown-title-full" id="annualDrillDownTitleFull">${isSingleYear ? '🏷️ Annual Drill-Down' : '🏷️ Period Drill-Down'}</span>
+                            <span class="drilldown-title-short" id="annualDrillDownTitleShort">${isSingleYear ? '🏷️ Annual' : '🏷️ Period'}</span>
+                            <span id="annualYearBadge" class="month-active-badge">${isSingleYear ? annualSectionYear : escHtml(data._periodLabel || '')}</span>
+                            <span id="annualCatGroupSubtitle" class="drilldown-subtitle">${isSingleYear ? '' : escHtml(data._rangeLabel || '')}</span>
                         </div>
                         <div class="drilldown-header-right">
                             <button class="nav-month-btn" id="prevYearBtn" onclick="stepAnnualYear(-1)" title="Previous Year">‹</button>
@@ -4432,7 +5192,7 @@
                     </div>
 
                     <!-- Year Chips Carousel -->
-                    <div class="month-chips-wrapper">
+                    <div class="month-chips-wrapper year-chips-row">
                         <div class="month-chips" id="yearChipsContainer"></div>
                     </div>
 
@@ -4441,11 +5201,11 @@
                         <div class="group-list" id="groupListContainer"></div>
                     </div>
 
-                    <!-- Ranked Categories for Selected Year -->
+                    <!-- Ranked Categories for Selected Year / Period -->
                     <div class="deferred-table-section" style="margin-top: 1.75rem; border-top: 1px solid var(--border); padding-top: 1.25rem;">
                         <div class="table-filter-bar" style="margin-bottom: 0.75rem;">
                             <span style="font-size:0.92rem; font-weight:600; color:var(--text-primary);">
-                                🏆 Top Categories in <span id="annualRankedCatsTitle" style="color: #a5b4fc;">${annualSectionYear}</span>
+                                🏆 Top Categories in <span id="annualRankedCatsTitle" style="color: #a5b4fc;">${isSingleYear ? annualSectionYear : escHtml(data._periodLabel || '')}</span>
                             </span>
                             <input type="text" id="categorySearch" class="search-input" style="max-width:220px;" placeholder="Search categories..." oninput="filterCategories()">
                         </div>
@@ -4467,32 +5227,24 @@
                         </div>
                     </div>
                 </div>
-
-                <!-- Credit Card Annual Fees vs. Benefits Comparison -->
-                <section class="section-card deferred-table-section" id="ccFeesBenefitsCard">
-                    <div class="drilldown-header">
-                        <div class="drilldown-header-left">
-                            <span class="drilldown-title-full">💳 Credit Card Fees vs. Benefits</span>
-                            <span class="drilldown-title-short">💳 CC Fees vs. Benefits</span>
-                            <span id="ccYearBadge" class="month-active-badge">${data.year || currentYear}</span>
-                        </div>
-                        <div class="drilldown-header-right">
-                            <span id="ccHeaderNetBadge" class="drilldown-total-spend"></span>
-                        </div>
-                    </div>
-                    <div id="ccFeesBenefitsContainer"></div>
-                </section>
+                ${ccSectionHtml}
             `;
 
             // Render Charts & Monthly Drill-Down
-            renderMonthlyChart(monthly, currentYear);
+            renderMonthlyChart(monthly, data);
             renderMonthlyDrillDown();
 
-            // Render Annual Category Group & Ranked Categories in-place
-            await renderAnnualSection(annualSectionYear);
+            // Render Annual / Period Category Group & Ranked Categories in-place
+            if (isSingleYear) {
+                await renderAnnualSection(annualSectionYear);
+            } else {
+                renderPeriodCategorySection(data);
+            }
 
-            // Render Credit Card Fees vs. Benefits Table
-            renderCcFeesVsBenefitsTable(data);
+            // Render Credit Card Fees vs. Benefits Table (single & multi-year only)
+            if (!isLast12m) {
+                renderCcFeesVsBenefitsTable(data);
+            }
         }
 
         // Helper to retrieve Previous Month data for M/M Comparison
@@ -4503,44 +5255,53 @@
             const [sYearStr, sMonthStr] = selectedMonthKey.split('-');
             const sYear = parseInt(sYearStr, 10);
             const sMonth = parseInt(sMonthStr, 10);
+            const prevYear = sMonth === 1 ? sYear - 1 : sYear;
+            const prevMonthNum = sMonth === 1 ? 12 : sMonth - 1;
+            const prevMonthKey = `${prevYear}-${String(prevMonthNum).padStart(2, '0')}`;
+            const allMonths = Object.keys(reportData.monthly_spending || {});
+            const spansMultipleYears = new Set(allMonths.map(m => m.slice(0, 4))).size > 1;
+            const prevShortName = formatMonthShortLabel(prevMonthKey, prevYear !== sYear || spansMultipleYears);
 
-            let prevMonthKey = null;
-            let prevShortName = '';
             let prevMonthGroups = {};
             let prevMonthCats = {};
             let prevMonthTotalSpend = 0;
             let hasPrevMonth = false;
 
-            if (sMonth > 1) {
-                prevMonthKey = `${sYear}-${String(sMonth - 1).padStart(2, '0')}`;
-                prevShortName = MONTH_SHORT_NAMES[sMonth - 1];
+            const hasInReport =
+                (reportData.monthly_category_groups && Object.prototype.hasOwnProperty.call(reportData.monthly_category_groups, prevMonthKey)) ||
+                (reportData.monthly_spending && Object.prototype.hasOwnProperty.call(reportData.monthly_spending, prevMonthKey));
+
+            if (hasInReport) {
                 if (reportData.monthly_category_groups && reportData.monthly_category_groups[prevMonthKey]) {
                     prevMonthGroups = reportData.monthly_category_groups[prevMonthKey];
-                    hasPrevMonth = true;
-                } else if (reportData.monthly_spending && reportData.monthly_spending[prevMonthKey] !== undefined) {
-                    hasPrevMonth = true;
                 }
                 if (reportData.monthly_categories && reportData.monthly_categories[prevMonthKey]) {
                     prevMonthCats = reportData.monthly_categories[prevMonthKey];
                 }
-                if (reportData.monthly_spending && reportData.monthly_spending[prevMonthKey] !== undefined) {
+                if (reportData.monthly_spending && Object.prototype.hasOwnProperty.call(reportData.monthly_spending, prevMonthKey)) {
                     prevMonthTotalSpend = reportData.monthly_spending[prevMonthKey] || 0;
                 }
-            } else if (sMonth === 1) {
-                // January: compare to December of previous year
-                prevMonthKey = `${sYear - 1}-12`;
-                prevShortName = `Dec ${sYear - 1}`;
-                if (cachedPrevYearData && cachedPrevYearData.monthly_category_groups && cachedPrevYearData.monthly_category_groups[prevMonthKey]) {
-                    prevMonthGroups = cachedPrevYearData.monthly_category_groups[prevMonthKey];
-                    hasPrevMonth = true;
-                } else if (cachedPrevYearData && cachedPrevYearData.monthly_spending && cachedPrevYearData.monthly_spending[prevMonthKey] !== undefined) {
-                    hasPrevMonth = true;
-                }
-                if (cachedPrevYearData && cachedPrevYearData.monthly_categories && cachedPrevYearData.monthly_categories[prevMonthKey]) {
-                    prevMonthCats = cachedPrevYearData.monthly_categories[prevMonthKey];
-                }
-                if (cachedPrevYearData && cachedPrevYearData.monthly_spending && cachedPrevYearData.monthly_spending[prevMonthKey] !== undefined) {
-                    prevMonthTotalSpend = cachedPrevYearData.monthly_spending[prevMonthKey] || 0;
+                hasPrevMonth = true;
+            } else {
+                const fallbackReport = (cachedAnnualReports[prevYear] && cachedAnnualReports[prevYear].status === 'ok')
+                    ? cachedAnnualReports[prevYear]
+                    : cachedPrevYearData;
+                if (fallbackReport) {
+                    const hasInFallback =
+                        (fallbackReport.monthly_category_groups && Object.prototype.hasOwnProperty.call(fallbackReport.monthly_category_groups, prevMonthKey)) ||
+                        (fallbackReport.monthly_spending && Object.prototype.hasOwnProperty.call(fallbackReport.monthly_spending, prevMonthKey));
+                    if (hasInFallback) {
+                        if (fallbackReport.monthly_category_groups && fallbackReport.monthly_category_groups[prevMonthKey]) {
+                            prevMonthGroups = fallbackReport.monthly_category_groups[prevMonthKey];
+                        }
+                        if (fallbackReport.monthly_categories && fallbackReport.monthly_categories[prevMonthKey]) {
+                            prevMonthCats = fallbackReport.monthly_categories[prevMonthKey];
+                        }
+                        if (fallbackReport.monthly_spending && Object.prototype.hasOwnProperty.call(fallbackReport.monthly_spending, prevMonthKey)) {
+                            prevMonthTotalSpend = fallbackReport.monthly_spending[prevMonthKey] || 0;
+                        }
+                        hasPrevMonth = true;
+                    }
                 }
             }
             return { prevMonthKey, prevShortName, prevMonthGroups, prevMonthCats, prevMonthTotalSpend, hasPrevMonth };
@@ -4553,15 +5314,17 @@
             const months = Object.keys(monthlySpending).sort();
             if (months.length === 0) return;
 
-            if (!selectedMonth || !monthlySpending[selectedMonth]) {
+            if (!selectedMonth || !Object.prototype.hasOwnProperty.call(monthlySpending, selectedMonth)) {
                 const now = new Date();
                 const curMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-                if (monthlySpending[curMonthKey]) {
+                if (Object.prototype.hasOwnProperty.call(monthlySpending, curMonthKey)) {
                     selectedMonth = curMonthKey;
                 } else {
                     selectedMonth = months[months.length - 1];
                 }
             }
+
+            const spansMultipleYears = new Set(months.map(m => m.slice(0, 4))).size > 1;
 
             const monthTotalSpend = monthlySpending[selectedMonth] || 0;
             const [sYearStr, sMonthStr] = selectedMonth.split('-');
@@ -4596,11 +5359,10 @@
                 const frag = document.createDocumentFragment();
                 let activeChip = null;
                 months.forEach(m => {
-                    const mNum = parseInt(m.substring(5), 10);
                     const isSelected = (m === selectedMonth);
                     const chip = document.createElement('button');
                     chip.className = `month-chip ${isSelected ? 'active' : ''}`;
-                    chip.textContent = MONTH_SHORT_NAMES[mNum] || m;
+                    chip.textContent = formatMonthShortLabel(m, spansMultipleYears);
                     chip.onclick = () => selectDrillDownMonth(m);
                     frag.appendChild(chip);
                     if (isSelected) activeChip = chip;
@@ -4854,8 +5616,83 @@
             }
         }
 
+        // Render Aggregated Period Category Group & Ranked Categories (Multi-Year / Last 12M)
+        function renderPeriodCategorySection(data) {
+            const cardEl = document.getElementById('annualCategoryGroupCard');
+            if (cardEl) cardEl.classList.add('period-drilldown-mode');
+            const titleFull = document.getElementById('annualDrillDownTitleFull');
+            const titleShort = document.getElementById('annualDrillDownTitleShort');
+            const yearBadgeEl = document.getElementById('annualYearBadge');
+            const subTitleEl = document.getElementById('annualCatGroupSubtitle');
+            const totalEl = document.getElementById('annualSpendTotal');
+            const rankedTitleEl = document.getElementById('annualRankedCatsTitle');
+            const groupContainer = document.getElementById('groupListContainer');
+
+            const periodLabel = data?._periodLabel || '';
+            const rangeLabel = data?._rangeLabel || '';
+            if (titleFull) titleFull.textContent = '🏷️ Period Drill-Down';
+            if (titleShort) titleShort.textContent = '🏷️ Period';
+            if (yearBadgeEl) yearBadgeEl.textContent = periodLabel;
+            if (subTitleEl) subTitleEl.textContent = rangeLabel;
+            if (rankedTitleEl) rankedTitleEl.textContent = periodLabel;
+
+            const sum = data?.summary || {};
+            const totalExpense = Number(sum.total_expense || 0);
+            const catGroups = data?.category_groups || {};
+            const cats = data?.categories || {};
+
+            if (totalEl) totalEl.innerHTML = `<span class="total-prefix">Total: </span>${formatCurrency(totalExpense)}`;
+
+            if (groupContainer) {
+                groupContainer.innerHTML = '';
+                const sortedGroups = Object.entries(catGroups).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+                if (sortedGroups.length === 0) {
+                    groupContainer.innerHTML = '<div style="color:var(--text-muted); padding:1rem;">No category data for this period</div>';
+                    if (groupChart) groupChart.clear();
+                } else {
+                    const frag = document.createDocumentFragment();
+                    sortedGroups.forEach(([name, amt], idx) => {
+                        const isOffset = isExpenseOffsetGroup(name);
+                        const displayAmt = isOffset ? Math.abs(amt) : amt;
+                        const pct = totalExpense > 0 ? (displayAmt / totalExpense) * 100 : 0;
+                        const color = isOffset ? '#10b981' : GROUP_COLORS[idx % GROUP_COLORS.length];
+                        const offsetBadgeHtml = isOffset ? `<span class="cat-offset-badge">Offset</span>` : '';
+                        const amountClass = isOffset ? 'group-amount-val group-amount-offset' : 'group-amount-val';
+
+                        const item = document.createElement('div');
+                        item.className = 'group-item';
+                        item.innerHTML = `
+                            <div class="group-header">
+                                <span class="group-name">
+                                    <span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:${color}; flex-shrink:0;"></span>
+                                    <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escHtml(name)}</span>
+                                    ${offsetBadgeHtml}
+                                </span>
+                                <div class="group-amount-wrap">
+                                    <span class="${amountClass}">${formatCurrency(displayAmt)}</span>
+                                    <span class="group-amount-pct">(${pct.toFixed(1)}%)</span>
+                                </div>
+                            </div>
+                            <div class="progress-track">
+                                <div class="progress-fill" style="width: ${Math.min(pct, 100)}%; background: ${color};"></div>
+                            </div>
+                        `;
+                        frag.appendChild(item);
+                    });
+                    groupContainer.appendChild(frag);
+                    renderGroupDonutChart(sortedGroups, null, totalExpense, null);
+                }
+            }
+
+            const searchInput = document.getElementById('categorySearch');
+            const query = searchInput ? searchInput.value : '';
+            renderCategoryTable(cats, totalExpense, query, { showYoY: false });
+        }
+
         // Render Annual Category Group and Ranked Categories in-place
         async function renderAnnualSection(targetYear) {
+            const cardEl = document.getElementById('annualCategoryGroupCard');
+            if (cardEl) cardEl.classList.remove('period-drilldown-mode');
             annualSectionYear = targetYear;
             updateAnnualYearNavButtons();
 
@@ -5083,8 +5920,8 @@
             });
         }
 
-        // Render Ranked Category Table (Annual)
-        function renderCategoryTable(cats, totalExpense, filterQuery = '') {
+        // Render Ranked Category Table (Annual / Period)
+        function renderCategoryTable(cats, totalExpense, filterQuery = '', { showYoY = true } = {}) {
             const tbody = document.getElementById('categoryTableBody');
             if (!tbody) return;
             tbody.innerHTML = '';
@@ -5099,15 +5936,16 @@
             }
 
             if (sorted.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted); padding:2rem;">No matching categories found</td></tr>`;
+                const colSpan = showYoY ? 5 : 4;
+                tbody.innerHTML = `<tr><td colspan="${colSpan}" style="text-align:center; color:var(--text-muted); padding:2rem;">No matching categories found</td></tr>`;
                 return;
             }
 
             const prevTargetYear = annualSectionYear - 1;
-            const prevData = cachedAnnualReports[prevTargetYear] || null;
+            const prevData = showYoY ? (cachedAnnualReports[prevTargetYear] || null) : null;
             const prevTotalExpense = prevData?.summary?.total_expense || 0;
             const prevCats = prevData?.categories || {};
-            const hasPrevYear = prevData && prevTotalExpense > 0;
+            const hasPrevYear = Boolean(showYoY && prevData && prevTotalExpense > 0);
 
             const frag = document.createDocumentFragment();
             sorted.forEach(([name, amt], idx) => {
@@ -5137,6 +5975,7 @@
                 const offsetBadgeHtml = isOffset ? `<span class="cat-offset-badge">Offset</span>` : '';
                 const amountValClass = isOffset ? 'cat-amount-val cat-amount-offset' : 'cat-amount-val';
                 const groupNameClass = isOffset ? 'cat-group-name cat-group-offset' : 'cat-group-name';
+                const mobileSub = showYoY ? `(${pct.toFixed(1)}%, ${yyHtml})` : `(${pct.toFixed(1)}%)`;
 
                 const tr = document.createElement('tr');
                 tr.innerHTML = `
@@ -5153,7 +5992,7 @@
                     <td class="amount" ${ENABLE_TABLE_HOVERS && cellTooltip ? `data-tooltip="${cellTooltip.replace(/"/g, '&quot;')}"` : ''}>
                         <div class="cat-amount-cell">
                             <span class="${amountValClass}">${formatCurrency(displayAmt)}</span>
-                            <span class="cat-amount-sub-mobile">(${pct.toFixed(1)}%, ${yyHtml})</span>
+                            <span class="cat-amount-sub-mobile">${mobileSub}</span>
                         </div>
                     </td>
                     <td class="pct col-pct">${pct.toFixed(1)}%</td>
@@ -5165,11 +6004,12 @@
         }
 
         function filterCategories() {
-            const data = cachedAnnualReports[annualSectionYear] || reportData;
+            const isPeriodMode = getViewMode() !== 'single';
+            const data = isPeriodMode ? reportData : (cachedAnnualReports[annualSectionYear] || reportData);
             if (!data) return;
             const query = document.getElementById('categorySearch').value;
             const sum = data.summary || {};
-            renderCategoryTable(data.categories || {}, sum.total_expense || 0, query);
+            renderCategoryTable(data.categories || {}, sum.total_expense || 0, query, { showYoY: !isPeriodMode });
         }
 
         function formatSignedCurrency(val) {
@@ -5214,8 +6054,10 @@
             const yearBadge = document.getElementById('ccYearBadge');
             if (!container) return;
 
-            const targetYear = data?.year || currentYear;
-            if (yearBadge) yearBadge.textContent = `${targetYear}`;
+            const isMultiMode = (data?._viewMode === 'multi');
+            const targetLabel = isMultiMode ? (data?._periodLabel || '') : String(data?.year || currentYear);
+            const targetYear = targetLabel;
+            if (yearBadge) yearBadge.textContent = targetLabel;
 
             const ccData = data?.summary?.cc_fees_vs_benefits;
             if (!ccData) {
@@ -5328,43 +6170,27 @@
         }
 
         // Render Monthly Bar Chart with Average Line for Completed Months
-        function renderMonthlyChart(monthly, year) {
+        function renderMonthlyChart(monthly, yearOrMeta) {
             const chartDom = document.getElementById('monthlyChart');
             if (!chartDom) return;
             if (monthlyChart) monthlyChart.dispose();
             monthlyChart = echarts.init(chartDom);
 
             const months = Object.keys(monthly).sort();
+            const spansMultipleYears = new Set(months.map(m => m.slice(0, 4))).size > 1;
+            const viewMode = (yearOrMeta && typeof yearOrMeta === 'object') ? (yearOrMeta._viewMode || 'single') : 'single';
 
-            // Calculate completed months
+            // Calculate completed months strictly prior to the current calendar month
             const now = new Date();
-            const realYear = now.getFullYear();
-            const realMonth = now.getMonth() + 1; // 1..12
-            const currentMonthPrefix = `${realYear}-${String(realMonth).padStart(2, '0')}`;
+            const currentMonthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+            const { completedMonths, avgSpend } = computeCompletedMonthsAvg(monthly);
 
-            let completedMonths = [];
-            if (year < realYear) {
-                // Past years: all months in the dataset are completed
-                completedMonths = months;
-            } else if (year === realYear) {
-                // Current year: strictly prior to current month (e.g. before August)
-                completedMonths = months.filter(m => m < currentMonthPrefix);
-            } else {
-                // Future years: no completed months
-                completedMonths = [];
-            }
-
-            let avgSpend = null;
             let avgLabelText = '';
-            if (completedMonths.length > 0) {
-                const totalCompletedSpend = completedMonths.reduce((acc, m) => acc + (monthly[m] || 0), 0);
-                avgSpend = totalCompletedSpend / completedMonths.length;
-                const startM = completedMonths[0].substring(5);
-                const endM = completedMonths[completedMonths.length - 1].substring(5);
-                const monthNames = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+            if (avgSpend !== null && completedMonths.length > 0) {
+                const includeYearInAvg = spansMultipleYears || viewMode !== 'single';
                 const rangeStr = completedMonths.length === 1
-                    ? monthNames[parseInt(startM, 10)]
-                    : `${monthNames[parseInt(startM, 10)]}–${monthNames[parseInt(endM, 10)]}`;
+                    ? formatMonthShortLabel(completedMonths[0], includeYearInAvg)
+                    : `${formatMonthShortLabel(completedMonths[0], includeYearInAvg)}–${formatMonthShortLabel(completedMonths[completedMonths.length - 1], includeYearInAvg)}`;
                 avgLabelText = `Avg: ${formatCurrency(avgSpend)}/mo (${rangeStr})`;
             }
 
@@ -5406,7 +6232,8 @@
             const seriesObj = {
                 name: 'Spending',
                 type: 'bar',
-                barWidth: '45%',
+                barWidth: months.length > 18 ? '58%' : '45%',
+                barMaxWidth: 36,
                 data: barData
             };
 
@@ -5437,7 +6264,12 @@
                     trigger: 'axis',
                     confine: true,
                     formatter: (params) => {
-                        let res = `<b>${params[0].name}</b><br/>`;
+                        const idx = params[0].dataIndex;
+                        const mKey = months[idx] || params[0].name;
+                        const inProgTag = (mKey === currentMonthPrefix)
+                            ? ' <span style="color:#94a3b8; font-size:0.85em;">(In progress)</span>'
+                            : '';
+                        let res = `<b>${escHtml(mKey)}</b>${inProgTag}<br/>`;
                         params.forEach(p => {
                             if (p.seriesName === 'Spending') {
                                 res += `Spend: ${formatCurrency(p.value)}`;
@@ -5451,7 +6283,10 @@
                     type: 'category',
                     data: months,
                     axisLine: { lineStyle: { color: 'rgba(255,255,255,0.15)' } },
-                    axisLabel: { color: 'rgba(255,255,255,0.6)' }
+                    axisLabel: {
+                        color: 'rgba(255,255,255,0.6)',
+                        formatter: (val) => spansMultipleYears ? formatMonthShortLabel(val, true) : val
+                    }
                 },
                 yAxis: {
                     type: 'value',
@@ -5538,9 +6373,9 @@
             openRefreshModal();
         }
 
-        // Trigger Recalculate / Background Sync (single year — used by empty state button)
+        // Trigger Recalculate / Background Sync for active constituent year(s)
         async function triggerRecalculate() {
-            await startMultiYearRefresh([currentYear]);
+            await startMultiYearRefresh(getActiveConstituentYears());
         }
 
         // --- Multi-Year Refresh ---
@@ -5558,14 +6393,15 @@
             document.getElementById('refreshStartBtnText').textContent = '🔄 Refresh Data';
             cancelBtn.textContent = 'Cancel';
 
-            // Populate year checkboxes
+            // Populate year checkboxes (pre-check all active constituent years)
             list.innerHTML = '';
+            const activeYears = getActiveConstituentYears();
             const sortedYears = [...availableYears].sort((a, b) => b - a);
             sortedYears.forEach(year => {
                 const li = document.createElement('li');
                 li.className = 'refresh-year-item';
                 li.innerHTML = `
-                    <input type="checkbox" id="refreshYear_${year}" value="${year}" ${year === currentYear ? 'checked' : ''}>
+                    <input type="checkbox" id="refreshYear_${year}" value="${year}" ${activeYears.includes(year) ? 'checked' : ''}>
                     <label for="refreshYear_${year}">${year}</label>
                 `;
                 const cb = li.querySelector('input[type="checkbox"]');
@@ -7151,9 +7987,10 @@
             if (emptyBtn) emptyBtn.disabled = false;
             if (ccRecalcBtn) ccRecalcBtn.disabled = false;
 
-            // Reload current year only if it actually succeeded; otherwise revert pill to last successful sync time
-            if (succeededYears.includes(currentYear)) {
-                await loadReport(currentYear);
+            // Reload active view if any constituent year succeeded; otherwise revert pill to last successful sync time
+            const activeYears = getActiveConstituentYears();
+            if (succeededYears.some(y => activeYears.includes(y))) {
+                await loadActiveView();
             } else {
                 setSyncingState(false);
             }
@@ -7193,7 +8030,8 @@
                 if (menuText) menuText.textContent = 'Refresh Data';
                 if (fContainer) {
                     if (reportData && reportData.status === 'ok') {
-                        const freshness = getFreshnessDetails(getReportSyncedAt(reportData), currentYear);
+                        const freshnessYear = reportData._freshnessYear || currentYear;
+                        const freshness = getFreshnessDetails(getReportSyncedAt(reportData), freshnessYear);
                         fContainer.innerHTML = freshness.pillHtml;
                     } else {
                         fContainer.innerHTML = FreshnessPill.unknownHtml();
@@ -7213,15 +8051,14 @@
                     if (statusData.sync_status === 'ready') {
                         clearInterval(pollTimer);
                         pollTimer = null;
-                        if (currentYear === targetYear) {
-                            await loadReport(targetYear);
-                        } else {
-                            delete cachedAnnualReports[targetYear];
+                        delete cachedAnnualReports[targetYear];
+                        if (getActiveConstituentYears().includes(targetYear)) {
+                            await loadActiveView();
                         }
                     } else if (statusData.sync_status === 'error') {
                         clearInterval(pollTimer);
                         pollTimer = null;
-                        if (currentYear === targetYear) {
+                        if (getActiveConstituentYears().includes(targetYear)) {
                             setSyncingState(false);
                         }
                         const classified = showSingleYearErrorBanner(targetYear, statusData.error_message);

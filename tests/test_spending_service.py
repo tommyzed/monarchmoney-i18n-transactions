@@ -3430,3 +3430,125 @@ def test_spending_html_annual_net_card():
     kpi_pos = html.index("<!-- KPI Grid -->")
     assert card_pos < kpi_pos
 
+
+@pytest.mark.asyncio
+async def test_fetch_and_compute_spending_report_monthly_income():
+    from bridge_app.services.spending_service import fetch_and_compute_spending_report
+
+    mock_categories = {
+        "categories": [
+            {
+                "id": "cat_salary",
+                "name": "Paychecks",
+                "group": {"id": "grp_inc", "name": "Income", "type": "income"},
+            },
+            {
+                "id": "cat_div",
+                "name": "Dividends",
+                "group": {"id": "grp_inc", "name": "Income", "type": "income"},
+            },
+            {
+                "id": "cat_food",
+                "name": "Groceries",
+                "group": {"id": "grp_exp", "name": "Food", "type": "expense"},
+            },
+            {
+                "id": "cat_xfer",
+                "name": "Transfer",
+                "group": {"id": "grp_xfer", "name": "Transfers", "type": "transfer"},
+            },
+        ]
+    }
+    mock_accounts = {
+        "accounts": [
+            {"id": "acc_chk", "displayName": "Checking", "type": {"name": "depository"}}
+        ]
+    }
+    mock_cashflow = {
+        "summary": [
+            {
+                "summary": {
+                    "sumExpense": -250.0,
+                    "sumIncome": 5300.5,
+                    "savings": 5050.5,
+                    "savingsRate": 5050.5 / 5300.5,
+                }
+            }
+        ]
+    }
+    mock_transactions = {
+        "allTransactions": {
+            "totalCount": 5,
+            "results": [
+                {
+                    "date": "2026-01-15",
+                    "amount": 2000.25,
+                    "category": {"id": "cat_salary", "name": "Paychecks"},
+                    "account": {"id": "acc_chk", "displayName": "Checking"},
+                },
+                {
+                    "date": "2026-01-20",
+                    "amount": 100.25,
+                    "category": {"id": "cat_div", "name": "Dividends"},
+                    "account": {"id": "acc_chk", "displayName": "Checking"},
+                },
+                {
+                    "date": "2026-02-15",
+                    "amount": 3200.00,
+                    "category": {"id": "cat_salary", "name": "Paychecks"},
+                    "account": {"id": "acc_chk", "displayName": "Checking"},
+                },
+                {
+                    "date": "2026-02-18",
+                    "amount": -250.00,
+                    "category": {"id": "cat_food", "name": "Groceries"},
+                    "account": {"id": "acc_chk", "displayName": "Checking"},
+                },
+                {
+                    "date": "2026-02-19",
+                    "amount": 900.00,
+                    "category": {"id": "cat_xfer", "name": "Transfer"},
+                    "account": {"id": "acc_chk", "displayName": "Checking"},
+                },
+            ],
+        }
+    }
+
+    mock_mm = SimpleNamespace(
+        get_transaction_categories=AsyncMock(return_value=mock_categories),
+        get_accounts=AsyncMock(return_value=mock_accounts),
+        get_cashflow=AsyncMock(return_value=mock_cashflow),
+        get_transactions=AsyncMock(return_value=mock_transactions),
+    )
+
+    result = await fetch_and_compute_spending_report(
+        mock_mm, start_date="2026-01-01", end_date="2026-12-31"
+    )
+
+    assert result["summary"]["monthly_income"] == {
+        "2026-01": 2100.5,
+        "2026-02": 3200.0,
+    }
+    assert result["itemized_summary"]["monthly_income"] == {
+        "2026-01": 2100.5,
+        "2026-02": 3200.0,
+    }
+    assert result["monthly_spending"] == {"2026-02": 250.0}
+
+
+def test_spending_html_multi_year_and_last_12m_controls():
+    html = Path("bridge_app/static/spending.html").read_text(encoding="utf-8")
+    assert 'role="toolbar"' in html
+    assert 'focusgroup="toolbar wrap"' in html
+    assert "aria-pressed" in html
+    assert "Last 12M" in html
+    assert "function buildMultiYearReport(" in html
+    assert "function buildLast12MonthsReport(" in html
+    assert "function mergeCcFeesVsBenefits(" in html
+    assert "function toggleYearSelection(" in html
+    assert "function selectLast12Months(" in html
+    assert "function getLast12MonthKeys(" in html
+    assert "function renderPeriodCategorySection(" in html
+    assert "sum.monthly_income" in html
+
+

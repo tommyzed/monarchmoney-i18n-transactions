@@ -3646,6 +3646,7 @@ async def fetch_and_compute_spending_report(
     expense_offset_categories: set[str] = set()
     expense_offset_groups: set[str] = set()
     monthly_breakdown = {}
+    monthly_income_breakdown: Dict[str, float] = {}
     monthly_category_group_breakdown = {}
     monthly_categorized_breakdown = {}
 
@@ -3804,6 +3805,9 @@ async def fetch_and_compute_spending_report(
             group_type not in ("expense", "transfer") and amount >= 0
         ):
             itemized_income_total += amount
+            monthly_income_breakdown[month_key] = (
+                monthly_income_breakdown.get(month_key, 0.0) + amount
+            )
         elif group_type == "transfer":
             itemized_transfers_total += amount
 
@@ -3865,6 +3869,9 @@ async def fetch_and_compute_spending_report(
     sorted_offset_groups = sorted(expense_offset_groups)
     rounded_taxable_earnings = round(itemized_taxable_earnings_total, 2)
     rounded_de_taxable_income = round(itemized_de_taxable_income_total, 2)
+    monthly_income_rounded = {
+        k: _round_currency(v) for k, v in sorted(monthly_income_breakdown.items())
+    }
 
     summary = {
         "total_expense": sum_expense,
@@ -3884,6 +3891,7 @@ async def fetch_and_compute_spending_report(
         "expense_offset_categories": sorted_offset_categories,
         "expense_offset_groups": sorted_offset_groups,
         "cc_fees_vs_benefits": cc_fees_vs_benefits,
+        "monthly_income": monthly_income_rounded,
     }
 
     return {
@@ -3913,6 +3921,7 @@ async def fetch_and_compute_spending_report(
             "expense_offset_categories": sorted_offset_categories,
             "expense_offset_groups": sorted_offset_groups,
             "cc_fees_vs_benefits": cc_fees_vs_benefits,
+            "monthly_income": monthly_income_rounded,
         },
         "server_group_aggregates": server_group_aggregates,
         "category_groups": category_group_breakdown,
