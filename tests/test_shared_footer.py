@@ -66,3 +66,34 @@ def test_investments_page_persists_scope_and_view_preferences():
     assert 'id="refreshModal"' in html
     assert "openRefreshModal();" in html
     assert "startSelectedYearsRefresh()" in html
+
+
+def test_investments_page_has_refresh_progress_widget():
+    html = (STATIC / "investments.html").read_text(encoding="utf-8")
+    assert 'id="mainRefreshBanner"' in html
+    assert 'class="main-refresh-track"' in html
+    assert 'role="progressbar"' in html
+    assert 'id="mainRefreshFill"' in html
+    assert 'id="mainRefreshCounter"' in html
+    assert 'id="mainRefreshYearsChips"' in html
+    assert "dismissMainRefreshBanner()" in html
+    assert "classifySyncError(" in html
+    assert "progress-bar-indeterminate" not in html
+    assert "removeAttribute('value')" not in html
+
+
+def test_net_worth_page_has_refresh_modal_and_progress_widget():
+    html = (STATIC / "net_worth.html").read_text(encoding="utf-8")
+    assert 'id="refreshModal"' in html
+    assert "openRefreshModal()" in html
+    assert "startSelectedYearsRefresh()" in html
+    assert 'id="mainRefreshBanner"' in html
+    assert 'class="main-refresh-track"' in html
+    assert 'role="progressbar"' in html
+    assert 'id="mainRefreshFill"' in html
+    assert 'id="mainRefreshCounter"' in html
+    assert 'id="mainRefreshYearsChips"' in html
+    assert "dismissMainRefreshBanner()" in html
+    assert "classifySyncError(" in html
+    assert "progress-bar-indeterminate" not in html
+    assert "removeAttribute('value')" not in html

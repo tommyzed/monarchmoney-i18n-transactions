@@ -11,7 +11,7 @@ import logging
 import math
 import time
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .net_worth_service import _retry_monarch_call, classify_account, format_utc_iso
 
@@ -20,8 +20,95 @@ logger = logging.getLogger(__name__)
 _SCHEMA_INITIALIZED = False
 _SP500_CACHE_TTL_SECONDS = 3600
 _SP500_CACHE: Dict[str, Tuple[float, Dict[str, float], str]] = {}
+_INVESTMENTS_SYNC_PROGRESS: Dict[str, Dict[str, Any]] = {}
 DEFAULT_TRANSACTION_PAGE_CONCURRENCY = 4
 DEFAULT_ACCOUNT_SNAPSHOT_CONCURRENCY = 4
+
+
+def _resolve_target_years_desc(
+    start_date: str = "2024-01-01",
+    years: Optional[List[int]] = None,
+    end_year: Optional[int] = None,
+) -> List[int]:
+    """Return target calendar years in descending order."""
+    if years:
+        return sorted({int(y) for y in years}, reverse=True)
+    start_yr = int(start_date[:4])
+    resolved_end_yr = int(end_year or datetime.now().year)
+    if start_yr > resolved_end_yr:
+        return [resolved_end_yr]
+    return list(range(resolved_end_yr, start_yr - 1, -1))
+
+
+def init_investments_sync_progress(
+    start_date: str = "2024-01-01",
+    years: Optional[List[int]] = None,
+    end_year: Optional[int] = None,
+) -> Dict[str, Any]:
+    """Initialize in-memory per-year progress state for an investments refresh."""
+    target_years_desc = _resolve_target_years_desc(
+        start_date=start_date, years=years, end_year=end_year
+    )
+    _INVESTMENTS_SYNC_PROGRESS[start_date] = {
+        "status": "syncing",
+        "stage": "init",
+        "years": target_years_desc,
+        "year_states": {str(y): "pending" for y in target_years_desc},
+        "completed_years": 0,
+        "total_years": len(target_years_desc),
+        "percent": 5,
+        "current_year": target_years_desc[0] if target_years_desc else None,
+        "detail": f"Starting refresh for {', '.join(str(y) for y in target_years_desc)}...",
+        "error_message": None,
+    }
+    return get_investments_sync_progress(start_date) or {}
+
+
+def get_investments_sync_progress(
+    start_date: str = "2024-01-01",
+) -> Optional[Dict[str, Any]]:
+    """Return a copy of the in-memory sync progress for `start_date`, if present."""
+    progress = _INVESTMENTS_SYNC_PROGRESS.get(start_date)
+    if progress is None:
+        return None
+    copied = dict(progress)
+    copied["years"] = list(progress.get("years") or [])
+    copied["year_states"] = dict(progress.get("year_states") or {})
+    return copied
+
+
+def _update_investments_sync_progress(
+    start_date: str,
+    **updates: Any,
+) -> Optional[Dict[str, Any]]:
+    """Merge updates into in-memory sync progress and recompute completion stats."""
+    progress = _INVESTMENTS_SYNC_PROGRESS.get(start_date)
+    if progress is None:
+        return None
+    explicit_percent = updates.pop("percent", None)
+    if "year_states" in updates and isinstance(updates["year_states"], dict):
+        progress["year_states"] = dict(updates.pop("year_states"))
+    if "years" in updates and isinstance(updates["years"], list):
+        progress["years"] = list(updates.pop("years"))
+    progress.update(updates)
+    completed = sum(1 for state in progress["year_states"].values() if state == "done")
+    total = len(progress["years"])
+    progress["completed_years"] = completed
+    progress["total_years"] = total
+    if explicit_percent is not None:
+        clamped = max(0, min(100, int(explicit_percent)))
+        if progress.get("status") == "syncing":
+            progress["percent"] = max(int(progress.get("percent") or 0), clamped)
+        else:
+            progress["percent"] = clamped
+    else:
+        progress["percent"] = round((completed / total) * 100) if total > 0 else 0
+    return get_investments_sync_progress(start_date)
+
+
+def clear_investments_sync_progress(start_date: str = "2024-01-01") -> None:
+    """Remove stored in-memory sync progress for `start_date`."""
+    _INVESTMENTS_SYNC_PROGRESS.pop(start_date, None)
 
 # Verified completed monthly SPY (S&P 500 ETF) Total Return % via Yahoo adjclose
 # for 2024-01 through 2026-11 (excludes incomplete/future months so placeholders
@@ -1300,6 +1387,7 @@ async def fetch_and_compute_investments_analytics(
     existing_accounts: Optional[List[Dict[str, Any]]] = None,
     existing_benchmark: Optional[Dict[str, Any]] = None,
     page_concurrency: int = DEFAULT_TRANSACTION_PAGE_CONCURRENCY,
+    progress_callback: Optional[Callable[[Dict[str, Any]], None]] = None,
 ) -> Dict[str, Any]:
     """
     Fetch per-account historical snapshots, transactions, and S&P 500 benchmark data
@@ -1314,9 +1402,51 @@ async def fetch_and_compute_investments_analytics(
         sorted({int(y) for y in refresh_years}) if refresh_years else None
     )
     is_incremental = bool(normalized_years) and bool(existing_accounts)
+    target_years_desc = _resolve_target_years_desc(
+        start_date=start_date,
+        years=normalized_years if is_incremental else None,
+        end_year=int(end_date[:4]),
+    )
+    year_states: Dict[str, str] = {str(y): "pending" for y in target_years_desc}
+
+    def _emit_progress(
+        stage: str,
+        detail: str,
+        current_year: Optional[int] = None,
+        percent: Optional[int] = None,
+    ) -> None:
+        if progress_callback is None:
+            return
+        completed = sum(1 for s in year_states.values() if s == "done")
+        total = len(target_years_desc)
+        resolved_pct = (
+            max(0, min(100, int(percent)))
+            if percent is not None
+            else (round((completed / total) * 100) if total > 0 else 0)
+        )
+        payload: Dict[str, Any] = {
+            "status": "syncing",
+            "stage": stage,
+            "years": list(target_years_desc),
+            "year_states": dict(year_states),
+            "completed_years": completed,
+            "total_years": total,
+            "percent": resolved_pct,
+            "detail": detail,
+        }
+        if current_year is not None:
+            payload["current_year"] = current_year
+        progress_callback(payload)
+
     logger.info(
         f"Starting investments analytics fetch: start_date={start_date}, end_date={end_date}, "
         f"incremental={is_incremental}, refresh_years={normalized_years}"
+    )
+    _emit_progress(
+        "accounts",
+        "Fetching investment accounts...",
+        current_year=target_years_desc[0] if target_years_desc else None,
+        percent=8,
     )
 
     raw_accounts: List[Dict[str, Any]] = []
@@ -1345,6 +1475,11 @@ async def fetch_and_compute_investments_analytics(
             inv_account_ids.append(str(acc["id"]))
 
     logger.info(f"Selected {len(inv_account_ids)} investment accounts for analysis")
+    _emit_progress(
+        "accounts",
+        f"Found {len(inv_account_ids)} investment accounts...",
+        percent=10,
+    )
 
     account_snapshots_by_id: Dict[str, List[Dict[str, Any]]] = {}
     if inv_account_ids:
@@ -1393,6 +1528,12 @@ async def fetch_and_compute_investments_analytics(
                     if isinstance(r, dict) and isinstance(r.get("snapshots"), list):
                         snaps = r["snapshots"]
                 completed_snaps += 1
+                snap_pct = 10 + round(25 * (completed_snaps / max(1, total_inv)))
+                _emit_progress(
+                    "snapshots",
+                    f"Fetching account snapshots ({completed_snaps}/{total_inv})...",
+                    percent=snap_pct,
+                )
                 logger.info(
                     f"Fetched account snapshots (account_id={acc_id}): "
                     f"{len(snaps)} points in {time.monotonic() - t_one:.2f}s "
@@ -1425,6 +1566,11 @@ async def fetch_and_compute_investments_analytics(
             )
         except Exception as e:
             logger.warning(f"Failed to fetch transaction categories: {e}")
+    _emit_progress(
+        "categories",
+        "Fetching transaction categories...",
+        percent=38,
+    )
 
     effective_page_concurrency = max(1, page_concurrency)
     tx_page_sem = asyncio.Semaphore(effective_page_concurrency)
@@ -1433,6 +1579,7 @@ async def fetch_and_compute_investments_analytics(
         account_ids_subset: List[str],
         win_start: str,
         win_end: str,
+        on_page_progress: Optional[Callable[[int, int], None]] = None,
     ) -> List[Dict[str, Any]]:
         if not account_ids_subset or win_start > win_end:
             return []
@@ -1465,6 +1612,8 @@ async def fetch_and_compute_investments_analytics(
             f"Window {win_label} fetched page 1/{total_pages} (offset=0): "
             f"{len(window_txs)} txs (totalCount={total_count}) in {time.monotonic() - t_win:.2f}s"
         )
+        if on_page_progress is not None:
+            on_page_progress(1, total_pages)
         if total_count > limit:
             remaining_offsets = list(range(limit, total_count, limit))
             completed_pages = 1
@@ -1492,6 +1641,8 @@ async def fetch_and_compute_investments_analytics(
                         else []
                     )
                     completed_pages += 1
+                    if on_page_progress is not None:
+                        on_page_progress(completed_pages, total_pages)
                     logger.info(
                         f"Window {win_label} fetched page {page_num}/{total_pages} "
                         f"(offset={off}): {len(page_txs)} txs in {time.monotonic() - t_page:.2f}s "
@@ -1519,6 +1670,64 @@ async def fetch_and_compute_investments_analytics(
     all_txs: List[Dict[str, Any]] = []
     if hasattr(mm, "get_transactions") and inv_account_ids:
         t_all_txs = time.monotonic()
+        year_fractions: Dict[str, float] = {str(y): 0.0 for y in target_years_desc}
+
+        def _tx_percent() -> int:
+            return 38 + round(
+                50 * (sum(year_fractions.values()) / max(1, len(target_years_desc)))
+            )
+
+        async def _fetch_year_tx_window(
+            yr: int,
+            acc_ids: List[str],
+            win_start: str,
+            win_end: str,
+        ) -> List[Dict[str, Any]]:
+            year_states[str(yr)] = "syncing"
+            _emit_progress(
+                "transactions",
+                f"Querying Monarch Money & calculating {yr}...",
+                current_year=yr,
+                percent=_tx_percent(),
+            )
+
+            def _on_page(done_pages: int, total_pages: int) -> None:
+                year_fractions[str(yr)] = min(0.95, done_pages / max(1, total_pages))
+                _emit_progress(
+                    "transactions",
+                    f"Querying Monarch Money & calculating {yr}...",
+                    current_year=yr,
+                    percent=_tx_percent(),
+                )
+
+            fetched = (
+                await _fetch_tx_window(
+                    acc_ids, win_start, win_end, on_page_progress=_on_page
+                )
+                if (acc_ids and win_start <= win_end)
+                else []
+            )
+            year_fractions[str(yr)] = 1.0
+            year_states[str(yr)] = "done"
+            remaining_yr = next(
+                (y for y in target_years_desc if year_states.get(str(y)) in ("syncing", "pending")),
+                None,
+            )
+            if remaining_yr is not None:
+                _emit_progress(
+                    "transactions",
+                    f"Querying Monarch Money & calculating {remaining_yr}...",
+                    current_year=remaining_yr,
+                    percent=_tx_percent(),
+                )
+            else:
+                _emit_progress(
+                    "benchmark",
+                    "Fetching S&P 500 benchmark & computing analytics...",
+                    percent=_tx_percent(),
+                )
+            return fetched
+
         try:
             if is_incremental and normalized_years:
                 existing_ids = {
@@ -1530,20 +1739,47 @@ async def fetch_and_compute_investments_analytics(
                 new_inv_ids = [aid for aid in inv_account_ids if aid not in existing_ids]
 
                 tx_tasks = []
-                for yr in normalized_years:
+                for yr in target_years_desc:
                     win_start = max(start_date, f"{yr}-01-01")
                     win_end = min(end_date, f"{yr}-12-31")
                     if existing_inv_ids and win_start <= win_end:
-                        tx_tasks.append(_fetch_tx_window(existing_inv_ids, win_start, win_end))
+                        tx_tasks.append(
+                            _fetch_year_tx_window(yr, existing_inv_ids, win_start, win_end)
+                        )
                 if new_inv_ids:
-                    tx_tasks.append(_fetch_tx_window(new_inv_ids, start_date, end_date))
+                    async def _fetch_new_accounts_backfill() -> List[Dict[str, Any]]:
+                        fetched = await _fetch_tx_window(new_inv_ids, start_date, end_date)
+                        if not existing_inv_ids:
+                            for y in target_years_desc:
+                                year_fractions[str(y)] = 1.0
+                                year_states[str(y)] = "done"
+                            _emit_progress(
+                                "benchmark",
+                                "Fetching S&P 500 benchmark & computing analytics...",
+                                percent=_tx_percent(),
+                            )
+                        return fetched
+
+                    tx_tasks.append(_fetch_new_accounts_backfill())
 
                 if tx_tasks:
                     tx_chunks = await asyncio.gather(*tx_tasks)
                     for chunk in tx_chunks:
                         all_txs.extend(chunk)
             else:
-                all_txs = await _fetch_tx_window(inv_account_ids, start_date, end_date)
+                tx_tasks = [
+                    _fetch_year_tx_window(
+                        yr,
+                        inv_account_ids,
+                        max(start_date, f"{yr}-01-01"),
+                        min(end_date, f"{yr}-12-31"),
+                    )
+                    for yr in target_years_desc
+                ]
+                if tx_tasks:
+                    tx_chunks = await asyncio.gather(*tx_tasks)
+                    for chunk in tx_chunks:
+                        all_txs.extend(chunk)
             logger.info(
                 f"Finished fetching {len(all_txs)} total investment transactions "
                 f"in {time.monotonic() - t_all_txs:.2f}s"
@@ -1552,6 +1788,11 @@ async def fetch_and_compute_investments_analytics(
             logger.warning(f"Failed to fetch per-account transactions: {e}")
 
     t_bench = time.monotonic()
+    _emit_progress(
+        "benchmark",
+        "Fetching S&P 500 benchmark & computing analytics...",
+        percent=92,
+    )
     logger.info(f"Fetching S&P 500 benchmark returns (start_date={start_date})...")
     sp500_map, sp500_source = await fetch_sp500_monthly_returns(start_date=start_date)
     logger.info(
@@ -1560,6 +1801,11 @@ async def fetch_and_compute_investments_analytics(
     )
 
     t_calc = time.monotonic()
+    _emit_progress(
+        "computing",
+        "Computing per-account returns & passive yield...",
+        percent=96,
+    )
     analytics = compute_investment_accounts_analytics(
         raw_accounts=raw_accounts,
         account_snapshots_by_id=account_snapshots_by_id,
@@ -1571,6 +1817,13 @@ async def fetch_and_compute_investments_analytics(
         refresh_years=normalized_years if is_incremental else None,
         existing_accounts=existing_accounts if is_incremental else None,
         existing_benchmark=existing_benchmark if is_incremental else None,
+    )
+    for y in target_years_desc:
+        year_states[str(y)] = "done"
+    _emit_progress(
+        "computed",
+        "Saving updated investment analytics...",
+        percent=100,
     )
     logger.info(
         f"Computed investment analytics for {len(analytics.get('accounts') or [])} accounts "
@@ -1653,6 +1906,12 @@ async def calculate_and_save_investments_report(
 
         try:
             t_start = time.monotonic()
+            effective_years = (
+                sorted({int(y) for y in years})
+                if (years and existing_accounts_snapshot)
+                else None
+            )
+            init_investments_sync_progress(start_date=start_date, years=effective_years)
             logger.info(
                 f"Starting investments report calculation (start_date={start_date}, years={years})..."
             )
@@ -1662,7 +1921,12 @@ async def calculate_and_save_investments_report(
                 f"Monarch client ready in {time.monotonic() - t_auth:.2f}s "
                 f"(timeout={getattr(mm, 'timeout', '?')}s)"
             )
-            effective_years = sorted({int(y) for y in years}) if (years and existing_accounts_snapshot) else None
+            _update_investments_sync_progress(
+                start_date,
+                stage="auth",
+                detail="Connected to Monarch Money...",
+                percent=7,
+            )
             mode_label = f"incremental ({effective_years})" if effective_years else "full"
             logger.info(f"Running investments analytics in {mode_label} mode...")
             analytics = await fetch_and_compute_investments_analytics(
@@ -1671,6 +1935,9 @@ async def calculate_and_save_investments_report(
                 refresh_years=effective_years,
                 existing_accounts=existing_accounts_snapshot,
                 existing_benchmark=existing_benchmark_snapshot,
+                progress_callback=lambda payload: _update_investments_sync_progress(
+                    start_date, **payload
+                ),
             )
 
             report.latest_date = analytics["latest_date"]
@@ -1685,6 +1952,17 @@ async def calculate_and_save_investments_report(
             t_db = time.monotonic()
             await db.commit()
             await db.refresh(report)
+            current_progress = get_investments_sync_progress(start_date) or {}
+            _update_investments_sync_progress(
+                start_date,
+                status="ready",
+                stage="done",
+                year_states={
+                    str(y): "done" for y in (current_progress.get("years") or [])
+                },
+                percent=100,
+                detail="Investment performance, returns, and yield are fully updated.",
+            )
             logger.info(
                 f"Saved investments report to database in {time.monotonic() - t_db:.2f}s "
                 f"(total run {time.monotonic() - t_start:.2f}s)"
@@ -1704,7 +1982,22 @@ async def calculate_and_save_investments_report(
             }
         except Exception as e:
             logger.exception("Failed to calculate investments report")
+            err_msg = str(e) or type(e).__name__
+            current_progress = get_investments_sync_progress(start_date)
+            if current_progress is not None:
+                updated_states = {
+                    y_str: ("error" if st in ("pending", "syncing") else st)
+                    for y_str, st in (current_progress.get("year_states") or {}).items()
+                }
+                _update_investments_sync_progress(
+                    start_date,
+                    status="error",
+                    stage="error",
+                    year_states=updated_states,
+                    error_message=err_msg,
+                    detail=err_msg,
+                )
             report.sync_status = "error"
-            report.error_message = str(e) or type(e).__name__
+            report.error_message = err_msg
             await db.commit()
             raise

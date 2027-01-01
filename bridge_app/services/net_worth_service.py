@@ -4,15 +4,102 @@ import logging
 import math
 import re
 import time
-from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from datetime import datetime, timedelta, timezone
+from typing import Any, Callable, Dict, List, Optional
 from cachetools import TTLCache
 
 logger = logging.getLogger("net_worth_service")
 _SCHEMA_INITIALIZED = False
 _NET_WORTH_PNG_CACHE = TTLCache(maxsize=8, ttl=600)
+_NET_WORTH_SYNC_PROGRESS: Dict[str, Dict[str, Any]] = {}
 DEFAULT_TRANSACTION_PAGE_CONCURRENCY = 4
 DEFAULT_ACCOUNT_SNAPSHOT_CONCURRENCY = 4
+
+
+def _resolve_target_years_desc(
+    start_date: str = "2024-01-01",
+    years: Optional[List[int]] = None,
+    end_year: Optional[int] = None,
+) -> List[int]:
+    """Return target calendar years in descending order."""
+    if years:
+        return sorted({int(y) for y in years}, reverse=True)
+    start_yr = int(start_date[:4])
+    resolved_end_yr = int(end_year or datetime.now().year)
+    if start_yr > resolved_end_yr:
+        return [resolved_end_yr]
+    return list(range(resolved_end_yr, start_yr - 1, -1))
+
+
+def init_net_worth_sync_progress(
+    start_date: str = "2024-01-01",
+    years: Optional[List[int]] = None,
+    end_year: Optional[int] = None,
+) -> Dict[str, Any]:
+    """Initialize in-memory per-year progress state for a net worth refresh."""
+    target_years_desc = _resolve_target_years_desc(
+        start_date=start_date, years=years, end_year=end_year
+    )
+    _NET_WORTH_SYNC_PROGRESS[start_date] = {
+        "status": "syncing",
+        "stage": "init",
+        "years": target_years_desc,
+        "year_states": {str(y): "pending" for y in target_years_desc},
+        "completed_years": 0,
+        "total_years": len(target_years_desc),
+        "percent": 5,
+        "current_year": target_years_desc[0] if target_years_desc else None,
+        "detail": f"Starting refresh for {', '.join(str(y) for y in target_years_desc)}...",
+        "error_message": None,
+    }
+    return get_net_worth_sync_progress(start_date) or {}
+
+
+def get_net_worth_sync_progress(
+    start_date: str = "2024-01-01",
+) -> Optional[Dict[str, Any]]:
+    """Return a copy of the in-memory sync progress for `start_date`, if present."""
+    progress = _NET_WORTH_SYNC_PROGRESS.get(start_date)
+    if progress is None:
+        return None
+    copied = dict(progress)
+    copied["years"] = list(progress.get("years") or [])
+    copied["year_states"] = dict(progress.get("year_states") or {})
+    return copied
+
+
+def _update_net_worth_sync_progress(
+    start_date: str,
+    **updates: Any,
+) -> Optional[Dict[str, Any]]:
+    """Merge updates into in-memory sync progress and keep percent monotonic while syncing."""
+    progress = _NET_WORTH_SYNC_PROGRESS.get(start_date)
+    if progress is None:
+        return None
+    explicit_percent = updates.pop("percent", None)
+    if "year_states" in updates and isinstance(updates["year_states"], dict):
+        progress["year_states"] = dict(updates.pop("year_states"))
+    if "years" in updates and isinstance(updates["years"], list):
+        progress["years"] = list(updates.pop("years"))
+    progress.update(updates)
+    completed = sum(1 for state in progress["year_states"].values() if state == "done")
+    total = len(progress["years"])
+    progress["completed_years"] = completed
+    progress["total_years"] = total
+    if explicit_percent is not None:
+        clamped = max(0, min(100, int(explicit_percent)))
+        if progress.get("status") == "syncing":
+            progress["percent"] = max(int(progress.get("percent") or 0), clamped)
+        else:
+            progress["percent"] = clamped
+    else:
+        progress["percent"] = round((completed / total) * 100) if total > 0 else 0
+    return get_net_worth_sync_progress(start_date)
+
+
+def clear_net_worth_sync_progress(start_date: str = "2024-01-01") -> None:
+    """Remove stored in-memory sync progress for `start_date`."""
+    _NET_WORTH_SYNC_PROGRESS.pop(start_date, None)
 
 
 def format_utc_iso(dt: Optional[datetime]) -> Optional[str]:
@@ -227,6 +314,198 @@ async def _retry_monarch_call(func, *args, max_retries: int = 4, initial_delay: 
     raise last_err
 
 
+def compute_investment_monthly_price_changes(
+    inv_account_snapshots: List[tuple[str, str, List[tuple[str, float]]]],
+    inv_transactions: Optional[List[Dict[str, Any]]] = None,
+    categories: Optional[List[Dict[str, Any]]] = None,
+    target_months: Optional[List[str]] = None,
+    start_date_filter: str = "2024-01-01",
+) -> Dict[str, Dict[str, float]]:
+    """
+    Compute monthly Market Price Δ directly from investment accounts:
+        Δ Investment Account − Net External Flow − Investment Account Passive Income
+
+    Separating investment price change from total net worth prevents spending on
+    excluded credit cards (includeInNetWorth=False) or depository FX/timing lags
+    from leaking into Market Price Δ.
+    """
+    from .investment_accounts_service import _classify_account_tx
+
+    cutoff_month = start_date_filter[:7] if start_date_filter else ""
+    monthly_out: Dict[str, Dict[str, float]] = {}
+
+    def _ensure_month(m_key: str) -> Dict[str, float]:
+        return monthly_out.setdefault(
+            m_key,
+            {
+                "price_change_dollars": 0.0,
+                "taxable_price_change_dollars": 0.0,
+                "retirement_price_change_dollars": 0.0,
+                "inv_passive_income": 0.0,
+                "net_investment_flow": 0.0,
+            },
+        )
+
+    for m_key in target_months or []:
+        if isinstance(m_key, str) and len(m_key) == 7:
+            _ensure_month(m_key)
+
+    eligible_ids = {
+        str(acc_id)
+        for acc_id, acc_cat, _ in (inv_account_snapshots or [])
+        if acc_id is not None and acc_cat in ("taxable_brokerage", "retirement")
+    }
+    if not eligible_ids:
+        return monthly_out
+
+    categories_map: Dict[str, Dict[str, Any]] = {
+        str(c["id"]): c
+        for c in (categories or [])
+        if isinstance(c, dict) and c.get("id") is not None
+    }
+
+    tx_by_acc_month: Dict[tuple[str, str], Dict[str, float]] = {}
+    flow_events_by_acc_month: Dict[tuple[str, str], List[tuple[str, float]]] = {}
+    for tx in inv_transactions or []:
+        if not isinstance(tx, dict):
+            continue
+        acc_info = tx.get("account") or {}
+        acc_id = str(acc_info.get("id") or "")
+        if not acc_id or acc_id not in eligible_ids:
+            continue
+        tx_date = str(tx.get("date") or "")
+        if len(tx_date) < 7 or (start_date_filter and tx_date < start_date_filter):
+            continue
+        m_key = tx_date[:7]
+        kind, val = _classify_account_tx(tx, categories_map)
+        if kind == "ignore":
+            continue
+        bucket = tx_by_acc_month.setdefault(
+            (acc_id, m_key),
+            {
+                "interest": 0.0,
+                "dividends": 0.0,
+                "capital_gains": 0.0,
+                "net_external_flow": 0.0,
+            },
+        )
+        if kind == "external_flow":
+            bucket["net_external_flow"] += val
+            flow_events_by_acc_month.setdefault((acc_id, m_key), []).append(
+                (tx_date[:10], val)
+            )
+        else:
+            bucket[kind] += val
+
+    for acc_id, acc_cat, raw_pts in inv_account_snapshots or []:
+        if acc_cat not in ("taxable_brokerage", "retirement") or not raw_pts:
+            continue
+        acc_id_str = str(acc_id)
+        parsed_snaps = sorted(
+            ((str(d)[:10], max(0.0, float(v))) for d, v in raw_pts if len(str(d)) >= 7),
+            key=lambda x: x[0],
+        )
+        if not parsed_snaps:
+            continue
+
+        by_month_snaps: Dict[str, List[tuple[str, float]]] = {}
+        for d_str, val in parsed_snaps:
+            by_month_snaps.setdefault(d_str[:7], []).append((d_str, val))
+
+        candidate_months = sorted(
+            m for m in by_month_snaps.keys() if not cutoff_month or m >= cutoff_month
+        )
+        first_pos_idx = next(
+            (i for i, m in enumerate(candidate_months) if by_month_snaps[m][-1][1] > 0.0),
+            None,
+        )
+        if first_pos_idx is None:
+            continue
+        active_months = candidate_months[first_pos_idx:]
+
+        first_month_start_cutoff = f"{active_months[0]}-01"
+        prior_snaps = [pt for pt in parsed_snaps if pt[0] < first_month_start_cutoff]
+        first_month_start_snap_date: Optional[str] = None
+        if prior_snaps:
+            prev_end_balance = prior_snaps[-1][1]
+        else:
+            first_m_snaps = by_month_snaps[active_months[0]]
+            if len(first_m_snaps) > 1 and first_m_snaps[0][0] < first_m_snaps[-1][0]:
+                first_month_start_snap_date, prev_end_balance = first_m_snaps[0]
+            else:
+                first_month_start_snap_date, prev_end_balance = first_m_snaps[-1]
+
+        for m_idx, m_key in enumerate(active_months):
+            m_snaps = by_month_snaps[m_key]
+            end_balance = m_snaps[-1][1]
+            start_balance = prev_end_balance
+            prev_end_balance = end_balance
+
+            tx_b = tx_by_acc_month.get((acc_id_str, m_key), {})
+            passive_income = (
+                tx_b.get("interest", 0.0)
+                + tx_b.get("dividends", 0.0)
+                + tx_b.get("capital_gains", 0.0)
+            )
+            net_external_flow = tx_b.get("net_external_flow", 0.0)
+
+            effective_flow = net_external_flow
+            if (
+                m_idx == 0
+                and first_month_start_snap_date is not None
+                and start_balance > 0.0
+                and net_external_flow > 0.0
+            ):
+                flow_events = flow_events_by_acc_month.get((acc_id_str, m_key), [])
+                baked_flow = sum(
+                    v for d, v in flow_events if d <= first_month_start_snap_date
+                )
+                if baked_flow <= 0.0 and len(first_month_start_snap_date) == 10:
+                    try:
+                        lag_cutoff = (
+                            datetime.strptime(first_month_start_snap_date, "%Y-%m-%d")
+                            + timedelta(days=7)
+                        ).strftime("%Y-%m-%d")
+                        lag_flow = sum(
+                            v
+                            for d, v in flow_events
+                            if first_month_start_snap_date < d <= lag_cutoff
+                        )
+                        if (
+                            lag_flow > 0.0
+                            and 0.85 * lag_flow <= start_balance <= 1.15 * lag_flow
+                            and end_balance < start_balance + 0.5 * lag_flow
+                        ):
+                            baked_flow = lag_flow
+                    except ValueError:
+                        pass
+                if baked_flow > 0.0:
+                    effective_flow = net_external_flow - baked_flow
+
+            raw_gain = end_balance - start_balance
+            is_funding_month = (
+                start_balance < 100.0
+                and end_balance > 1000.0
+                and abs(net_external_flow) < 1e-6
+            )
+            twr_return_dollars = 0.0 if is_funding_month else (raw_gain - effective_flow)
+            acc_price_change = twr_return_dollars - passive_income
+
+            out_m = _ensure_month(m_key)
+            out_m["price_change_dollars"] += acc_price_change
+            if acc_cat == "taxable_brokerage":
+                out_m["taxable_price_change_dollars"] += acc_price_change
+            else:
+                out_m["retirement_price_change_dollars"] += acc_price_change
+            out_m["inv_passive_income"] += passive_income
+            out_m["net_investment_flow"] += net_external_flow
+
+    for m_key, vals in monthly_out.items():
+        monthly_out[m_key] = {k: round(v, 2) for k, v in vals.items()}
+
+    return monthly_out
+
+
 def compute_net_worth_analytics(
     snapshots: List[Dict[str, Any]],
     start_date_filter: str = "2024-01-01",
@@ -237,6 +516,9 @@ def compute_net_worth_analytics(
     categories: Optional[List[Dict[str, Any]]] = None,
     account_monthly_balances: Optional[Dict[str, Dict[str, float]]] = None,
     account_daily_balances: Optional[Dict[str, Dict[str, float]]] = None,
+    refresh_years: Optional[List[int]] = None,
+    existing_history: Optional[List[Dict[str, Any]]] = None,
+    investment_monthly_returns: Optional[Dict[str, Dict[str, float]]] = None,
 ) -> Dict[str, Any]:
     """
     Pure calculation helper that computes monthly and cumulative net worth performance
@@ -311,6 +593,41 @@ def compute_net_worth_analytics(
         if isinstance(c, dict) and c.get("id") is not None
     }
     start_month_filter = start_date_filter[:7] if start_date_filter else ""
+    refresh_year_strs: Optional[set[str]] = (
+        {str(int(y)) for y in refresh_years}
+        if (refresh_years and existing_history)
+        else None
+    )
+    preserved_tx_by_month: Dict[str, Dict[str, float]] = {}
+    preserved_price_change_by_month: Dict[str, Dict[str, Optional[float]]] = {}
+    if refresh_year_strs:
+        for row in existing_history or []:
+            if not isinstance(row, dict):
+                continue
+            m_key = str(row.get("month") or "")
+            if len(m_key) == 7 and m_key[:4] not in refresh_year_strs:
+                preserved_tx_by_month[m_key] = {
+                    "interest": float(row.get("interest") or 0.0),
+                    "dividends": float(row.get("dividends") or 0.0),
+                    "capital_gains": float(row.get("capital_gains") or 0.0),
+                    "other_income": float(row.get("other_income") or 0.0),
+                    "raw_spending": float(row.get("spending") or 0.0),
+                }
+                if "price_change_dollars" in row and row.get("price_change_dollars") is not None:
+                    preserved_price_change_by_month[m_key] = {
+                        "price_change_dollars": float(row["price_change_dollars"]),
+                        "taxable_price_change_dollars": (
+                            float(row["taxable_price_change_dollars"])
+                            if row.get("taxable_price_change_dollars") is not None
+                            else None
+                        ),
+                        "retirement_price_change_dollars": (
+                            float(row["retirement_price_change_dollars"])
+                            if row.get("retirement_price_change_dollars") is not None
+                            else None
+                        ),
+                    }
+
     tx_by_month: Dict[str, Dict[str, float]] = {}
 
     for tx in transactions or []:
@@ -321,6 +638,8 @@ def compute_net_worth_analytics(
             continue
         m_key = tx_date[:7]
         if start_month_filter and m_key < start_month_filter:
+            continue
+        if m_key in preserved_tx_by_month:
             continue
         if tx.get("hideFromReports") is True or tx.get("hiddenFromReports") is True:
             continue
@@ -385,6 +704,9 @@ def compute_net_worth_analytics(
             bucket["other_income"] += amount
         elif is_expense_tx:
             bucket["raw_spending"] += -amount
+
+    for m_key, p_bucket in preserved_tx_by_month.items():
+        tx_by_month[m_key] = p_bucket
 
     # Group snapshots by calendar month (YYYY-MM)
     monthly_groups: Dict[str, List[Dict[str, Any]]] = {}
@@ -558,16 +880,93 @@ def compute_net_worth_analytics(
         spending = round(max(0.0, tx_bucket.get("raw_spending", 0.0)), 2)
         net_external_flow = round(other_income - spending, 2)
 
-        total_return_dollars = round(gain_amt_r - net_external_flow, 2)
-        price_change_dollars = round(total_return_dollars - inv_income, 2)
-
-        # Modified Dietz TWR (All Accounts)
-        denom = start_bal_r + 0.5 * net_external_flow
-        twr_frac = (
-            (end_bal_r - start_bal_r - net_external_flow) / denom
-            if denom > 0
-            else 0.0
+        # Use direct investment-account Market Price Δ when available so excluded
+        # credit-card spending or depository FX/timing lags cannot leak into it.
+        taxable_price_change_dollars: Optional[float] = None
+        retirement_price_change_dollars: Optional[float] = None
+        inv_m = (
+            investment_monthly_returns.get(month_key)
+            if isinstance(investment_monthly_returns, dict)
+            else None
         )
+        preserved_pc = (
+            preserved_price_change_by_month.get(month_key)
+            if investment_monthly_returns is not None
+            else None
+        )
+
+        # Modified Dietz denominators
+        denom = start_bal_r + 0.5 * net_external_flow
+        inv_denom = investable_start_balance + 0.5 * net_external_flow
+        investable_gain_amount = round(
+            investable_end_balance - investable_start_balance, 2
+        )
+
+        if preserved_pc is not None:
+            price_change_dollars = round(float(preserved_pc["price_change_dollars"] or 0.0), 2)
+            if preserved_pc.get("taxable_price_change_dollars") is not None:
+                taxable_price_change_dollars = round(
+                    float(preserved_pc["taxable_price_change_dollars"]), 2
+                )
+            elif inv_m is not None:
+                taxable_price_change_dollars = round(
+                    float(inv_m.get("taxable_price_change_dollars") or 0.0), 2
+                )
+            if preserved_pc.get("retirement_price_change_dollars") is not None:
+                retirement_price_change_dollars = round(
+                    float(preserved_pc["retirement_price_change_dollars"]), 2
+                )
+            elif inv_m is not None:
+                retirement_price_change_dollars = round(
+                    float(inv_m.get("retirement_price_change_dollars") or 0.0), 2
+                )
+            total_return_dollars = round(price_change_dollars + inv_income, 2)
+            investable_price_change_dollars = price_change_dollars
+            investable_total_return_dollars = total_return_dollars
+            twr_frac = (total_return_dollars / denom) if denom > 0 else 0.0
+            inv_twr_frac = (
+                (investable_total_return_dollars / inv_denom) if inv_denom > 0 else 0.0
+            )
+        elif inv_m is not None:
+            price_change_dollars = round(float(inv_m.get("price_change_dollars") or 0.0), 2)
+            taxable_price_change_dollars = round(
+                float(inv_m.get("taxable_price_change_dollars") or 0.0), 2
+            )
+            retirement_price_change_dollars = round(
+                float(inv_m.get("retirement_price_change_dollars") or 0.0), 2
+            )
+            total_return_dollars = round(price_change_dollars + inv_income, 2)
+            investable_price_change_dollars = price_change_dollars
+            investable_total_return_dollars = total_return_dollars
+            twr_frac = (total_return_dollars / denom) if denom > 0 else 0.0
+            inv_twr_frac = (
+                (investable_total_return_dollars / inv_denom) if inv_denom > 0 else 0.0
+            )
+        else:
+            total_return_dollars = round(gain_amt_r - net_external_flow, 2)
+            price_change_dollars = round(total_return_dollars - inv_income, 2)
+            investable_total_return_dollars = round(
+                investable_gain_amount - net_external_flow, 2
+            )
+            investable_price_change_dollars = round(
+                investable_total_return_dollars - inv_income, 2
+            )
+            twr_frac = (
+                (end_bal_r - start_bal_r - net_external_flow) / denom
+                if denom > 0
+                else 0.0
+            )
+            inv_twr_frac = (
+                (
+                    investable_end_balance
+                    - investable_start_balance
+                    - net_external_flow
+                )
+                / inv_denom
+                if inv_denom > 0
+                else 0.0
+            )
+
         twr_percent = round(twr_frac * 100.0, 2)
         cum_twr_factor *= 1.0 + twr_frac
         cumulative_twr_percent = round((cum_twr_factor - 1.0) * 100.0, 2)
@@ -580,27 +979,7 @@ def compute_net_worth_analytics(
             else 0.0
         )
 
-        # Investable Portfolio Return Decomposition, TWR & Drawdown
-        investable_gain_amount = round(
-            investable_end_balance - investable_start_balance, 2
-        )
-        investable_total_return_dollars = round(
-            investable_gain_amount - net_external_flow, 2
-        )
-        investable_price_change_dollars = round(
-            investable_total_return_dollars - inv_income, 2
-        )
-        inv_denom = investable_start_balance + 0.5 * net_external_flow
-        inv_twr_frac = (
-            (
-                investable_end_balance
-                - investable_start_balance
-                - net_external_flow
-            )
-            / inv_denom
-            if inv_denom > 0
-            else 0.0
-        )
+        # Investable Portfolio TWR & Drawdown
         investable_twr_percent = round(inv_twr_frac * 100.0, 2)
         inv_cum_twr_factor *= 1.0 + inv_twr_frac
         investable_cumulative_twr_percent = round(
@@ -615,45 +994,48 @@ def compute_net_worth_analytics(
             else 0.0
         )
 
-        history.append(
-            {
-                "month": month_key,
-                "start_balance": start_bal_r,
-                "end_balance": end_bal_r,
-                "gain_amount": gain_amt_r,
-                "gain_percent": round(gain_percent, 2),
-                "cumulative_gain_amount": round(cumulative_gain_amount, 2),
-                "cumulative_gain_percent": round(cumulative_gain_percent, 2),
-                "end_date": end_date,
-                "interest": interest,
-                "dividends": dividends,
-                "capital_gains": capital_gains,
-                "inv_income": inv_income,
-                "other_income": other_income,
-                "spending": spending,
-                "net_external_flow": net_external_flow,
-                "total_return_dollars": total_return_dollars,
-                "price_change_dollars": price_change_dollars,
-                "twr_percent": twr_percent,
-                "cumulative_twr_percent": cumulative_twr_percent,
-                "drawdown_percent": drawdown_percent,
-                "investable_start_balance": investable_start_balance,
-                "investable_end_balance": investable_end_balance,
-                "investable_gain_amount": investable_gain_amount,
-                "investable_total_return_dollars": investable_total_return_dollars,
-                "investable_price_change_dollars": investable_price_change_dollars,
-                "investable_twr_percent": investable_twr_percent,
-                "investable_cumulative_twr_percent": investable_cumulative_twr_percent,
-                "investable_drawdown_percent": investable_drawdown_percent,
-                "liquid_start_balance": liquid_start_balance,
-                "liquid_end_balance": liquid_end_balance,
-                "taxable_start_balance": taxable_start_balance,
-                "taxable_end_balance": taxable_end_balance,
-                "retirement_start_balance": retirement_start_balance,
-                "retirement_end_balance": retirement_end_balance,
-                "balances_by_type": balances_by_type,
-            }
-        )
+        history_row: Dict[str, Any] = {
+            "month": month_key,
+            "start_balance": start_bal_r,
+            "end_balance": end_bal_r,
+            "gain_amount": gain_amt_r,
+            "gain_percent": round(gain_percent, 2),
+            "cumulative_gain_amount": round(cumulative_gain_amount, 2),
+            "cumulative_gain_percent": round(cumulative_gain_percent, 2),
+            "end_date": end_date,
+            "interest": interest,
+            "dividends": dividends,
+            "capital_gains": capital_gains,
+            "inv_income": inv_income,
+            "other_income": other_income,
+            "spending": spending,
+            "net_external_flow": net_external_flow,
+            "total_return_dollars": total_return_dollars,
+            "price_change_dollars": price_change_dollars,
+            "twr_percent": twr_percent,
+            "cumulative_twr_percent": cumulative_twr_percent,
+            "drawdown_percent": drawdown_percent,
+            "investable_start_balance": investable_start_balance,
+            "investable_end_balance": investable_end_balance,
+            "investable_gain_amount": investable_gain_amount,
+            "investable_total_return_dollars": investable_total_return_dollars,
+            "investable_price_change_dollars": investable_price_change_dollars,
+            "investable_twr_percent": investable_twr_percent,
+            "investable_cumulative_twr_percent": investable_cumulative_twr_percent,
+            "investable_drawdown_percent": investable_drawdown_percent,
+            "liquid_start_balance": liquid_start_balance,
+            "liquid_end_balance": liquid_end_balance,
+            "taxable_start_balance": taxable_start_balance,
+            "taxable_end_balance": taxable_end_balance,
+            "retirement_start_balance": retirement_start_balance,
+            "retirement_end_balance": retirement_end_balance,
+            "balances_by_type": balances_by_type,
+        }
+        if taxable_price_change_dollars is not None:
+            history_row["taxable_price_change_dollars"] = taxable_price_change_dollars
+        if retirement_price_change_dollars is not None:
+            history_row["retirement_price_change_dollars"] = retirement_price_change_dollars
+        history.append(history_row)
 
         prev_end_balance = end_balance
         prev_investable_end_balance = investable_end_balance
@@ -878,7 +1260,7 @@ def compute_net_worth_analytics(
     retirement_analytics = {
         "has_type_breakdown": bool(by_month_type or account_monthly_balances),
         "has_taxable_retirement_breakdown": has_taxable_retirement_breakdown,
-        "has_transactions": bool(transactions),
+        "has_transactions": bool(transactions) or bool(preserved_tx_by_month),
         "investable_net_worth": investable_net_worth,
         "liquid_net_worth": liquid_net_worth,
         "illiquid_net_worth": illiquid_net_worth,
@@ -995,6 +1377,7 @@ async def calculate_and_save_net_worth_report(
     start_date: str = "2024-01-01",
     user_id: Optional[int] = None,
     email: Optional[str] = None,
+    years: Optional[List[int]] = None,
 ) -> Dict[str, Any]:
     """
     Fetches daily aggregate snapshots from Monarch Money, computes monthly and cumulative
@@ -1034,6 +1417,11 @@ async def calculate_and_save_net_worth_report(
         report = await get_latest_net_worth_report(
             db, start_date=start_date, user_id=resolved_user_id
         )
+        existing_history_snapshot = (
+            list(report.history)
+            if (report and isinstance(report.history, list) and len(report.history) > 0)
+            else None
+        )
         if not report:
             report = NetWorthReport(
                 user_id=resolved_user_id,
@@ -1050,7 +1438,53 @@ async def calculate_and_save_net_worth_report(
 
         try:
             t_start = time.monotonic()
-            logger.info(f"Starting net worth report calculation (start_date={start_date})...")
+            end_date = datetime.now().strftime("%Y-%m-%d")
+            effective_years = (
+                sorted({int(y) for y in years})
+                if (years and existing_history_snapshot)
+                else None
+            )
+            target_years_desc = _resolve_target_years_desc(
+                start_date=start_date,
+                years=effective_years,
+                end_year=int(end_date[:4]),
+            )
+            year_states: Dict[str, str] = {str(y): "pending" for y in target_years_desc}
+            init_net_worth_sync_progress(
+                start_date=start_date,
+                years=effective_years,
+                end_year=int(end_date[:4]),
+            )
+
+            def _emit_progress(
+                stage: str,
+                detail: str,
+                current_year: Optional[int] = None,
+                percent: Optional[int] = None,
+            ) -> None:
+                completed = sum(1 for s in year_states.values() if s == "done")
+                total = len(target_years_desc)
+                resolved_pct = (
+                    max(0, min(100, int(percent)))
+                    if percent is not None
+                    else (round((completed / total) * 100) if total > 0 else 0)
+                )
+                updates: Dict[str, Any] = {
+                    "status": "syncing",
+                    "stage": stage,
+                    "years": list(target_years_desc),
+                    "year_states": dict(year_states),
+                    "detail": detail,
+                    "percent": resolved_pct,
+                }
+                if current_year is not None:
+                    updates["current_year"] = current_year
+                _update_net_worth_sync_progress(start_date, **updates)
+
+            mode_label = f"incremental ({effective_years})" if effective_years else "full"
+            logger.info(
+                f"Starting net worth report calculation (start_date={start_date}, mode={mode_label})..."
+            )
 
             t_auth = time.monotonic()
             mm = await get_monarch_client(db, resolved_user_id)
@@ -1058,9 +1492,14 @@ async def calculate_and_save_net_worth_report(
                 f"Monarch client ready in {time.monotonic() - t_auth:.2f}s "
                 f"(timeout={getattr(mm, 'timeout', '?')}s)"
             )
-            end_date = datetime.now().strftime("%Y-%m-%d")
 
             t_snaps = time.monotonic()
+            _emit_progress(
+                "snapshots",
+                "Fetching aggregate net worth snapshots...",
+                current_year=target_years_desc[0] if target_years_desc else None,
+                percent=10,
+            )
             logger.info(f"Fetching aggregate snapshots ({start_date} to {end_date})...")
             res = await _retry_monarch_call(
                 mm.get_aggregate_snapshots,
@@ -1076,12 +1515,23 @@ async def calculate_and_save_net_worth_report(
             account_types: List[Dict[str, Any]] = []
             categories: List[Dict[str, Any]] = []
             all_txs: List[Dict[str, Any]] = []
+            inv_txs: List[Dict[str, Any]] = []
+            inv_accounts: List[tuple[str, str]] = []
+            parsed_acc_snaps_with_id: List[
+                tuple[str, str, List[tuple[str, float]]]
+            ] = []
+            sorted_target_months: List[str] = []
             account_monthly_balances: Dict[str, Dict[str, float]] = {}
             account_daily_balances: Dict[str, Dict[str, float]] = {}
 
             if hasattr(mm, "get_account_snapshots_by_type"):
                 try:
                     t_type = time.monotonic()
+                    _emit_progress(
+                        "type_breakdown",
+                        "Fetching account type breakdown...",
+                        percent=15,
+                    )
                     logger.info(f"Fetching account snapshots by type (start_date={start_date})...")
                     type_res = await _retry_monarch_call(
                         mm.get_account_snapshots_by_type,
@@ -1108,7 +1558,6 @@ async def calculate_and_save_net_worth_report(
                         if isinstance(acc_res, dict)
                         else []
                     )
-                    inv_accounts: List[tuple[str, str]] = []
                     for acc in raw_accounts:
                         if not isinstance(acc, dict):
                             continue
@@ -1181,6 +1630,14 @@ async def calculate_and_save_net_worth_report(
                                     ):
                                         snaps = r["snapshots"]
                                 completed_acc_snaps += 1
+                                snap_pct = 18 + round(
+                                    18 * (completed_acc_snaps / max(1, total_inv_accounts))
+                                )
+                                _emit_progress(
+                                    "account_snapshots",
+                                    f"Fetching account snapshots ({completed_acc_snaps}/{total_inv_accounts})...",
+                                    percent=snap_pct,
+                                )
                                 logger.info(
                                     f"Fetched account snapshots (account_id={acc_id}): "
                                     f"{len(snaps)} points in {time.monotonic() - t_one:.2f}s "
@@ -1216,7 +1673,7 @@ async def calculate_and_save_net_worth_report(
                         parsed_acc_snaps: List[
                             tuple[str, List[tuple[str, float]]]
                         ] = []
-                        for (_, acc_cat), s_res in zip(inv_accounts, snap_results):
+                        for (acc_id, acc_cat), s_res in zip(inv_accounts, snap_results):
                             if isinstance(s_res, Exception) or not isinstance(
                                 s_res, list
                             ):
@@ -1239,6 +1696,7 @@ async def calculate_and_save_net_worth_report(
                             if pts:
                                 pts.sort(key=lambda x: x[0])
                                 parsed_acc_snaps.append((acc_cat, pts))
+                                parsed_acc_snaps_with_id.append((acc_id, acc_cat, pts))
 
                         if parsed_acc_snaps and target_months_set:
                             sorted_target_months = sorted(target_months_set)
@@ -1336,46 +1794,82 @@ async def calculate_and_save_net_worth_report(
                     logger.warning(
                         f"Failed to fetch transaction categories for net worth: {e}"
                     )
+            _emit_progress(
+                "categories",
+                "Fetching transaction categories...",
+                percent=38,
+            )
 
             if hasattr(mm, "get_transactions"):
                 try:
                     limit = 100
                     t_tx_start = time.monotonic()
-                    logger.info(
-                        f"Fetching transactions page 1 (offset=0, limit={limit}, "
-                        f"start_date={start_date}, end_date={end_date})..."
-                    )
-                    first_res = await _retry_monarch_call(
-                        mm.get_transactions,
-                        start_date=start_date,
-                        end_date=end_date,
-                        hidden_from_reports=False,
-                        limit=limit,
-                        offset=0,
-                    )
-                    if isinstance(first_res, dict):
+                    page_sem = asyncio.Semaphore(DEFAULT_TRANSACTION_PAGE_CONCURRENCY)
+                    year_fractions: Dict[str, float] = {
+                        str(y): 0.0 for y in target_years_desc
+                    }
+
+                    def _tx_percent() -> int:
+                        return 38 + round(
+                            52
+                            * (
+                                sum(year_fractions.values())
+                                / max(1, len(target_years_desc))
+                            )
+                        )
+
+                    async def _fetch_tx_window(
+                        win_start: str,
+                        win_end: str,
+                        on_page_progress: Optional[Callable[[int, int], None]] = None,
+                        account_ids: Optional[List[str]] = None,
+                        hidden_from_reports: Optional[bool] = False,
+                    ) -> List[Dict[str, Any]]:
+                        if win_start > win_end:
+                            return []
+                        win_label = f"{win_start}..{win_end}"
+                        t_win = time.monotonic()
+                        extra_kwargs: Dict[str, Any] = {
+                            "hidden_from_reports": hidden_from_reports
+                        }
+                        if account_ids is not None:
+                            extra_kwargs["account_ids"] = account_ids
+                        logger.info(
+                            f"Fetching transactions window {win_label} "
+                            f"(limit={limit}, concurrency={DEFAULT_TRANSACTION_PAGE_CONCURRENCY})..."
+                        )
+                        async with page_sem:
+                            first_res = await _retry_monarch_call(
+                                mm.get_transactions,
+                                start_date=win_start,
+                                end_date=win_end,
+                                limit=limit,
+                                offset=0,
+                                **extra_kwargs,
+                            )
+                        if not isinstance(first_res, dict):
+                            return []
                         first_data = first_res.get("allTransactions") or {}
                         total_count = int(first_data.get("totalCount") or 0)
-                        all_txs = list(first_data.get("results") or [])
+                        window_txs = list(first_data.get("results") or [])
                         total_pages = (
                             max(1, math.ceil(total_count / limit))
                             if total_count > 0
                             else 1
                         )
                         logger.info(
-                            f"Fetched page 1/{total_pages} (offset=0): {len(all_txs)} txs "
-                            f"(totalCount={total_count}) in {time.monotonic() - t_tx_start:.2f}s"
+                            f"Window {win_label} fetched page 1/{total_pages} (offset=0): "
+                            f"{len(window_txs)} txs (totalCount={total_count}) "
+                            f"in {time.monotonic() - t_win:.2f}s"
                         )
+                        if on_page_progress is not None:
+                            on_page_progress(1, total_pages)
                         if total_count > limit:
                             remaining_offsets = list(range(limit, total_count, limit))
-                            page_sem = asyncio.Semaphore(
-                                DEFAULT_TRANSACTION_PAGE_CONCURRENCY
-                            )
                             completed_pages = 1
                             logger.info(
-                                f"Fetching {len(remaining_offsets)} remaining transaction pages "
-                                f"(offsets {remaining_offsets[0]}..{remaining_offsets[-1]}, "
-                                f"concurrency={DEFAULT_TRANSACTION_PAGE_CONCURRENCY})..."
+                                f"Window {win_label} fetching {len(remaining_offsets)} remaining pages "
+                                f"(offsets {remaining_offsets[0]}..{remaining_offsets[-1]})..."
                             )
 
                             async def _fetch_page(page_num: int, off: int):
@@ -1384,11 +1878,11 @@ async def calculate_and_save_net_worth_report(
                                     t_page = time.monotonic()
                                     res_page = await _retry_monarch_call(
                                         mm.get_transactions,
-                                        start_date=start_date,
-                                        end_date=end_date,
-                                        hidden_from_reports=False,
+                                        start_date=win_start,
+                                        end_date=win_end,
                                         limit=limit,
                                         offset=off,
+                                        **extra_kwargs,
                                     )
                                     page_txs = (
                                         (res_page.get("allTransactions") or {}).get(
@@ -1399,9 +1893,11 @@ async def calculate_and_save_net_worth_report(
                                         else []
                                     )
                                     completed_pages += 1
+                                    if on_page_progress is not None:
+                                        on_page_progress(completed_pages, total_pages)
                                     logger.info(
-                                        f"Fetched page {page_num}/{total_pages} (offset={off}): "
-                                        f"{len(page_txs)} txs in {time.monotonic() - t_page:.2f}s "
+                                        f"Window {win_label} fetched page {page_num}/{total_pages} "
+                                        f"(offset={off}): {len(page_txs)} txs in {time.monotonic() - t_page:.2f}s "
                                         f"[{completed_pages}/{total_pages} pages done]"
                                     )
                                     return res_page
@@ -1414,22 +1910,123 @@ async def calculate_and_save_net_worth_report(
                             )
                             for page in pages:
                                 if isinstance(page, dict):
-                                    all_txs.extend(
+                                    window_txs.extend(
                                         (page.get("allTransactions") or {}).get(
                                             "results"
                                         )
                                         or []
                                     )
-                            logger.info(
-                                f"Finished fetching {len(all_txs)} transactions across "
-                                f"{total_pages} pages in {time.monotonic() - t_tx_start:.2f}s"
+                        logger.info(
+                            f"Finished window {win_label}: {len(window_txs)} txs across "
+                            f"{total_pages} pages in {time.monotonic() - t_win:.2f}s"
+                        )
+                        return window_txs
+
+                    async def _fetch_year_tx_window(yr: int) -> List[Dict[str, Any]]:
+                        win_start = max(start_date, f"{yr}-01-01")
+                        win_end = min(end_date, f"{yr}-12-31")
+                        year_states[str(yr)] = "syncing"
+                        _emit_progress(
+                            "transactions",
+                            f"Querying Monarch Money & calculating {yr}...",
+                            current_year=yr,
+                            percent=_tx_percent(),
+                        )
+
+                        def _on_page(done_pages: int, total_pages: int) -> None:
+                            year_fractions[str(yr)] = min(
+                                0.95, done_pages / max(1, total_pages)
                             )
+                            _emit_progress(
+                                "transactions",
+                                f"Querying Monarch Money & calculating {yr}...",
+                                current_year=yr,
+                                percent=_tx_percent(),
+                            )
+
+                        fetched = await _fetch_tx_window(
+                            win_start, win_end, on_page_progress=_on_page
+                        )
+                        year_fractions[str(yr)] = 1.0
+                        year_states[str(yr)] = "done"
+                        remaining_yr = next(
+                            (
+                                y
+                                for y in target_years_desc
+                                if year_states.get(str(y)) in ("syncing", "pending")
+                            ),
+                            None,
+                        )
+                        if remaining_yr is not None:
+                            _emit_progress(
+                                "transactions",
+                                f"Querying Monarch Money & calculating {remaining_yr}...",
+                                current_year=remaining_yr,
+                                percent=_tx_percent(),
+                            )
+                        else:
+                            _emit_progress(
+                                "computing",
+                                "Computing net worth & retirement analytics...",
+                                percent=_tx_percent(),
+                            )
+                        return fetched
+
+                    tx_chunks = await asyncio.gather(
+                        *[_fetch_year_tx_window(yr) for yr in target_years_desc]
+                    )
+                    for chunk in tx_chunks:
+                        all_txs.extend(chunk)
+                    logger.info(
+                        f"Finished fetching {len(all_txs)} transactions across "
+                        f"{len(target_years_desc)} year window(s) in {time.monotonic() - t_tx_start:.2f}s"
+                    )
+
+                    if inv_accounts:
+                        inv_account_ids_list = [aid for aid, _ in inv_accounts]
+                        _emit_progress(
+                            "inv_transactions",
+                            "Fetching investment account transfers & yields...",
+                            percent=92,
+                        )
+                        inv_tx_chunks = await asyncio.gather(
+                            *[
+                                _fetch_tx_window(
+                                    max(start_date, f"{yr}-01-01"),
+                                    min(end_date, f"{yr}-12-31"),
+                                    account_ids=inv_account_ids_list,
+                                    hidden_from_reports=None,
+                                )
+                                for yr in target_years_desc
+                            ]
+                        )
+                        for chunk in inv_tx_chunks:
+                            inv_txs.extend(chunk)
+                        logger.info(
+                            f"Fetched {len(inv_txs)} investment account transactions "
+                            f"across {len(inv_account_ids_list)} accounts"
+                        )
                 except Exception as e:
                     logger.warning(
                         f"Failed to fetch transactions for net worth report: {e}"
                     )
 
+            investment_monthly_returns: Optional[Dict[str, Dict[str, float]]] = None
+            if parsed_acc_snaps_with_id:
+                investment_monthly_returns = compute_investment_monthly_price_changes(
+                    parsed_acc_snaps_with_id,
+                    inv_transactions=inv_txs,
+                    categories=categories,
+                    target_months=sorted_target_months or None,
+                    start_date_filter=start_date,
+                )
+
             t_calc = time.monotonic()
+            _emit_progress(
+                "computing",
+                "Computing net worth & retirement analytics...",
+                percent=95,
+            )
             analytics = compute_net_worth_analytics(
                 snapshots,
                 start_date_filter=start_date,
@@ -1439,6 +2036,9 @@ async def calculate_and_save_net_worth_report(
                 categories=categories,
                 account_monthly_balances=account_monthly_balances or None,
                 account_daily_balances=account_daily_balances or None,
+                refresh_years=effective_years,
+                existing_history=existing_history_snapshot,
+                investment_monthly_returns=investment_monthly_returns,
             )
             logger.info(
                 f"Computed net worth analytics ({len(analytics['history'])} months) "
@@ -1471,6 +2071,17 @@ async def calculate_and_save_net_worth_report(
             t_db = time.monotonic()
             await db.commit()
             await db.refresh(report)
+            current_progress = get_net_worth_sync_progress(start_date) or {}
+            _update_net_worth_sync_progress(
+                start_date,
+                status="ready",
+                stage="done",
+                year_states={
+                    str(y): "done" for y in (current_progress.get("years") or [])
+                },
+                percent=100,
+                detail="Net worth performance, breakdown, and retirement metrics are fully updated.",
+            )
             logger.info(
                 f"Saved net worth report to database in {time.monotonic() - t_db:.2f}s "
                 f"(total run {time.monotonic() - t_start:.2f}s)"
@@ -1484,6 +2095,7 @@ async def calculate_and_save_net_worth_report(
                 "weekly_history": (report.summary or {}).get("weekly_history") or [],
                 "daily_history": (report.summary or {}).get("daily_history") or [],
                 "sync_status": report.sync_status,
+                "refreshed_years": effective_years,
                 "error_message": report.error_message,
                 "last_synced_at": format_utc_iso(report.last_synced_at),
                 "updated_at": format_utc_iso(report.updated_at),
@@ -1491,12 +2103,27 @@ async def calculate_and_save_net_worth_report(
 
         except Exception as e:
             err_detail = f"{type(e).__name__}: {e}" if str(e) else type(e).__name__
+            err_msg = str(e) or type(e).__name__
             logger.error(
                 f"Error calculating net worth report (start_date={start_date}): {err_detail}",
                 exc_info=True,
             )
+            current_progress = get_net_worth_sync_progress(start_date)
+            if current_progress is not None:
+                updated_states = {
+                    y_str: ("error" if st in ("pending", "syncing") else st)
+                    for y_str, st in (current_progress.get("year_states") or {}).items()
+                }
+                _update_net_worth_sync_progress(
+                    start_date,
+                    status="error",
+                    stage="error",
+                    year_states=updated_states,
+                    error_message=err_msg,
+                    detail=err_msg,
+                )
             report.sync_status = "error"
-            report.error_message = str(e) or type(e).__name__
+            report.error_message = err_msg
             await db.commit()
             raise e
 

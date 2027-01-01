@@ -720,17 +720,23 @@
                     rgba(255, 255, 255, 0.2) 75%,
                     transparent 75%,
                     transparent) 0 0 / 30px 30px repeat,
-                linear-gradient(90deg, #6366f1, #10b981);
+                linear-gradient(90deg, #6366f1, #10b981) 0 0 / 100% 100% no-repeat;
             animation: progress-shimmer 1.5s linear infinite;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .main-refresh-fill.active {
+                animation: none;
+            }
         }
 
         @keyframes progress-shimmer {
             0% {
-                background-position: 0 0;
+                background-position: 0 0, 0 0;
             }
 
             100% {
-                background-position: 60px 0;
+                background-position: 60px 0, 0 0;
             }
         }
 

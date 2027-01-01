@@ -803,6 +803,398 @@ class TestNetWorthService(unittest.TestCase):
 
         asyncio.run(_run())
 
+    def test_incremental_year_merge_preserves_older_years_and_rechains(self):
+        snapshots = [
+            {"date": "2024-12-31", "balance": 100000.0},
+            {"date": "2025-12-31", "balance": 115000.0},
+            {"date": "2026-01-31", "balance": 120000.0},
+        ]
+        cats = [
+            {"id": "c_div", "name": "Dividends", "group": {"type": "income"}},
+            {"id": "c_food", "name": "Groceries", "group": {"type": "expense"}},
+        ]
+        existing_history = [
+            {
+                "month": "2024-12",
+                "interest": 100.0,
+                "dividends": 500.0,
+                "capital_gains": 200.0,
+                "other_income": 3000.0,
+                "spending": 2500.0,
+                "price_change_dollars": 1234.56,
+                "taxable_price_change_dollars": 1000.0,
+                "retirement_price_change_dollars": 234.56,
+            },
+            {
+                "month": "2025-12",
+                "interest": 150.0,
+                "dividends": 800.0,
+                "capital_gains": 0.0,
+                "other_income": 4000.0,
+                "spending": 3200.0,
+                "price_change_dollars": 5000.0,
+                "taxable_price_change_dollars": 3500.0,
+                "retirement_price_change_dollars": 1500.0,
+            },
+            {
+                "month": "2026-01",
+                "interest": 0.0,
+                "dividends": 1.0,
+                "capital_gains": 0.0,
+                "other_income": 0.0,
+                "spending": 1.0,
+            },
+        ]
+        # Pass txs for BOTH 2025 (should be skipped) and 2026 (should be used)
+        transactions = [
+            {"date": "2025-12-15", "amount": 9999.0, "category": cats[0]},
+            {"date": "2026-01-10", "amount": 450.0, "category": cats[0]},
+            {"date": "2026-01-20", "amount": -1200.0, "category": cats[1]},
+        ]
+        investment_monthly_returns = {
+            "2024-12": {
+                "price_change_dollars": 99999.0,
+                "taxable_price_change_dollars": 99999.0,
+                "retirement_price_change_dollars": 0.0,
+            },
+            "2025-12": {
+                "price_change_dollars": 88888.0,
+                "taxable_price_change_dollars": 88888.0,
+                "retirement_price_change_dollars": 0.0,
+            },
+            "2026-01": {
+                "price_change_dollars": 3200.0,
+                "taxable_price_change_dollars": 2200.0,
+                "retirement_price_change_dollars": 1000.0,
+            },
+        }
+        res = compute_net_worth_analytics(
+            snapshots,
+            transactions=transactions,
+            categories=cats,
+            refresh_years=[2026],
+            existing_history=existing_history,
+            investment_monthly_returns=investment_monthly_returns,
+        )
+        by_m = {r["month"]: r for r in res["history"]}
+        # 2024 & 2025 preserved (including direct price change fields)
+        self.assertEqual(by_m["2024-12"]["dividends"], 500.0)
+        self.assertEqual(by_m["2024-12"]["spending"], 2500.0)
+        self.assertEqual(by_m["2024-12"]["price_change_dollars"], 1234.56)
+        self.assertEqual(by_m["2024-12"]["taxable_price_change_dollars"], 1000.0)
+        self.assertEqual(by_m["2024-12"]["retirement_price_change_dollars"], 234.56)
+        self.assertEqual(by_m["2025-12"]["interest"], 150.0)
+        self.assertEqual(by_m["2025-12"]["dividends"], 800.0)
+        self.assertEqual(by_m["2025-12"]["other_income"], 4000.0)
+        self.assertEqual(by_m["2025-12"]["spending"], 3200.0)
+        self.assertEqual(by_m["2025-12"]["price_change_dollars"], 5000.0)
+        self.assertEqual(by_m["2025-12"]["taxable_price_change_dollars"], 3500.0)
+        self.assertEqual(by_m["2025-12"]["retirement_price_change_dollars"], 1500.0)
+        # 2026 freshly computed
+        self.assertEqual(by_m["2026-01"]["dividends"], 450.0)
+        self.assertEqual(by_m["2026-01"]["spending"], 1200.0)
+        self.assertEqual(by_m["2026-01"]["price_change_dollars"], 3200.0)
+        self.assertEqual(by_m["2026-01"]["taxable_price_change_dollars"], 2200.0)
+        self.assertEqual(by_m["2026-01"]["retirement_price_change_dollars"], 1000.0)
+        self.assertTrue(res["retirement_analytics"]["has_transactions"])
+
+    def test_sync_progress_helpers_and_status_endpoint(self):
+        from types import SimpleNamespace
+        from bridge_app.main import get_net_worth_status_endpoint
+        from bridge_app.services.net_worth_service import (
+            _update_net_worth_sync_progress,
+            clear_net_worth_sync_progress,
+            get_net_worth_sync_progress,
+            init_net_worth_sync_progress,
+        )
+
+        clear_net_worth_sync_progress("2024-01-01")
+        self.assertIsNone(get_net_worth_sync_progress("2024-01-01"))
+        initial = init_net_worth_sync_progress("2024-01-01", years=[2025, 2026])
+        self.assertEqual(initial["years"], [2026, 2025])
+        self.assertEqual(initial["year_states"], {"2026": "pending", "2025": "pending"})
+        self.assertEqual(initial["percent"], 5)
+
+        updated = _update_net_worth_sync_progress("2024-01-01", percent=50)
+        self.assertEqual(updated["percent"], 50)
+        # Monotonic guard prevents going backwards while syncing
+        non_regressing = _update_net_worth_sync_progress("2024-01-01", percent=20)
+        self.assertEqual(non_regressing["percent"], 50)
+
+        fake_report = SimpleNamespace(
+            start_date="2024-01-01",
+            sync_status="syncing",
+            error_message=None,
+            last_synced_at=None,
+            updated_at=None,
+        )
+        try:
+            with patch(
+                "bridge_app.services.net_worth_service.get_latest_net_worth_report",
+                new=AsyncMock(return_value=fake_report),
+            ):
+                status_res = asyncio.run(
+                    get_net_worth_status_endpoint(start_date="2024-01-01", db=None)
+                )
+        finally:
+            clear_net_worth_sync_progress("2024-01-01")
+
+        self.assertEqual(status_res["sync_status"], "syncing")
+        self.assertIsNotNone(status_res["progress"])
+        self.assertEqual(status_res["progress"]["years"], [2026, 2025])
+        self.assertEqual(status_res["progress"]["percent"], 50)
+
+    def test_calculate_and_save_incremental_fetches_only_selected_year_transactions(self):
+        from types import SimpleNamespace
+        from sqlalchemy import delete
+        from bridge_app.database import AsyncSessionLocal, engine
+        from bridge_app.models import Base, NetWorthReport
+        from bridge_app.services.net_worth_service import (
+            calculate_and_save_net_worth_report,
+            clear_net_worth_sync_progress,
+            get_net_worth_sync_progress,
+        )
+
+        cats = [
+            {"id": "c_div", "name": "Dividends", "group": {"type": "income"}},
+            {"id": "c_food", "name": "Groceries", "group": {"type": "expense"}},
+        ]
+        fake_mm = SimpleNamespace(
+            get_aggregate_snapshots=AsyncMock(
+                return_value={
+                    "aggregateSnapshots": [
+                        {"date": "2025-12-31", "balance": 100000.0},
+                        {"date": "2026-01-31", "balance": 105000.0},
+                    ]
+                }
+            ),
+            get_account_snapshots_by_type=AsyncMock(
+                return_value={"snapshotsByAccountType": [], "accountTypes": []}
+            ),
+            get_accounts=AsyncMock(return_value={"accounts": []}),
+            get_transaction_categories=AsyncMock(return_value={"categories": cats}),
+            get_transactions=AsyncMock(
+                return_value={
+                    "allTransactions": {
+                        "totalCount": 2,
+                        "results": [
+                            {"date": "2026-01-12", "amount": 300.0, "category": cats[0]},
+                            {"date": "2026-01-18", "amount": -900.0, "category": cats[1]},
+                        ],
+                    }
+                }
+            ),
+        )
+
+        existing_history = [
+            {
+                "month": "2025-12",
+                "interest": 50.0,
+                "dividends": 700.0,
+                "capital_gains": 0.0,
+                "other_income": 2000.0,
+                "spending": 1500.0,
+            },
+            {
+                "month": "2026-01",
+                "interest": 0.0,
+                "dividends": 0.0,
+                "capital_gains": 0.0,
+                "other_income": 0.0,
+                "spending": 0.0,
+            },
+        ]
+
+        async def _run():
+            clear_net_worth_sync_progress("2024-01-01")
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.create_all)
+
+            async with AsyncSessionLocal() as db:
+                await db.execute(delete(NetWorthReport))
+                db.add(
+                    NetWorthReport(
+                        user_id=1,
+                        start_date="2024-01-01",
+                        summary={"current_net_worth": 100000.0},
+                        history=existing_history,
+                        sync_status="ready",
+                    )
+                )
+                await db.commit()
+
+            try:
+                with (
+                    patch(
+                        "bridge_app.services.monarch.get_latest_credentials",
+                        new=AsyncMock(return_value=SimpleNamespace(id=1)),
+                    ),
+                    patch(
+                        "bridge_app.services.monarch.get_monarch_client",
+                        new=AsyncMock(return_value=fake_mm),
+                    ),
+                ):
+                    result = await calculate_and_save_net_worth_report(
+                        start_date="2024-01-01", years=[2026]
+                    )
+
+                fake_mm.get_transactions.assert_awaited_once()
+                kw = fake_mm.get_transactions.await_args.kwargs
+                self.assertEqual(kw["start_date"], "2026-01-01")
+                self.assertEqual(kw["end_date"], "2026-12-31")
+                self.assertEqual(result["refreshed_years"], [2026])
+                by_m = {r["month"]: r for r in result["history"]}
+                self.assertEqual(by_m["2025-12"]["dividends"], 700.0)
+                self.assertEqual(by_m["2025-12"]["spending"], 1500.0)
+                self.assertEqual(by_m["2026-01"]["dividends"], 300.0)
+                self.assertEqual(by_m["2026-01"]["spending"], 900.0)
+
+                prog = get_net_worth_sync_progress("2024-01-01")
+                self.assertEqual(prog["status"], "ready")
+                self.assertEqual(prog["percent"], 100)
+                self.assertEqual(prog["year_states"], {"2026": "done"})
+            finally:
+                clear_net_worth_sync_progress("2024-01-01")
+
+        asyncio.run(_run())
+
+    def test_direct_investment_price_change_excludes_credit_card_spending_leak(self):
+        from bridge_app.services.net_worth_service import (
+            compute_investment_monthly_price_changes,
+        )
+
+        # Reproduce exact Jan 1, 2027 scenario:
+        # Net worth dropped -$1,870.03 (N26 rent -$2,011.15 + Chase DE interest +$141.12).
+        # Excluded credit cards had -$26.46 and -$71.60 (-$98.06) spending.
+        # Investment accounts (taxable + retirement) were completely flat ($10,166,715.73).
+        inv_snaps = [
+            (
+                "tax1",
+                "taxable_brokerage",
+                [
+                    ("2026-12-31", 8341079.43),
+                    ("2027-01-01", 8341079.43),
+                ],
+            ),
+            (
+                "ret1",
+                "retirement",
+                [
+                    ("2026-12-31", 1825636.30),
+                    ("2027-01-01", 1825636.30),
+                ],
+            ),
+        ]
+        cats = [
+            {"id": "c_int", "name": "Interest", "group": {"type": "income"}},
+            {"id": "c_rent", "name": "Rent", "group": {"type": "expense"}},
+            {"id": "c_furn", "name": "Furniture & Housewares", "group": {"type": "expense"}},
+            {"id": "c_transit", "name": "Public Transit", "group": {"type": "expense"}},
+        ]
+        inv_monthly = compute_investment_monthly_price_changes(
+            inv_snaps,
+            inv_transactions=[],
+            categories=cats,
+            target_months=["2026-12", "2027-01"],
+            start_date_filter="2026-12-01",
+        )
+        self.assertEqual(inv_monthly["2027-01"]["price_change_dollars"], 0.0)
+        self.assertEqual(inv_monthly["2027-01"]["taxable_price_change_dollars"], 0.0)
+        self.assertEqual(inv_monthly["2027-01"]["retirement_price_change_dollars"], 0.0)
+
+        snapshots = [
+            {"date": "2026-12-31", "balance": 10370977.10},
+            {"date": "2027-01-01", "balance": 10369107.07},
+        ]
+        snapshots_by_type = [
+            {"accountType": "brokerage", "month": "2026-12", "balance": 10166715.73},
+            {"accountType": "depository", "month": "2026-12", "balance": 204261.37},
+            {"accountType": "brokerage", "month": "2027-01", "balance": 10166715.73},
+            {"accountType": "depository", "month": "2027-01", "balance": 202391.34},
+        ]
+        transactions = [
+            {"date": "2027-01-01", "amount": -2011.15, "category": {"id": "c_rent"}},
+            {"date": "2027-01-01", "amount": 141.12, "category": {"id": "c_int"}},
+            {"date": "2027-01-01", "amount": -26.46, "category": {"id": "c_furn"}},
+            {"date": "2027-01-01", "amount": -71.60, "category": {"id": "c_transit"}},
+        ]
+        res = compute_net_worth_analytics(
+            snapshots,
+            start_date_filter="2026-12-01",
+            snapshots_by_type=snapshots_by_type,
+            transactions=transactions,
+            categories=cats,
+            investment_monthly_returns=inv_monthly,
+        )
+        jan = {r["month"]: r for r in res["history"]}["2027-01"]
+        self.assertEqual(jan["gain_amount"], -1870.03)
+        self.assertEqual(jan["spending"], 2109.21)
+        self.assertEqual(jan["inv_income"], 141.12)
+        self.assertEqual(jan["price_change_dollars"], 0.0)
+        self.assertEqual(jan["investable_price_change_dollars"], 0.0)
+        self.assertEqual(jan["taxable_price_change_dollars"], 0.0)
+        self.assertEqual(jan["retirement_price_change_dollars"], 0.0)
+        self.assertEqual(jan["total_return_dollars"], 141.12)
+
+    def test_direct_investment_price_change_strips_external_transfers_and_dividends(self):
+        from bridge_app.services.net_worth_service import (
+            compute_investment_monthly_price_changes,
+        )
+
+        # Start = $100,000, End = $112,500 (+$12,500 raw Δ)
+        # External transfer in = +$10,000, Dividend = +$500, Reinvest = -$500 (ignored)
+        # True Market Price Δ = 12,500 - 10,000 - 500 = +$2,000
+        inv_snaps = [
+            (
+                "brok1",
+                "taxable_brokerage",
+                [
+                    ("2026-11-30", 100000.0),
+                    ("2026-12-31", 112500.0),
+                ],
+            )
+        ]
+        cats = [
+            {"id": "c_div", "name": "Dividends", "group": {"type": "income"}},
+            {"id": "c_trf", "name": "Transfer", "group": {"type": "transfer"}},
+            {"id": "c_buy", "name": "Buy", "group": {"type": "transfer"}},
+        ]
+        inv_txs = [
+            {
+                "account": {"id": "brok1"},
+                "date": "2026-12-05",
+                "amount": 10000.0,
+                "category": {"id": "c_trf"},
+                "merchant": {"name": "ACH Transfer In"},
+            },
+            {
+                "account": {"id": "brok1"},
+                "date": "2026-12-15",
+                "amount": 500.0,
+                "category": {"id": "c_div"},
+                "merchant": {"name": "VTI Dividend"},
+            },
+            {
+                "account": {"id": "brok1"},
+                "date": "2026-12-15",
+                "amount": -500.0,
+                "category": {"id": "c_buy"},
+                "merchant": {"name": "Dividend Reinvestment"},
+            },
+        ]
+        inv_monthly = compute_investment_monthly_price_changes(
+            inv_snaps,
+            inv_transactions=inv_txs,
+            categories=cats,
+            target_months=["2026-12"],
+            start_date_filter="2026-12-01",
+        )
+        self.assertEqual(inv_monthly["2026-12"]["price_change_dollars"], 2000.0)
+        self.assertEqual(inv_monthly["2026-12"]["taxable_price_change_dollars"], 2000.0)
+        self.assertEqual(inv_monthly["2026-12"]["retirement_price_change_dollars"], 0.0)
+        self.assertEqual(inv_monthly["2026-12"]["inv_passive_income"], 500.0)
+        self.assertEqual(inv_monthly["2026-12"]["net_investment_flow"], 10000.0)
+
 
 if __name__ == "__main__":
     unittest.main()

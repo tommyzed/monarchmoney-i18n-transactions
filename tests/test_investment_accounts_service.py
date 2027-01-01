@@ -895,3 +895,140 @@ class TestInvestmentAccountsService(unittest.TestCase):
                 )
 
         asyncio.run(_run())
+
+    def test_sync_progress_helpers_and_per_year_callbacks(self):
+        import asyncio
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock, patch
+        from bridge_app.services.investment_accounts_service import (
+            clear_investments_sync_progress,
+            fetch_and_compute_investments_analytics,
+            get_investments_sync_progress,
+            init_investments_sync_progress,
+        )
+
+        # Helper lifecycle
+        clear_investments_sync_progress("2024-01-01")
+        self.assertIsNone(get_investments_sync_progress("2024-01-01"))
+        initial = init_investments_sync_progress("2024-01-01", years=[2025, 2026])
+        self.assertEqual(initial["years"], [2026, 2025])
+        self.assertEqual(initial["year_states"], {"2026": "pending", "2025": "pending"})
+        self.assertEqual(initial["completed_years"], 0)
+        self.assertEqual(initial["total_years"], 2)
+        self.assertEqual(initial["percent"], 5)
+        clear_investments_sync_progress("2024-01-01")
+
+        fake_mm = SimpleNamespace(
+            get_accounts=AsyncMock(
+                return_value={
+                    "accounts": [
+                        {
+                            "id": "a1",
+                            "displayName": "Brokerage",
+                            "type": {"name": "brokerage"},
+                        }
+                    ]
+                }
+            ),
+            get_account_history=AsyncMock(
+                return_value={
+                    "snapshots": [
+                        {"date": "2025-12-31", "signedBalance": 100000.0},
+                        {"date": "2026-01-31", "signedBalance": 101000.0},
+                    ]
+                }
+            ),
+            get_transaction_categories=AsyncMock(return_value={"categories": []}),
+            get_transactions=AsyncMock(
+                return_value={"allTransactions": {"totalCount": 0, "results": []}}
+            ),
+        )
+
+        # Incremental mode
+        inc_events = []
+        with patch(
+            "bridge_app.services.investment_accounts_service.fetch_sp500_monthly_returns",
+            new=AsyncMock(return_value=({}, "mock")),
+        ):
+            asyncio.run(
+                fetch_and_compute_investments_analytics(
+                    fake_mm,
+                    start_date="2024-01-01",
+                    refresh_years=[2025, 2026],
+                    existing_accounts=[{"id": "a1", "name": "Brokerage"}],
+                    progress_callback=inc_events.append,
+                )
+            )
+        inc_tx_events = [e for e in inc_events if e["stage"] in ("transactions", "benchmark")]
+        self.assertTrue(
+            any(e["year_states"].get("2026") == "syncing" for e in inc_tx_events)
+        )
+        self.assertTrue(
+            any(e["year_states"].get("2025") == "syncing" for e in inc_tx_events)
+        )
+        last_inc = inc_events[-1]
+        self.assertEqual(last_inc["year_states"], {"2026": "done", "2025": "done"})
+        self.assertEqual(last_inc["completed_years"], 2)
+        self.assertEqual(last_inc["percent"], 100)
+        inc_pcts = [e["percent"] for e in inc_events]
+        self.assertTrue(any(0 < p < 100 for p in inc_pcts))
+        self.assertEqual(inc_pcts, sorted(inc_pcts))
+
+        # Full mode
+        full_events = []
+        with patch(
+            "bridge_app.services.investment_accounts_service.fetch_sp500_monthly_returns",
+            new=AsyncMock(return_value=({}, "mock")),
+        ):
+            asyncio.run(
+                fetch_and_compute_investments_analytics(
+                    fake_mm,
+                    start_date="2025-01-01",
+                    refresh_years=None,
+                    progress_callback=full_events.append,
+                )
+            )
+        self.assertTrue(
+            any(e["year_states"].get("2025") == "syncing" for e in full_events)
+        )
+        last_full = full_events[-1]
+        self.assertEqual(last_full["year_states"].get("2025"), "done")
+        self.assertEqual(last_full["percent"], 100)
+        full_pcts = [e["percent"] for e in full_events]
+        self.assertTrue(any(0 < p < 100 for p in full_pcts))
+        self.assertEqual(full_pcts, sorted(full_pcts))
+
+    def test_status_endpoint_includes_progress(self):
+        import asyncio
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock, patch
+        from bridge_app.main import get_investments_status_endpoint
+        from bridge_app.services.investment_accounts_service import (
+            clear_investments_sync_progress,
+            init_investments_sync_progress,
+        )
+
+        clear_investments_sync_progress("2024-01-01")
+        init_investments_sync_progress("2024-01-01", years=[2026, 2027])
+        fake_report = SimpleNamespace(
+            start_date="2024-01-01",
+            sync_status="syncing",
+            error_message=None,
+            last_synced_at=None,
+            updated_at=None,
+        )
+        try:
+            with patch(
+                "bridge_app.services.investment_accounts_service.get_latest_investments_report",
+                new=AsyncMock(return_value=fake_report),
+            ):
+                res = asyncio.run(
+                    get_investments_status_endpoint(start_date="2024-01-01", db=None)
+                )
+        finally:
+            clear_investments_sync_progress("2024-01-01")
+
+        self.assertEqual(res["sync_status"], "syncing")
+        self.assertIsNotNone(res["progress"])
+        self.assertEqual(res["progress"]["years"], [2027, 2026])
+        self.assertEqual(res["progress"]["total_years"], 2)

@@ -5519,6 +5519,7 @@ async def get_net_worth_report_endpoint(
     from .services.net_worth_service import (
         calculate_and_save_net_worth_report,
         get_latest_net_worth_report,
+        get_net_worth_sync_progress,
     )
 
     report = await get_latest_net_worth_report(db, start_date=start_date)
@@ -5565,6 +5566,11 @@ async def get_net_worth_report_endpoint(
         "daily_history": (report.summary or {}).get("daily_history") or [],
         "sync_status": report.sync_status,
         "error_message": report.error_message,
+        "progress": (
+            get_net_worth_sync_progress(start_date)
+            if report.sync_status == "syncing"
+            else None
+        ),
         "last_synced_at": format_utc_iso(report.last_synced_at),
         "updated_at": format_utc_iso(report.updated_at),
     }
@@ -5575,6 +5581,8 @@ async def recalculate_net_worth_report_endpoint(
     background_tasks: BackgroundTasks,
     request: Request,
     start_date: str = "2024-01-01",
+    years: Optional[str] = None,
+    full: bool = False,
     background: bool = False,
     db: AsyncSession = Depends(get_db),
 ):
@@ -5582,10 +5590,34 @@ async def recalculate_net_worth_report_endpoint(
     from .services.net_worth_service import (
         calculate_and_save_net_worth_report,
         get_latest_net_worth_report,
+        init_net_worth_sync_progress,
     )
+
+    parsed_years: Optional[List[int]] = None
+    if not full:
+        if years:
+            try:
+                parsed_years = sorted(
+                    {int(part.strip()) for part in years.split(",") if part.strip()}
+                )
+            except ValueError:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Invalid 'years' parameter; expected comma-separated 4-digit years.",
+                )
+            if not parsed_years or any(y < 2000 or y > 2100 for y in parsed_years):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Invalid 'years' parameter; years must be between 2000 and 2100.",
+                )
+        else:
+            parsed_years = [datetime.now().year]
 
     if background:
         report = await get_latest_net_worth_report(db, start_date=start_date)
+        has_existing_history = bool(
+            report and isinstance(report.history, list) and len(report.history) > 0
+        )
         if not report:
             report = NetWorthReport(
                 start_date=start_date,
@@ -5597,18 +5629,34 @@ async def recalculate_net_worth_report_endpoint(
             report.error_message = None
         await db.commit()
 
+        progress = init_net_worth_sync_progress(
+            start_date=start_date,
+            years=parsed_years if has_existing_history else None,
+        )
+
         background_tasks.add_task(
             calculate_and_save_net_worth_report,
             start_date=start_date,
+            years=parsed_years,
+        )
+        scope_label = (
+            "full history"
+            if parsed_years is None
+            else ", ".join(str(y) for y in parsed_years)
         )
         return {
             "status": "syncing",
             "start_date": start_date,
-            "message": f"Net worth recalculation started from {start_date}.",
+            "years": parsed_years,
+            "progress": progress,
+            "message": f"Net worth recalculation started ({scope_label}).",
         }
 
     try:
-        return await calculate_and_save_net_worth_report(start_date=start_date)
+        return await calculate_and_save_net_worth_report(
+            start_date=start_date,
+            years=parsed_years,
+        )
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -5619,17 +5667,26 @@ async def get_net_worth_status_endpoint(
     db: AsyncSession = Depends(get_db),
 ):
     """Check sync/recalculation status for the net worth report."""
-    from .services.net_worth_service import get_latest_net_worth_report
+    from .services.net_worth_service import (
+        get_latest_net_worth_report,
+        get_net_worth_sync_progress,
+    )
 
     report = await get_latest_net_worth_report(db, start_date=start_date)
     if not report:
-        return {"status": "not_found", "start_date": start_date, "sync_status": "none"}
+        return {
+            "status": "not_found",
+            "start_date": start_date,
+            "sync_status": "none",
+            "progress": get_net_worth_sync_progress(start_date),
+        }
 
     return {
         "status": "ok",
         "start_date": report.start_date,
         "sync_status": report.sync_status,
         "error_message": report.error_message,
+        "progress": get_net_worth_sync_progress(start_date),
         "last_synced_at": format_utc_iso(report.last_synced_at),
         "updated_at": format_utc_iso(report.updated_at),
     }
@@ -5715,6 +5772,7 @@ async def get_investments_report_endpoint(
     """Fetch stored per-account investment analytics report or compute on-demand."""
     from .services.investment_accounts_service import (
         calculate_and_save_investments_report,
+        get_investments_sync_progress,
         get_latest_investments_report,
     )
 
@@ -5741,6 +5799,11 @@ async def get_investments_report_endpoint(
         "benchmark": report.benchmark or {},
         "sync_status": report.sync_status,
         "error_message": report.error_message,
+        "progress": (
+            get_investments_sync_progress(start_date)
+            if report.sync_status == "syncing"
+            else None
+        ),
         "last_synced_at": format_utc_iso(report.last_synced_at),
         "updated_at": format_utc_iso(report.updated_at),
     }
@@ -5766,6 +5829,7 @@ async def recalculate_investments_report_endpoint(
     from .services.investment_accounts_service import (
         calculate_and_save_investments_report,
         get_latest_investments_report,
+        init_investments_sync_progress,
     )
 
     parsed_years: Optional[List[int]] = None
@@ -5790,10 +5854,18 @@ async def recalculate_investments_report_endpoint(
 
     if background:
         report = await get_latest_investments_report(db, start_date=start_date)
+        has_existing_accounts = bool(
+            report and isinstance(report.accounts, list) and len(report.accounts) > 0
+        )
         if report:
             report.sync_status = "syncing"
             report.error_message = None
             await db.commit()
+
+        progress = init_investments_sync_progress(
+            start_date=start_date,
+            years=parsed_years if has_existing_accounts else None,
+        )
 
         background_tasks.add_task(
             calculate_and_save_investments_report,
@@ -5809,6 +5881,7 @@ async def recalculate_investments_report_endpoint(
             "status": "syncing",
             "start_date": start_date,
             "years": parsed_years,
+            "progress": progress,
             "message": f"Investments recalculation started ({scope_label}).",
         }
 
@@ -5827,17 +5900,26 @@ async def get_investments_status_endpoint(
     db: AsyncSession = Depends(get_db),
 ):
     """Check sync/recalculation status for the per-account investments report."""
-    from .services.investment_accounts_service import get_latest_investments_report
+    from .services.investment_accounts_service import (
+        get_investments_sync_progress,
+        get_latest_investments_report,
+    )
 
     report = await get_latest_investments_report(db, start_date=start_date)
     if not report:
-        return {"status": "not_found", "start_date": start_date, "sync_status": "none"}
+        return {
+            "status": "not_found",
+            "start_date": start_date,
+            "sync_status": "none",
+            "progress": get_investments_sync_progress(start_date),
+        }
 
     return {
         "status": "ok",
         "start_date": report.start_date,
         "sync_status": report.sync_status,
         "error_message": report.error_message,
+        "progress": get_investments_sync_progress(start_date),
         "last_synced_at": format_utc_iso(report.last_synced_at),
         "updated_at": format_utc_iso(report.updated_at),
     }
