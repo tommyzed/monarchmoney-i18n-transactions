@@ -2767,7 +2767,7 @@
                             </button>
                         </div>
                         <div class="kpi-value" id="kpiPureInvReturn">—</div>
-                        <div class="kpi-subtext" id="kpiPureInvReturnSub">Loading...</div>
+                        <div class="kpi-subtext" id="kpiPureInvReturnSub" style="flex-direction: column; align-items: flex-start; gap: 0.15rem;">Loading...</div>
                     </div>
 
                     <div class="kpi-card accent-emerald">
@@ -3911,7 +3911,23 @@
             }
             const pureRetSubEl = document.getElementById('kpiPureInvReturnSub');
             if (pureRetSubEl && view.pureReturn) {
-                pureRetSubEl.textContent = `${formatSignedCurrency0(view.pureReturn.priceChangeDollars)} price Δ · ${formatSignedCurrency0(view.pureReturn.yieldDollars)} yield`;
+                const breakdownText = `${formatSignedCurrency0(view.pureReturn.priceChangeDollars)} price Δ · ${formatSignedCurrency0(view.pureReturn.yieldDollars)} yield`;
+                const firstM = Array.isArray(view.targetMonths) && view.targetMonths.length > 0 ? view.targetMonths[0] : '';
+                const lastM = Array.isArray(view.targetMonths) && view.targetMonths.length > 0 ? view.targetMonths[view.targetMonths.length - 1] : '';
+                const latestAllM = Array.isArray(view.allMonths) && view.allMonths.length > 0 ? view.allMonths[view.allMonths.length - 1] : '';
+                let rangeLabel = '';
+                if (firstM) {
+                    const humanFirst = formatMonthHuman(firstM) || firstM;
+                    if (view.startPeriod?.startsWith('year:') && lastM && latestAllM && lastM < latestAllM) {
+                        const humanLast = formatMonthHuman(lastM) || lastM;
+                        rangeLabel = `${humanFirst} – ${humanLast}`;
+                    } else {
+                        rangeLabel = `since ${humanFirst}`;
+                    }
+                }
+                pureRetSubEl.innerHTML = rangeLabel
+                    ? `<span>${escapeHtml(rangeLabel)}</span><span>${escapeHtml(breakdownText)}</span>`
+                    : `<span>${escapeHtml(breakdownText)}</span>`;
             }
 
             const realRetEl = document.getElementById('kpiRealReturn');

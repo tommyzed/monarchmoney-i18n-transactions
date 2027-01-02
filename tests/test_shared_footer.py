@@ -148,6 +148,7 @@ def test_investments_page_has_pure_return_real_return_and_mix_kpis():
         "pure_inv_return:",
         "real_period_return:",
         "tax_ret_mix:",
+        "since ${humanFirst}",
     ]:
         assert token in html
 
