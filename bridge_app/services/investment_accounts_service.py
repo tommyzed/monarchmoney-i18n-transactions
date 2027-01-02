@@ -187,7 +187,6 @@ _EXTERNAL_FLOW_KEYWORDS = (
 EXCLUDED_INVESTMENT_ACCOUNT_NAMES = {
     "schwab brokerage",
     "hsa savings (manual)",
-    "hsa investment (manual)",
 }
 
 

@@ -192,6 +192,40 @@ _RETIREMENT_NAME_RE = re.compile(
 )
 
 
+CASH_RECLASSIFIED_ACCOUNT_NAMES = {
+    "schwab brokerage",
+    "hsa savings (manual)",
+}
+INVESTMENT_RECLASSIFIED_ACCOUNT_NAMES = {
+    "hsa investment (manual)": "retirement",
+}
+
+
+def _normalized_account_names(account: Optional[Dict[str, Any]]) -> tuple[str, str]:
+    if not isinstance(account, dict):
+        return ("", "")
+    display_name = str(account.get("displayName") or "").strip().lower()
+    raw_name = str(account.get("name") or "").strip().lower()
+    return (display_name, raw_name)
+
+
+def is_cash_reclassified_account(account: Optional[Dict[str, Any]]) -> bool:
+    display_name, raw_name = _normalized_account_names(account)
+    return (
+        display_name in CASH_RECLASSIFIED_ACCOUNT_NAMES
+        or raw_name in CASH_RECLASSIFIED_ACCOUNT_NAMES
+    )
+
+
+def _extract_raw_monarch_account_type(account: Optional[Dict[str, Any]]) -> str:
+    if not isinstance(account, dict):
+        return ""
+    raw_type = account.get("type")
+    if isinstance(raw_type, dict):
+        return str(raw_type.get("name") or "").strip().lower()
+    return str(raw_type or "").strip().lower()
+
+
 def classify_account(account: Optional[Dict[str, Any]]) -> str:
     """
     Classify a Monarch account into:
@@ -204,6 +238,17 @@ def classify_account(account: Optional[Dict[str, Any]]) -> str:
     """
     if not isinstance(account, dict):
         return "other"
+
+    display_name, raw_name = _normalized_account_names(account)
+    if (
+        display_name in CASH_RECLASSIFIED_ACCOUNT_NAMES
+        or raw_name in CASH_RECLASSIFIED_ACCOUNT_NAMES
+    ):
+        return "depository"
+    if display_name in INVESTMENT_RECLASSIFIED_ACCOUNT_NAMES:
+        return INVESTMENT_RECLASSIFIED_ACCOUNT_NAMES[display_name]
+    if raw_name in INVESTMENT_RECLASSIFIED_ACCOUNT_NAMES:
+        return INVESTMENT_RECLASSIFIED_ACCOUNT_NAMES[raw_name]
 
     raw_type = account.get("type")
     if isinstance(raw_type, dict):
@@ -519,6 +564,9 @@ def compute_net_worth_analytics(
     refresh_years: Optional[List[int]] = None,
     existing_history: Optional[List[Dict[str, Any]]] = None,
     investment_monthly_returns: Optional[Dict[str, Dict[str, float]]] = None,
+    reclassified_monthly_moves: Optional[
+        Dict[str, List[tuple[str, str, float]]]
+    ] = None,
 ) -> Dict[str, Any]:
     """
     Pure calculation helper that computes monthly and cumulative net worth performance
@@ -762,6 +810,35 @@ def compute_net_worth_analytics(
 
         # Account-type scope balances for this month
         balances_by_type = dict(by_month_type.get(month_key, {}))
+        if balances_by_type and reclassified_monthly_moves:
+            for from_type, to_type, amount in (
+                reclassified_monthly_moves.get(month_key) or []
+            ):
+                if amount <= 0:
+                    continue
+                if from_type in balances_by_type:
+                    src_type: Optional[str] = from_type
+                elif (
+                    from_type in ("retirement", "investment")
+                    and "brokerage" in balances_by_type
+                ):
+                    src_type = "brokerage"
+                elif from_type == "cash" and "depository" in balances_by_type:
+                    src_type = "depository"
+                else:
+                    src_type = None
+                if src_type is not None and src_type != to_type:
+                    moved = round(
+                        min(float(amount), max(0.0, float(balances_by_type[src_type]))),
+                        2,
+                    )
+                    if moved > 0:
+                        balances_by_type[src_type] = round(
+                            float(balances_by_type[src_type]) - moved, 2
+                        )
+                        balances_by_type[to_type] = round(
+                            float(balances_by_type.get(to_type, 0.0)) + moved, 2
+                        )
         amb_month = (account_monthly_balances or {}).get(month_key)
         if amb_month is not None:
             raw_taxable = max(0.0, float(amb_month.get("taxable_brokerage") or 0.0))
@@ -1523,6 +1600,7 @@ async def calculate_and_save_net_worth_report(
             sorted_target_months: List[str] = []
             account_monthly_balances: Dict[str, Dict[str, float]] = {}
             account_daily_balances: Dict[str, Dict[str, float]] = {}
+            reclassified_monthly_moves: Dict[str, List[tuple[str, str, float]]] = {}
 
             if hasattr(mm, "get_account_snapshots_by_type"):
                 try:
@@ -1558,6 +1636,8 @@ async def calculate_and_save_net_worth_report(
                         if isinstance(acc_res, dict)
                         else []
                     )
+                    reclassified_type_moves_meta: List[tuple[str, str, str]] = []
+                    extra_snap_account_ids: List[str] = []
                     for acc in raw_accounts:
                         if not isinstance(acc, dict):
                             continue
@@ -1565,24 +1645,47 @@ async def calculate_and_save_net_worth_report(
                             continue
                         if acc.get("isHidden") is True:
                             continue
+                        if acc.get("id") is None:
+                            continue
+                        acc_id = str(acc["id"])
                         acc_cat = classify_account(acc)
-                        if (
-                            acc_cat in ("taxable_brokerage", "retirement")
-                            and acc.get("id") is not None
+                        raw_type = _extract_raw_monarch_account_type(acc)
+                        display_name, raw_name = _normalized_account_names(acc)
+                        if acc_cat in ("taxable_brokerage", "retirement"):
+                            inv_accounts.append((acc_id, acc_cat))
+                            if (
+                                raw_type
+                                and raw_type != "brokerage"
+                                and (
+                                    display_name in INVESTMENT_RECLASSIFIED_ACCOUNT_NAMES
+                                    or raw_name in INVESTMENT_RECLASSIFIED_ACCOUNT_NAMES
+                                )
+                            ):
+                                reclassified_type_moves_meta.append(
+                                    (acc_id, raw_type, "brokerage")
+                                )
+                        elif (
+                            is_cash_reclassified_account(acc)
+                            and raw_type
+                            and raw_type != "depository"
                         ):
-                            inv_accounts.append((str(acc["id"]), acc_cat))
+                            reclassified_type_moves_meta.append(
+                                (acc_id, raw_type, "depository")
+                            )
+                            extra_snap_account_ids.append(acc_id)
                     logger.info(
                         f"Fetched {len(raw_accounts)} accounts ({len(inv_accounts)} investment accounts) "
                         f"in {time.monotonic() - t_accs:.2f}s"
                     )
 
-                    if inv_accounts:
+                    all_snap_ids = [aid for aid, _ in inv_accounts] + extra_snap_account_ids
+                    if all_snap_ids:
                         acc_sem = asyncio.Semaphore(DEFAULT_ACCOUNT_SNAPSHOT_CONCURRENCY)
                         t_acc_snaps = time.monotonic()
                         completed_acc_snaps = 0
-                        total_inv_accounts = len(inv_accounts)
+                        total_inv_accounts = len(all_snap_ids)
                         logger.info(
-                            f"Fetching snapshots for {total_inv_accounts} investment accounts "
+                            f"Fetching snapshots for {total_inv_accounts} investment/reclassified accounts "
                             f"(concurrency={DEFAULT_ACCOUNT_SNAPSHOT_CONCURRENCY})..."
                         )
 
@@ -1646,11 +1749,11 @@ async def calculate_and_save_net_worth_report(
                                 return snaps
 
                         snap_results = await asyncio.gather(
-                            *[_fetch_acc_snapshots(aid) for aid, _ in inv_accounts],
+                            *[_fetch_acc_snapshots(aid) for aid in all_snap_ids],
                             return_exceptions=True,
                         )
                         logger.info(
-                            f"Finished fetching snapshots for {total_inv_accounts} investment accounts "
+                            f"Finished fetching snapshots for {total_inv_accounts} investment/reclassified accounts "
                             f"in {time.monotonic() - t_acc_snaps:.2f}s"
                         )
 
@@ -1670,10 +1773,8 @@ async def calculate_and_save_net_worth_report(
                                 if len(m_raw) >= 7 and m_raw[:7] >= start_date[:7]:
                                     target_months_set.add(m_raw[:7])
 
-                        parsed_acc_snaps: List[
-                            tuple[str, List[tuple[str, float]]]
-                        ] = []
-                        for (acc_id, acc_cat), s_res in zip(inv_accounts, snap_results):
+                        snaps_by_acc_id: Dict[str, List[tuple[str, float]]] = {}
+                        for acc_id, s_res in zip(all_snap_ids, snap_results):
                             if isinstance(s_res, Exception) or not isinstance(
                                 s_res, list
                             ):
@@ -1695,8 +1796,48 @@ async def calculate_and_save_net_worth_report(
                                         pass
                             if pts:
                                 pts.sort(key=lambda x: x[0])
+                                snaps_by_acc_id[acc_id] = pts
+
+                        parsed_acc_snaps: List[
+                            tuple[str, List[tuple[str, float]]]
+                        ] = []
+                        for acc_id, acc_cat in inv_accounts:
+                            pts = snaps_by_acc_id.get(acc_id)
+                            if pts:
                                 parsed_acc_snaps.append((acc_cat, pts))
                                 parsed_acc_snaps_with_id.append((acc_id, acc_cat, pts))
+
+                        if target_months_set:
+                            sorted_target_months = sorted(target_months_set)
+                            if reclassified_type_moves_meta:
+                                for (
+                                    acc_id,
+                                    from_type,
+                                    to_type,
+                                ) in reclassified_type_moves_meta:
+                                    pts = snaps_by_acc_id.get(acc_id)
+                                    if not pts:
+                                        continue
+                                    pt_idx = 0
+                                    n_pts = len(pts)
+                                    last_val: Optional[float] = None
+                                    for m_key in sorted_target_months:
+                                        while (
+                                            pt_idx < n_pts
+                                            and pts[pt_idx][0][:7] <= m_key
+                                        ):
+                                            last_val = pts[pt_idx][1]
+                                            pt_idx += 1
+                                        if last_val is not None and last_val > 0:
+                                            reclassified_monthly_moves.setdefault(
+                                                m_key, []
+                                            ).append(
+                                                (
+                                                    from_type,
+                                                    to_type,
+                                                    round(max(0.0, last_val), 2),
+                                                )
+                                            )
 
                         if parsed_acc_snaps and target_months_set:
                             sorted_target_months = sorted(target_months_set)
@@ -2039,6 +2180,7 @@ async def calculate_and_save_net_worth_report(
                 refresh_years=effective_years,
                 existing_history=existing_history_snapshot,
                 investment_monthly_returns=investment_monthly_returns,
+                reclassified_monthly_moves=reclassified_monthly_moves or None,
             )
             logger.info(
                 f"Computed net worth analytics ({len(analytics['history'])} months) "

@@ -528,6 +528,37 @@ class TestNetWorthService(unittest.TestCase):
             ),
             "taxable_brokerage",
         )
+        # Explicit account reclassifications
+        self.assertEqual(
+            classify_account(
+                {
+                    "type": {"name": "brokerage"},
+                    "subtype": {"name": "brokerage"},
+                    "displayName": "Schwab Brokerage",
+                }
+            ),
+            "depository",
+        )
+        self.assertEqual(
+            classify_account(
+                {
+                    "type": {"name": "retirement"},
+                    "subtype": {"name": "hsa"},
+                    "name": "  hsa savings (manual) ",
+                }
+            ),
+            "depository",
+        )
+        for raw_type in ("depository", "other_asset", "retirement"):
+            self.assertEqual(
+                classify_account(
+                    {
+                        "type": {"name": raw_type},
+                        "displayName": "HSA Investment (Manual)",
+                    }
+                ),
+                "retirement",
+            )
         self.assertEqual(
             classify_account(
                 {
@@ -1194,6 +1225,43 @@ class TestNetWorthService(unittest.TestCase):
         self.assertEqual(inv_monthly["2026-12"]["retirement_price_change_dollars"], 0.0)
         self.assertEqual(inv_monthly["2026-12"]["inv_passive_income"], 500.0)
         self.assertEqual(inv_monthly["2026-12"]["net_investment_flow"], 10000.0)
+
+    def test_reclassified_monthly_moves_adjust_balances_without_double_counting(self):
+        snapshots = [
+            {"date": "2026-11-30", "balance": 100000.0},
+            {"date": "2026-12-31", "balance": 100000.0},
+        ]
+        snapshots_by_type = [
+            {"accountType": "depository", "month": "2026-12", "balance": 10000.0},
+            {"accountType": "brokerage", "month": "2026-12", "balance": 85000.0},
+            {"accountType": "other_asset", "month": "2026-12", "balance": 5000.0},
+        ]
+        moves = {
+            "2026-12": [
+                # Schwab Brokerage: brokerage -> depository
+                ("brokerage", "depository", 15000.0),
+                # HSA Investment (Manual) coming from other_asset -> brokerage
+                ("other_asset", "brokerage", 5000.0),
+                # HSA Investment (Manual) already inside Monarch's brokerage aggregate -> no-op
+                ("retirement", "brokerage", 5000.0),
+            ]
+        }
+        res = compute_net_worth_analytics(
+            snapshots,
+            start_date_filter="2026-11-01",
+            snapshots_by_type=snapshots_by_type,
+            account_monthly_balances={
+                "2026-12": {"taxable_brokerage": 50000.0, "retirement": 25000.0}
+            },
+            reclassified_monthly_moves=moves,
+        )
+        dec = next(r for r in res["history"] if r["month"] == "2026-12")
+        self.assertEqual(dec["balances_by_type"]["depository"], 25000.0)
+        self.assertEqual(dec["balances_by_type"]["brokerage"], 75000.0)
+        self.assertEqual(dec["balances_by_type"]["other_asset"], 0.0)
+        self.assertEqual(dec["investable_end_balance"], 100000.0)
+        self.assertEqual(dec["balances_by_type"]["taxable_brokerage"], 50000.0)
+        self.assertEqual(dec["balances_by_type"]["retirement"], 25000.0)
 
 
 if __name__ == "__main__":

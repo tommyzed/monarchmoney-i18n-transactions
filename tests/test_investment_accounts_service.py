@@ -361,29 +361,31 @@ class TestInvestmentAccountsService(unittest.TestCase):
     def test_explicitly_excluded_investment_accounts(self):
         excluded_1 = {"id": "ex1", "displayName": "Schwab Brokerage", "type": {"name": "brokerage"}}
         excluded_2 = {"id": "ex2", "name": "  hsa savings (manual) ", "type": {"name": "retirement"}, "subtype": {"name": "hsa"}}
-        excluded_3 = {"id": "ex3", "displayName": "HSA Investment (Manual)", "type": {"name": "retirement"}, "subtype": {"name": "hsa"}}
+        included_hsa = {"id": "hsa_inv", "displayName": "HSA Investment (Manual)", "type": {"name": "retirement"}, "subtype": {"name": "hsa"}}
         kept_1 = {"id": "k1", "displayName": "Vanguard Brokerage", "type": {"name": "brokerage"}}
         kept_2 = {"id": "k2", "displayName": "Schwab Rollover IRA", "type": {"name": "retirement"}, "subtype": {"name": "ira"}}
 
         self.assertTrue(is_excluded_investment_account(excluded_1))
         self.assertTrue(is_excluded_investment_account(excluded_2))
-        self.assertTrue(is_excluded_investment_account(excluded_3))
+        self.assertFalse(is_excluded_investment_account(included_hsa))
         self.assertFalse(is_excluded_investment_account(kept_1))
         self.assertFalse(is_excluded_investment_account(kept_2))
 
         snaps = {
             aid: [{"date": "2025-01-31", "signedBalance": 50000.0}, {"date": "2025-02-28", "signedBalance": 51000.0}]
-            for aid in ("ex1", "ex2", "ex3", "k1", "k2")
+            for aid in ("ex1", "ex2", "hsa_inv", "k1", "k2")
         }
         res = compute_investment_accounts_analytics(
-            [excluded_1, excluded_2, excluded_3, kept_1, kept_2],
+            [excluded_1, excluded_2, included_hsa, kept_1, kept_2],
             snaps,
             start_date_filter="2025-01-01",
         )
-        returned_ids = {a["id"] for a in res["accounts"]}
-        self.assertEqual(returned_ids, {"k1", "k2"})
-        self.assertEqual(res["summary"]["accounts_count"], 2)
-        self.assertAlmostEqual(res["summary"]["total_investment_balance"], 102000.0, places=2)
+        returned_by_id = {a["id"]: a for a in res["accounts"]}
+        self.assertEqual(set(returned_by_id.keys()), {"hsa_inv", "k1", "k2"})
+        self.assertEqual(returned_by_id["hsa_inv"]["tax_bucket"], "retirement")
+        self.assertEqual(returned_by_id["hsa_inv"]["tax_bucket_label"], "HSA")
+        self.assertEqual(res["summary"]["accounts_count"], 3)
+        self.assertAlmostEqual(res["summary"]["total_investment_balance"], 153000.0, places=2)
 
     def test_opening_month_initial_deposit_not_double_counted(self):
         cats = [{"id": "cat_tx", "name": "Transfer", "group": {"type": "transfer"}}]

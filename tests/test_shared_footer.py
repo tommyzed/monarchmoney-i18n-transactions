@@ -150,3 +150,10 @@ def test_investments_page_has_pure_return_real_return_and_mix_kpis():
         "tax_ret_mix:",
     ]:
         assert token in html
+
+
+def test_investments_page_reclassified_exclusions():
+    html = (STATIC / "investments.html").read_text(encoding="utf-8")
+    assert "'schwab brokerage'" in html
+    assert "'hsa savings (manual)'" in html
+    assert "'hsa investment (manual)'" not in html

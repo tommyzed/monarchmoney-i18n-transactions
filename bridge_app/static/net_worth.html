@@ -2730,7 +2730,7 @@
                 <h2 class="kpi-section-title">💰 Portfolio Overview</h2>
             </div>
             <div class="kpi-rows-container" style="display: flex; flex-direction: column; gap: 0.75rem;">
-                <!-- Row 1: Total Portfolio, Total Dollar Gain, Annualized Net Growth -->
+                <!-- Row 1: Total Portfolio, Total Dollar Gain, Annualized Net Growth, Period Passive Yield ($) -->
                 <div class="kpi-grid" aria-label="Core Performance KPIs">
                     <!-- Card 1: Total Portfolio -->
                     <div class="kpi-card accent-blue">
@@ -2792,6 +2792,25 @@
                             <span class="trend-pill" id="kpiTotalPctPill">—</span>
                             <span id="kpiAnnualizedGainSubLabel">Ann. · Includes flows</span>
                         </div>
+                    </div>
+
+                    <!-- Inv Card 5: Period Passive Yield ($) -->
+                    <div class="kpi-card accent-amber">
+                        <div class="kpi-header">
+                            <div class="kpi-label">Period Passive Yield ($)</div>
+                            <button type="button" class="kpi-info-btn" aria-label="Info about Period Passive Yield"
+                                onclick="openKpiModal('period_passive_yield', event)"
+                                title="How Period Passive Yield is calculated &amp; how to use it">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <circle cx="12" cy="12" r="10"></circle>
+                                    <line x1="12" y1="16" x2="12" y2="12"></line>
+                                    <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                                </svg>
+                            </button>
+                        </div>
+                        <div class="kpi-value" id="kpiPeriodPassiveYield">—</div>
+                        <div class="kpi-subtext" id="kpiPeriodPassiveYieldSubtext">Loading...</div>
                     </div>
                 </div>
 
@@ -2872,141 +2891,6 @@
                         </div>
                         <div class="kpi-value" id="kpiMaxDrawdown">—</div>
                         <div class="kpi-subtext" id="kpiMaxDrawdownSubtext">Loading...</div>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <!-- Section 3.2a: Dedicated Investments Section -->
-        <section class="kpi-section-block" aria-label="Investments">
-            <div class="kpi-section-header">
-                <h2 class="kpi-section-title">📈 Investments</h2>
-            </div>
-            <div class="kpi-rows-container" style="display: flex; flex-direction: column; gap: 0.75rem;">
-                <!-- Investments Row 1: Total Investments, Pure Investment Return ($), Annualized Investment ROI (TWR), Real Investment ROI -->
-                <div class="kpi-grid" aria-label="Investments Core KPIs">
-                    <!-- Inv Card 1: Total Investments -->
-                    <div class="kpi-card accent-blue">
-                        <div class="kpi-header">
-                            <div class="kpi-label" id="kpiTotalInvestmentsLabel">Total Investments</div>
-                            <button type="button" class="kpi-info-btn" aria-label="Info about Total Investments"
-                                onclick="openKpiModal('total_investments', event)"
-                                title="How Total Investments is calculated &amp; how to use it">
-                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <circle cx="12" cy="12" r="10"></circle>
-                                    <line x1="12" y1="16" x2="12" y2="12"></line>
-                                    <line x1="12" y1="8" x2="12.01" y2="8"></line>
-                                </svg>
-                            </button>
-                        </div>
-                        <div class="kpi-value" id="kpiTotalInvestments">—</div>
-                        <div class="kpi-subtext" id="kpiInvestmentsStartingSubtext">Loading...</div>
-                    </div>
-
-                    <!-- Inv Card 2: Pure Investment Return ($) -->
-                    <div class="kpi-card accent-green">
-                        <div class="kpi-header">
-                            <div class="kpi-label">Pure Investment Return ($)</div>
-                            <button type="button" class="kpi-info-btn" aria-label="Info about Pure Investment Return"
-                                onclick="openKpiModal('pure_inv_return', event)"
-                                title="How Pure Investment Return is calculated &amp; how to use it">
-                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <circle cx="12" cy="12" r="10"></circle>
-                                    <line x1="12" y1="16" x2="12" y2="12"></line>
-                                    <line x1="12" y1="8" x2="12.01" y2="8"></line>
-                                </svg>
-                            </button>
-                        </div>
-                        <div class="kpi-value" id="kpiPureInvReturn">—</div>
-                        <div class="kpi-subtext" id="kpiPureInvReturnSubtext">Loading...</div>
-                    </div>
-
-                    <!-- Inv Card 3: Annualized Investment ROI (TWR) -->
-                    <div class="kpi-card accent-emerald">
-                        <div class="kpi-header">
-                            <div class="kpi-label" id="kpiTwrAnnualizedLabel">Annualized Investment ROI (TWR)</div>
-                            <button type="button" class="kpi-info-btn" aria-label="Info about Investment ROI (TWR)"
-                                onclick="openKpiModal('twr_roi', event)"
-                                title="How True Investment ROI (TWR) is calculated &amp; how to use it">
-                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <circle cx="12" cy="12" r="10"></circle>
-                                    <line x1="12" y1="16" x2="12" y2="12"></line>
-                                    <line x1="12" y1="8" x2="12.01" y2="8"></line>
-                                </svg>
-                            </button>
-                        </div>
-                        <div class="kpi-value" id="kpiTwrAnnualized">—</div>
-                        <div class="kpi-subtext">
-                            <span class="trend-pill" id="kpiTwrTotalPill">—</span>
-                            <span id="kpiTwrAnnualizedSubLabel">Ann. · Excludes flows</span>
-                        </div>
-                    </div>
-
-                    <!-- Inv Card 4: Real Investment ROI (After CPI) -->
-                    <div class="kpi-card accent-blue">
-                        <div class="kpi-header">
-                            <div class="kpi-label">Real Investment ROI (After CPI)</div>
-                            <button type="button" class="kpi-info-btn" aria-label="Info about Real Investment ROI"
-                                onclick="openKpiModal('real_twr_roi', event)"
-                                title="How Real Investment ROI (After CPI) is calculated &amp; how to use it">
-                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <circle cx="12" cy="12" r="10"></circle>
-                                    <line x1="12" y1="16" x2="12" y2="12"></line>
-                                    <line x1="12" y1="8" x2="12.01" y2="8"></line>
-                                </svg>
-                            </button>
-                        </div>
-                        <div class="kpi-value" id="kpiRealTwrAnnualized">—</div>
-                        <div class="kpi-subtext">
-                            <span class="trend-pill" id="kpiRealTwrTotalPill">—</span>
-                            <span id="kpiRealTwrCpiSubtext">Loading...</span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Investments Row 2: Period Passive Yield ($), Taxable vs. Retirement Mix -->
-                <div class="kpi-grid" aria-label="Investments Yield and Mix KPIs">
-                    <!-- Inv Card 5: Period Passive Yield ($) -->
-                    <div class="kpi-card accent-amber">
-                        <div class="kpi-header">
-                            <div class="kpi-label">Period Passive Yield ($)</div>
-                            <button type="button" class="kpi-info-btn" aria-label="Info about Period Passive Yield"
-                                onclick="openKpiModal('period_passive_yield', event)"
-                                title="How Period Passive Yield is calculated &amp; how to use it">
-                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <circle cx="12" cy="12" r="10"></circle>
-                                    <line x1="12" y1="16" x2="12" y2="12"></line>
-                                    <line x1="12" y1="8" x2="12.01" y2="8"></line>
-                                </svg>
-                            </button>
-                        </div>
-                        <div class="kpi-value" id="kpiPeriodPassiveYield">—</div>
-                        <div class="kpi-subtext" id="kpiPeriodPassiveYieldSubtext">Loading...</div>
-                    </div>
-
-                    <!-- Inv Card 7: Taxable vs. Retirement Mix -->
-                    <div class="kpi-card accent-purple">
-                        <div class="kpi-header">
-                            <div class="kpi-label">Taxable vs. Retirement Mix</div>
-                            <button type="button" class="kpi-info-btn"
-                                aria-label="Info about Taxable vs. Retirement Mix"
-                                onclick="openKpiModal('investments_mix', event)"
-                                title="How Taxable vs. Retirement Mix is calculated &amp; how to use it">
-                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <circle cx="12" cy="12" r="10"></circle>
-                                    <line x1="12" y1="16" x2="12" y2="12"></line>
-                                    <line x1="12" y1="8" x2="12.01" y2="8"></line>
-                                </svg>
-                            </button>
-                        </div>
-                        <div class="kpi-value" id="kpiInvestmentsMix">—</div>
-                        <div class="kpi-subtext" id="kpiInvestmentsMixSubtext">Loading...</div>
                     </div>
                 </div>
             </div>
@@ -5740,54 +5624,9 @@
                 annSubLabelEl.textContent = kpis.isAnnualizedWindow ? 'Ann. · Includes flows' : 'Period (un-ann.) · Includes flows';
             }
 
-            // Render Dedicated Investments Section
+            // Render Period Passive Yield ($) card in Portfolio Overview Row 1
             const inv = investments || currentFilteredView?.investments;
             if (inv) {
-                const invLabelEl = document.getElementById('kpiTotalInvestmentsLabel');
-                if (invLabelEl) {
-                    if (scope === 'taxable') invLabelEl.textContent = 'Taxable Investments';
-                    else if (scope === 'retirement') invLabelEl.textContent = 'Retirement Investments';
-                    else invLabelEl.textContent = 'Total Investments';
-                }
-
-                const invTotalEl = document.getElementById('kpiTotalInvestments');
-                if (invTotalEl) {
-                    invTotalEl.textContent = formatCurrency0(inv.currentInvestments);
-                }
-                const invStartSubEl = document.getElementById('kpiInvestmentsStartingSubtext');
-                if (invStartSubEl) {
-                    const shareTarget = scope === 'taxable' ? 'accessible' : (scope === 'retirement' ? 'total NW' : 'portfolio');
-                    invStartSubEl.textContent = `Starting: ${formatCurrency0(inv.startingInvestments)} · ${inv.sharePercent.toFixed(1)}% of ${shareTarget}`;
-                }
-
-                const realTwrAnnEl = document.getElementById('kpiRealTwrAnnualized');
-                if (realTwrAnnEl) {
-                    realTwrAnnEl.textContent = formatSignedPct(inv.realTwrAnnualizedPercent, 2);
-                    realTwrAnnEl.style.color = inv.realTwrAnnualizedPercent >= 0 ? 'var(--accent-green)' : 'var(--accent-red)';
-                }
-                const realTwrPillEl = document.getElementById('kpiRealTwrTotalPill');
-                if (realTwrPillEl) {
-                    realTwrPillEl.textContent = `${formatSignedPct(inv.realTwrTotalPercent, 2)} real cum.`;
-                    realTwrPillEl.className = 'trend-pill ' + (inv.realTwrTotalPercent >= 0 ? 'trend-positive' : 'trend-negative');
-                }
-                const realTwrCpiEl = document.getElementById('kpiRealTwrCpiSubtext');
-                if (realTwrCpiEl) {
-                    const cpiEstTag = inv.isCpiEstimated ? ' (Est.)' : '';
-                    realTwrCpiEl.textContent = inv.isAnnualizedWindow
-                        ? `CPI ${formatSignedPct(inv.cpiAnnualizedPercent, 1)}/yr${cpiEstTag}`
-                        : `CPI ${formatSignedPct(inv.cpiCumPercent, 1)} period${cpiEstTag}`;
-                }
-
-                const pureRetEl = document.getElementById('kpiPureInvReturn');
-                if (pureRetEl) {
-                    pureRetEl.textContent = formatSignedCurrency0(inv.totalReturnDollars);
-                    pureRetEl.style.color = inv.totalReturnDollars >= 0 ? 'var(--accent-green)' : 'var(--accent-red)';
-                }
-                const pureRetSubEl = document.getElementById('kpiPureInvReturnSubtext');
-                if (pureRetSubEl) {
-                    pureRetSubEl.textContent = `${formatSignedCurrency0(inv.totalPriceChangeDollars)} price Δ · ${formatSignedCurrency0(inv.totalInvIncome)} yield`;
-                }
-
                 const periodYieldEl = document.getElementById('kpiPeriodPassiveYield');
                 if (periodYieldEl) {
                     periodYieldEl.textContent = formatCurrency0(inv.totalInvIncome);
@@ -5802,46 +5641,11 @@
                         periodYieldSubEl.textContent = `${baseParts} · ${inv.periodYieldPercent.toFixed(2)}% yield${retNote}`;
                     }
                 }
-
-                const mixEl = document.getElementById('kpiInvestmentsMix');
-                const mixSubEl = document.getElementById('kpiInvestmentsMixSubtext');
-                if (mixEl && mixSubEl) {
-                    if (inv.totalInvMix > 0) {
-                        mixEl.textContent = `${inv.taxableMixPercent.toFixed(1)}% / ${inv.retirementMixPercent.toFixed(1)}%`;
-                        mixSubEl.textContent = `${formatCurrency0(inv.taxableBrokerageBal)} Tax. · ${formatCurrency0(inv.retirementOnlyBal)} Ret.`;
-                    } else {
-                        mixEl.textContent = '—';
-                        mixSubEl.textContent = 'Breakdown unavailable';
-                    }
-                }
             }
 
             // Render Retirement ROI & Sustainability Strip
             const ret = retirement || currentFilteredView?.retirement;
             if (ret) {
-                const twrAnnEl = document.getElementById('kpiTwrAnnualized');
-                if (twrAnnEl) {
-                    twrAnnEl.textContent = formatSignedPct(ret.twrAnnualizedPercent, 2);
-                    twrAnnEl.style.color = ret.twrAnnualizedPercent >= 0 ? 'var(--accent-green)' : 'var(--accent-red)';
-                }
-                const twrAnnLabelEl = document.getElementById('kpiTwrAnnualizedLabel');
-                if (twrAnnLabelEl) {
-                    twrAnnLabelEl.textContent = ret.isAnnualizedWindow
-                        ? 'Annualized Investment ROI (TWR)'
-                        : 'Period Investment ROI (TWR)';
-                }
-                const twrAnnSubLabelEl = document.getElementById('kpiTwrAnnualizedSubLabel');
-                if (twrAnnSubLabelEl) {
-                    twrAnnSubLabelEl.textContent = ret.isAnnualizedWindow
-                        ? 'Ann. · Excludes flows'
-                        : 'Period (un-ann.) · Excludes flows';
-                }
-                const twrPillEl = document.getElementById('kpiTwrTotalPill');
-                if (twrPillEl) {
-                    twrPillEl.textContent = `${formatSignedPct(ret.twrTotalPercent, 2)} cum.`;
-                    twrPillEl.className = 'trend-pill ' + (ret.twrTotalPercent >= 0 ? 'trend-positive' : 'trend-negative');
-                }
-
                 const swrEl = document.getElementById('kpiWithdrawalRate');
                 if (swrEl) {
                     swrEl.textContent = `${ret.withdrawalRatePercent.toFixed(2)}%`;
