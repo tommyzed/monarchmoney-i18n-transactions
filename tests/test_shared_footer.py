@@ -131,3 +131,22 @@ def test_investments_page_uses_period_ending_balance():
     assert "a.tax_bucket === 'taxable').reduce((s, a) => s + Number(a.period_balance || 0), 0)" in html
     assert "a.tax_bucket === 'retirement').reduce((s, a) => s + Number(a.period_balance || 0), 0)" in html
     assert "((a.period_balance / totalBal) * 100)" in html
+
+
+def test_investments_page_has_pure_return_real_return_and_mix_kpis():
+    html = (STATIC / "investments.html").read_text(encoding="utf-8")
+    for token in [
+        'id="kpiPureInvReturn"',
+        'id="kpiPureInvReturnSub"',
+        'id="kpiRealReturn"',
+        'id="kpiRealReturnPill"',
+        'id="kpiRealReturnCpiSub"',
+        'id="kpiTaxMix"',
+        'id="kpiTaxMixSub"',
+        "const US_CPI_INDEX =",
+        "function getUsCpiForMonth(",
+        "pure_inv_return:",
+        "real_period_return:",
+        "tax_ret_mix:",
+    ]:
+        assert token in html

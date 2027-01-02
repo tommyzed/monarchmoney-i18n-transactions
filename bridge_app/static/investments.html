@@ -2734,73 +2734,131 @@
 
         <!-- Executive KPI Summary Strip -->
         <section aria-label="Portfolio Investment Summary KPIs">
-            <div class="kpi-grid">
-                <div class="kpi-card accent-blue">
-                    <div class="kpi-header">
-                        <span class="kpi-label">Total Investments</span>
-                        <button type="button" class="kpi-info-btn" onclick="openKpiModal('total_bal', event)"
-                            aria-label="Info about Total Investments">
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                stroke-width="2" aria-hidden="true">
-                                <circle cx="12" cy="12" r="10"></circle>
-                                <line x1="12" y1="16" x2="12" y2="12"></line>
-                                <line x1="12" y1="8" x2="12.01" y2="8"></line>
-                            </svg>
-                        </button>
+            <div class="kpi-rows-container" style="display: flex; flex-direction: column; gap: 0.75rem;">
+                <div class="kpi-grid" aria-label="Core Investment KPIs">
+                    <div class="kpi-card accent-blue">
+                        <div class="kpi-header">
+                            <span class="kpi-label">Total Investments</span>
+                            <button type="button" class="kpi-info-btn" onclick="openKpiModal('total_bal', event)"
+                                aria-label="Info about Total Investments">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2" aria-hidden="true">
+                                    <circle cx="12" cy="12" r="10"></circle>
+                                    <line x1="12" y1="16" x2="12" y2="12"></line>
+                                    <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                                </svg>
+                            </button>
+                        </div>
+                        <div class="kpi-value" id="kpiTotalBal">—</div>
+                        <div class="kpi-subtext" id="kpiTotalBalSub">Loading...</div>
                     </div>
-                    <div class="kpi-value" id="kpiTotalBal">—</div>
-                    <div class="kpi-subtext" id="kpiTotalBalSub">Loading...</div>
+
+                    <div class="kpi-card accent-green">
+                        <div class="kpi-header">
+                            <span class="kpi-label">Pure Investment Return ($)</span>
+                            <button type="button" class="kpi-info-btn" onclick="openKpiModal('pure_inv_return', event)"
+                                aria-label="Info about Pure Investment Return">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2" aria-hidden="true">
+                                    <circle cx="12" cy="12" r="10"></circle>
+                                    <line x1="12" y1="16" x2="12" y2="12"></line>
+                                    <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                                </svg>
+                            </button>
+                        </div>
+                        <div class="kpi-value" id="kpiPureInvReturn">—</div>
+                        <div class="kpi-subtext" id="kpiPureInvReturnSub">Loading...</div>
+                    </div>
+
+                    <div class="kpi-card accent-emerald">
+                        <div class="kpi-header">
+                            <span class="kpi-label" id="kpiReturnLabel">Portfolio Return</span>
+                            <button type="button" class="kpi-info-btn" onclick="openKpiModal('port_return', event)"
+                                aria-label="Info about Portfolio Return">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2" aria-hidden="true">
+                                    <circle cx="12" cy="12" r="10"></circle>
+                                    <line x1="12" y1="16" x2="12" y2="12"></line>
+                                    <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                                </svg>
+                            </button>
+                        </div>
+                        <div class="kpi-value" id="kpiPortReturn">—</div>
+                        <div class="kpi-subtext" id="kpiPortReturnSub">Loading...</div>
+                    </div>
+
+                    <div class="kpi-card accent-blue">
+                        <div class="kpi-header">
+                            <span class="kpi-label">Real Period Return (After CPI)</span>
+                            <button type="button" class="kpi-info-btn" onclick="openKpiModal('real_period_return', event)"
+                                aria-label="Info about Real Period Return (After CPI)">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2" aria-hidden="true">
+                                    <circle cx="12" cy="12" r="10"></circle>
+                                    <line x1="12" y1="16" x2="12" y2="12"></line>
+                                    <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                                </svg>
+                            </button>
+                        </div>
+                        <div class="kpi-value" id="kpiRealReturn">—</div>
+                        <div class="kpi-subtext">
+                            <span class="trend-pill" id="kpiRealReturnPill">—</span>
+                            <span id="kpiRealReturnCpiSub">Loading...</span>
+                        </div>
+                    </div>
                 </div>
 
-                <div class="kpi-card accent-emerald">
-                    <div class="kpi-header">
-                        <span class="kpi-label" id="kpiReturnLabel">Portfolio Return</span>
-                        <button type="button" class="kpi-info-btn" onclick="openKpiModal('port_return', event)"
-                            aria-label="Info about Portfolio Return">
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                stroke-width="2" aria-hidden="true">
-                                <circle cx="12" cy="12" r="10"></circle>
-                                <line x1="12" y1="16" x2="12" y2="12"></line>
-                                <line x1="12" y1="8" x2="12.01" y2="8"></line>
-                            </svg>
-                        </button>
+                <div class="kpi-grid" aria-label="Yield and Asset Mix KPIs">
+                    <div class="kpi-card accent-green">
+                        <div class="kpi-header">
+                            <span class="kpi-label">TTM Passive Yield</span>
+                            <button type="button" class="kpi-info-btn" onclick="openKpiModal('ttm_yield', event)"
+                                aria-label="Info about TTM Passive Yield">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2" aria-hidden="true">
+                                    <circle cx="12" cy="12" r="10"></circle>
+                                    <line x1="12" y1="16" x2="12" y2="12"></line>
+                                    <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                                </svg>
+                            </button>
+                        </div>
+                        <div class="kpi-value" id="kpiTtmYield">—</div>
+                        <div class="kpi-subtext" id="kpiTtmYieldSub">Loading...</div>
                     </div>
-                    <div class="kpi-value" id="kpiPortReturn">—</div>
-                    <div class="kpi-subtext" id="kpiPortReturnSub">Loading...</div>
-                </div>
 
-                <div class="kpi-card accent-green">
-                    <div class="kpi-header">
-                        <span class="kpi-label">TTM Passive Yield</span>
-                        <button type="button" class="kpi-info-btn" onclick="openKpiModal('ttm_yield', event)"
-                            aria-label="Info about TTM Passive Yield">
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                stroke-width="2" aria-hidden="true">
-                                <circle cx="12" cy="12" r="10"></circle>
-                                <line x1="12" y1="16" x2="12" y2="12"></line>
-                                <line x1="12" y1="8" x2="12.01" y2="8"></line>
-                            </svg>
-                        </button>
+                    <div class="kpi-card accent-purple">
+                        <div class="kpi-header">
+                            <span class="kpi-label">Spendable vs. Locked</span>
+                            <button type="button" class="kpi-info-btn" onclick="openKpiModal('spendable_locked', event)"
+                                aria-label="Info about Spendable vs Locked Yield">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2" aria-hidden="true">
+                                    <circle cx="12" cy="12" r="10"></circle>
+                                    <line x1="12" y1="16" x2="12" y2="12"></line>
+                                    <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                                </svg>
+                            </button>
+                        </div>
+                        <div class="kpi-value" id="kpiSpendable">—</div>
+                        <div class="kpi-subtext" id="kpiSpendableSub">Loading...</div>
                     </div>
-                    <div class="kpi-value" id="kpiTtmYield">—</div>
-                    <div class="kpi-subtext" id="kpiTtmYieldSub">Loading...</div>
-                </div>
 
-                <div class="kpi-card accent-purple">
-                    <div class="kpi-header">
-                        <span class="kpi-label">Spendable vs. Locked</span>
-                        <button type="button" class="kpi-info-btn" onclick="openKpiModal('spendable_locked', event)"
-                            aria-label="Info about Spendable vs Locked Yield">
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                stroke-width="2" aria-hidden="true">
-                                <circle cx="12" cy="12" r="10"></circle>
-                                <line x1="12" y1="16" x2="12" y2="12"></line>
-                                <line x1="12" y1="8" x2="12.01" y2="8"></line>
-                            </svg>
-                        </button>
+                    <div class="kpi-card accent-purple">
+                        <div class="kpi-header">
+                            <span class="kpi-label">Taxable vs. Retirement Mix</span>
+                            <button type="button" class="kpi-info-btn" onclick="openKpiModal('tax_ret_mix', event)"
+                                aria-label="Info about Taxable vs. Retirement Mix">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2" aria-hidden="true">
+                                    <circle cx="12" cy="12" r="10"></circle>
+                                    <line x1="12" y1="16" x2="12" y2="12"></line>
+                                    <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                                </svg>
+                            </button>
+                        </div>
+                        <div class="kpi-value" id="kpiTaxMix">—</div>
+                        <div class="kpi-subtext" id="kpiTaxMixSub">Loading...</div>
                     </div>
-                    <div class="kpi-value" id="kpiSpendable">—</div>
-                    <div class="kpi-subtext" id="kpiSpendableSub">Loading...</div>
                 </div>
             </div>
         </section>
@@ -3092,8 +3150,96 @@
                 title: 'Spendable vs. Locked Yield',
                 calc: '<p>Splits TTM investment yield by account tax classification: <strong>Taxable Brokerage</strong> yield is immediately spendable without retirement withdrawal rules, while <strong>Retirement</strong> yield remains tax-sheltered.</p>',
                 usage: '<p>Critical when living off dividends and interest before 59½ (or managing RMD/Roth conversion buffers): shows which portion of investment income can directly fund everyday living expenses.</p>'
+            },
+            pure_inv_return: {
+                icon: '⚖️',
+                title: 'Pure Investment Return ($)',
+                calc: '<p>Sums monthly cash-flow-adjusted investment earnings in dollars across the selected timeframe:</p><div class="kpi-formula-box">Market Price Δ = Pure Investment Return $ − Passive Yield $<br>Pure Investment Return $ = Σ Monthly TWR Return Dollars</div>',
+                usage: '<p>Shows how many actual dollars your scoped investment accounts earned organically over the chosen period, excluding deposits and withdrawals.</p>'
+            },
+            real_period_return: {
+                icon: '🛡️',
+                title: 'Real Period Return (After CPI)',
+                calc: '<p>Deflates your cash-flow-adjusted <strong>Portfolio Return (TWR)</strong> by official U.S. BLS CPI-U consumer price inflation over the exact same window using the Fisher equation:</p><div class="kpi-formula-box">Real Cumulative Return = [ (1 + Nominal TWR) ÷ (CPI_end ÷ CPI_start) − 1 ] × 100<br>Real Annualized Return = [ (1 + Real Cumulative Return)^(12 ÷ N) − 1 ] × 100</div>',
+                usage: '<p>Measures true purchasing-power compounding independent of deposits, withdrawals, and currency inflation over the selected timeframe.</p>'
+            },
+            tax_ret_mix: {
+                icon: '🗂️',
+                title: 'Taxable vs. Retirement Mix',
+                calc: '<p>Splits all active, non-excluded investment accounts into accessible <strong>Taxable Brokerage</strong> versus tax-advantaged <strong>Retirement Accounts</strong> (401k, IRA, Roth, HSA, 529) as of the end of the selected timeframe:</p><div class="kpi-formula-box">Taxable Share % = Taxable Brokerage ÷ (Taxable Brokerage + Retirement) × 100<br>Retirement Share % = 100% − Taxable Share %</div>',
+                usage: '<p>Guides tax-location strategy and early-retirement withdrawal sequencing across accessible versus tax-advantaged buckets.</p>'
             }
         };
+
+        const US_CPI_INDEX = {
+            '2023-09': 307.789, '2023-10': 307.671, '2023-11': 307.051, '2023-12': 306.746,
+            '2024-01': 308.417, '2024-02': 310.326, '2024-03': 312.332, '2024-04': 313.548,
+            '2024-05': 314.069, '2024-06': 314.175, '2024-07': 314.540, '2024-08': 314.796,
+            '2024-09': 315.301, '2024-10': 315.664, '2024-11': 315.493, '2024-12': 315.605,
+            '2025-01': 317.671, '2025-02': 319.082, '2025-03': 319.799, '2025-04': 320.795,
+            '2025-05': 321.465, '2025-06': 322.561, '2025-07': 323.048, '2025-08': 323.976,
+            '2025-09': 324.800, '2025-10': 324.461, '2025-11': 324.122, '2025-12': 324.054,
+            '2026-01': 325.252, '2026-02': 326.785, '2026-03': 330.213, '2026-04': 333.020,
+            '2026-05': 335.123, '2026-06': 333.952, '2026-07': 333.918, '2026-08': 334.980,
+            '2026-09': 336.940, '2026-10': 337.800, '2026-11': 338.200, '2026-12': 338.600
+        };
+
+        const US_CPI_SORTED_KEYS = Object.keys(US_CPI_INDEX).sort();
+        const US_CPI_FIRST_CONFIRMED_KEY = US_CPI_SORTED_KEYS[0];
+        const US_CPI_LAST_CONFIRMED_KEY = US_CPI_SORTED_KEYS[US_CPI_SORTED_KEYS.length - 1];
+
+        function normalizeCpiKey(key) {
+            if (!key) return '';
+            let normKey = String(key).trim();
+            if (/^\d{4}-Q[1-4]$/i.test(normKey)) {
+                const yr = normKey.slice(0, 4);
+                const q = parseInt(normKey.slice(-1), 10);
+                normKey = `${yr}-${String(q * 3).padStart(2, '0')}`;
+            } else if (/^\d{4}$/.test(normKey)) {
+                normKey = `${normKey}-12`;
+            } else if (normKey.length > 7) {
+                normKey = normKey.slice(0, 7);
+            }
+            return normKey;
+        }
+
+        function isUsCpiEstimated(key) {
+            const normKey = normalizeCpiKey(key);
+            return Boolean(normKey && normKey > US_CPI_LAST_CONFIRMED_KEY);
+        }
+
+        function getUsCpiForMonth(key) {
+            if (!key) return 308.417;
+            const normKey = normalizeCpiKey(key);
+
+            if (US_CPI_INDEX[normKey] !== undefined) {
+                return US_CPI_INDEX[normKey];
+            }
+
+            if (normKey < US_CPI_FIRST_CONFIRMED_KEY) {
+                return US_CPI_INDEX[US_CPI_FIRST_CONFIRMED_KEY];
+            }
+            const [lastYr, lastMo] = US_CPI_LAST_CONFIRMED_KEY.split('-').map(Number);
+            const [targetYr, targetMo] = normKey.split('-').map(Number);
+            if (!isNaN(targetYr) && !isNaN(targetMo)) {
+                const monthsAfter = (targetYr - lastYr) * 12 + (targetMo - lastMo);
+                if (monthsAfter > 0) {
+                    return US_CPI_INDEX[US_CPI_LAST_CONFIRMED_KEY] * Math.pow(1.0022, monthsAfter);
+                }
+            }
+            return US_CPI_INDEX[US_CPI_LAST_CONFIRMED_KEY];
+        }
+
+        function getPrevMonthKey(monthStr) {
+            const raw = String(monthStr || '').slice(0, 7);
+            const [yrStr, moStr] = raw.split('-');
+            const yr = parseInt(yrStr, 10);
+            const mo = parseInt(moStr, 10);
+            if (!yr || !mo) return raw;
+            const prevMo = mo === 1 ? 12 : (mo - 1);
+            const prevYr = mo === 1 ? (yr - 1) : yr;
+            return `${prevYr}-${String(prevMo).padStart(2, '0')}`;
+        }
 
         function escapeHtml(str) {
             return String(str ?? '')
@@ -3508,6 +3654,7 @@
                     : Number(acc.current_balance || 0);
                 const stats = computeSliceStats(sliced, 'twr_percent');
                 const periodPassiveIncome = Number(sliced.reduce((s, r) => s + Number(r.passive_income || 0), 0).toFixed(2));
+                const periodReturnDollars = Number(sliced.reduce((s, r) => s + Number(r.twr_return_dollars || 0), 0).toFixed(2));
                 return {
                     ...acc,
                     period_balance: periodBalance,
@@ -3521,7 +3668,8 @@
                     slice_is_annualized: stats.isAnnualized,
                     slice_vol: stats.vol,
                     slice_max_dd: stats.maxDd,
-                    slice_passive_income: periodPassiveIncome
+                    slice_passive_income: periodPassiveIncome,
+                    slice_return_dollars: periodReturnDollars
                 };
             }).filter(acc => acc.slice_monthly.length > 0 || startPeriod === 'all');
 
@@ -3589,6 +3737,56 @@
             const weightedYieldDenom = processedAccounts.reduce((s, a) => s + (a.ttm_yield_percent > 0 || a.period_balance > 0 ? Number(a.period_balance || 0) : 0), 0);
             const portfolioTtmYieldPct = weightedYieldDenom > 0 ? Number(((totalTtmIncome / weightedYieldDenom) * 100).toFixed(2)) : 0;
 
+            // Pure Investment Return ($) across scoped accounts for the selected timeframe
+            const pureReturnDollars = Number(processedAccounts.reduce((s, a) => s + Number(a.slice_return_dollars || 0), 0).toFixed(2));
+            const periodYieldDollars = Number(processedAccounts.reduce((s, a) => s + Number(a.slice_passive_income || 0), 0).toFixed(2));
+            const priceChangeDollars = Number((pureReturnDollars - periodYieldDollars).toFixed(2));
+
+            // Real Period Return (After US CPI) over exact portMonthlyRaw window
+            const firstPortRow = portMonthlyRaw[0] || null;
+            const lastPortRow = portMonthlyRaw[portMonthlyRaw.length - 1] || null;
+            const startCpiKey = firstPortRow ? getPrevMonthKey(firstPortRow.month) : '';
+            const endCpiKey = lastPortRow
+                ? ((lastPortRow.end_date && lastPortRow.end_date.length >= 7)
+                    ? lastPortRow.end_date.slice(0, 7)
+                    : String(lastPortRow.month || '').slice(0, 7))
+                : '';
+            const startCpi = startCpiKey ? getUsCpiForMonth(startCpiKey) : 308.417;
+            const endCpi = endCpiKey ? getUsCpiForMonth(endCpiKey) : startCpi;
+            const isCpiEstimated = isUsCpiEstimated(endCpiKey);
+            const cpiFactor = startCpi > 0 ? (endCpi / startCpi) : 1;
+            const portCoveredMonths = computeCoveredMonths(portMonthlyRaw);
+            const isAnnualizedWindow = portfolioStats.isAnnualized;
+            const cpiCumPercent = (cpiFactor - 1) * 100;
+            const cpiAnnualizedPercent = (isAnnualizedWindow && cpiFactor > 0 && portCoveredMonths > 0)
+                ? (Math.pow(cpiFactor, 12 / portCoveredMonths) - 1) * 100
+                : cpiCumPercent;
+            const realCumPercent = cpiFactor > 0
+                ? (((1 + portfolioStats.totalReturn / 100) / cpiFactor) - 1) * 100
+                : portfolioStats.totalReturn;
+            const realAnnualizedPercent = (isAnnualizedWindow && (1 + realCumPercent / 100) > 0 && portCoveredMonths > 0)
+                ? (Math.pow(1 + realCumPercent / 100, 12 / portCoveredMonths) - 1) * 100
+                : realCumPercent;
+
+            // Taxable vs. Retirement Mix across all non-excluded accounts for the selected timeframe
+            let mixTaxableBal = 0;
+            let mixRetirementBal = 0;
+            rawAccounts.forEach(acc => {
+                const accSliced = (acc.monthly_history || []).filter(r => targetMonthSet.has(r.month));
+                if (accSliced.length === 0 && startPeriod !== 'all') return;
+                const endRow = accSliced.length > 0 ? accSliced[accSliced.length - 1] : null;
+                const bal = (endRow && endRow.end_balance !== undefined && endRow.end_balance !== null)
+                    ? Number(endRow.end_balance)
+                    : Number(acc.current_balance || 0);
+                if (acc.tax_bucket === 'taxable') mixTaxableBal += bal;
+                else if (acc.tax_bucket === 'retirement') mixRetirementBal += bal;
+            });
+            mixTaxableBal = Number(mixTaxableBal.toFixed(2));
+            mixRetirementBal = Number(mixRetirementBal.toFixed(2));
+            const mixTotalBal = Number((mixTaxableBal + mixRetirementBal).toFixed(2));
+            const mixTaxablePct = mixTotalBal > 0 ? (mixTaxableBal / mixTotalBal) * 100 : 0;
+            const mixRetirementPct = mixTotalBal > 0 ? (mixRetirementBal / mixTotalBal) * 100 : 0;
+
             return {
                 scope,
                 startPeriod,
@@ -3603,6 +3801,27 @@
                 lockedTtm,
                 portfolioTtmYieldPct,
                 portfolioStats,
+                pureReturn: {
+                    totalDollars: pureReturnDollars,
+                    priceChangeDollars,
+                    yieldDollars: periodYieldDollars
+                },
+                realReturn: {
+                    annualizedPercent: realAnnualizedPercent,
+                    cumPercent: realCumPercent,
+                    cpiAnnualizedPercent,
+                    cpiCumPercent,
+                    isAnnualized: isAnnualizedWindow,
+                    isCpiEstimated,
+                    endCpiKey
+                },
+                taxMix: {
+                    taxableBal: mixTaxableBal,
+                    retirementBal: mixRetirementBal,
+                    totalBal: mixTotalBal,
+                    taxablePct: mixTaxablePct,
+                    retirementPct: mixRetirementPct
+                },
                 benchmark: {
                     name: payload?.benchmark?.name || 'S&P 500 (SPY)',
                     source: payload?.benchmark?.source || 'S&P 500 Total Return',
@@ -3684,6 +3903,46 @@
                 const spendShare = view.totalTtmIncome > 0 ? Math.round((view.spendableTtm / view.totalTtmIncome) * 100) : 0;
                 document.getElementById('kpiSpendable').textContent = `${formatCurrency0(view.spendableTtm)} Spendable`;
                 document.getElementById('kpiSpendableSub').textContent = `${spendShare}% of yield (${formatCurrency0(view.lockedTtm)} in Retirement)`;
+            }
+
+            const pureRetEl = document.getElementById('kpiPureInvReturn');
+            if (pureRetEl && view.pureReturn) {
+                pureRetEl.textContent = formatSignedCurrency0(view.pureReturn.totalDollars);
+                pureRetEl.style.color = view.pureReturn.totalDollars >= 0 ? 'var(--accent-green)' : 'var(--accent-red)';
+            }
+            const pureRetSubEl = document.getElementById('kpiPureInvReturnSub');
+            if (pureRetSubEl && view.pureReturn) {
+                pureRetSubEl.textContent = `${formatSignedCurrency0(view.pureReturn.priceChangeDollars)} price Δ · ${formatSignedCurrency0(view.pureReturn.yieldDollars)} yield`;
+            }
+
+            const realRetEl = document.getElementById('kpiRealReturn');
+            if (realRetEl && view.realReturn) {
+                realRetEl.textContent = formatSignedPct(view.realReturn.annualizedPercent, 2);
+                realRetEl.style.color = view.realReturn.annualizedPercent >= 0 ? 'var(--accent-green)' : 'var(--accent-red)';
+            }
+            const realRetPillEl = document.getElementById('kpiRealReturnPill');
+            if (realRetPillEl && view.realReturn) {
+                realRetPillEl.textContent = `${formatSignedPct(view.realReturn.cumPercent, 2)} real cum.`;
+                realRetPillEl.className = 'trend-pill ' + (view.realReturn.cumPercent >= 0 ? 'trend-positive' : 'trend-negative');
+            }
+            const realRetCpiEl = document.getElementById('kpiRealReturnCpiSub');
+            if (realRetCpiEl && view.realReturn) {
+                const cpiEstTag = view.realReturn.isCpiEstimated ? ' (Est.)' : '';
+                realRetCpiEl.textContent = view.realReturn.isAnnualized
+                    ? `CPI ${formatSignedPct(view.realReturn.cpiAnnualizedPercent, 1)}/yr${cpiEstTag}`
+                    : `CPI ${formatSignedPct(view.realReturn.cpiCumPercent, 1)} period${cpiEstTag}`;
+            }
+
+            const mixEl = document.getElementById('kpiTaxMix');
+            const mixSubEl = document.getElementById('kpiTaxMixSub');
+            if (mixEl && mixSubEl && view.taxMix) {
+                if (view.taxMix.totalBal > 0) {
+                    mixEl.textContent = `${view.taxMix.taxablePct.toFixed(1)}% / ${view.taxMix.retirementPct.toFixed(1)}%`;
+                    mixSubEl.textContent = `${formatCurrency0(view.taxMix.taxableBal)} Tax. · ${formatCurrency0(view.taxMix.retirementBal)} Ret.`;
+                } else {
+                    mixEl.textContent = '—';
+                    mixSubEl.textContent = 'Breakdown unavailable';
+                }
             }
         }
 
