@@ -97,3 +97,11 @@ def test_net_worth_page_has_refresh_modal_and_progress_widget():
     assert "classifySyncError(" in html
     assert "progress-bar-indeterminate" not in html
     assert "removeAttribute('value')" not in html
+
+
+def test_net_worth_page_has_last_year_period_option():
+    html = (STATIC / "net_worth.html").read_text(encoding="utf-8")
+    assert '<option value="last_year">Last Year</option>' in html
+    assert "getLastYearFromMonths" in html
+    assert "startPeriod === 'last_year'" in html
+    assert "sp === 'last_year'" in html

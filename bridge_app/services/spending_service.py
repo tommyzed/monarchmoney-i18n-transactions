@@ -3649,6 +3649,9 @@ async def fetch_and_compute_spending_report(
     monthly_income_breakdown: Dict[str, float] = {}
     monthly_category_group_breakdown = {}
     monthly_categorized_breakdown = {}
+    daily_breakdown: Dict[str, float] = {}
+    daily_category_group_breakdown: Dict[str, Dict[str, float]] = {}
+    daily_categorized_breakdown: Dict[str, Dict[str, float]] = {}
 
     # Pre-populate category -> group mapping from categories dictionary
     for c in cat_res.get("categories", []):
@@ -3801,6 +3804,21 @@ async def fetch_and_compute_spending_report(
                 monthly_categorized_breakdown[month_key].get(cat_name, 0.0)
                 + expense_val
             )
+            day_key = tx_date[:10] if tx_date and len(tx_date) >= 10 else ""
+            if day_key:
+                daily_breakdown[day_key] = daily_breakdown.get(day_key, 0.0) + expense_val
+                if day_key not in daily_category_group_breakdown:
+                    daily_category_group_breakdown[day_key] = {}
+                daily_category_group_breakdown[day_key][group_name] = (
+                    daily_category_group_breakdown[day_key].get(group_name, 0.0)
+                    + expense_val
+                )
+                if day_key not in daily_categorized_breakdown:
+                    daily_categorized_breakdown[day_key] = {}
+                daily_categorized_breakdown[day_key][cat_name] = (
+                    daily_categorized_breakdown[day_key].get(cat_name, 0.0)
+                    + expense_val
+                )
         elif group_type == "income" or (
             group_type not in ("expense", "transfer") and amount >= 0
         ):
@@ -3872,6 +3890,17 @@ async def fetch_and_compute_spending_report(
     monthly_income_rounded = {
         k: _round_currency(v) for k, v in sorted(monthly_income_breakdown.items())
     }
+    daily_spending_rounded = {
+        k: _round_currency(v) for k, v in sorted(daily_breakdown.items())
+    }
+    daily_category_groups_rounded = {
+        day: {g: _round_currency(v) for g, v in sorted(grp_map.items())}
+        for day, grp_map in sorted(daily_category_group_breakdown.items())
+    }
+    daily_categories_rounded = {
+        day: {c: _round_currency(v) for c, v in sorted(cat_map.items())}
+        for day, cat_map in sorted(daily_categorized_breakdown.items())
+    }
 
     summary = {
         "total_expense": sum_expense,
@@ -3892,6 +3921,9 @@ async def fetch_and_compute_spending_report(
         "expense_offset_groups": sorted_offset_groups,
         "cc_fees_vs_benefits": cc_fees_vs_benefits,
         "monthly_income": monthly_income_rounded,
+        "daily_spending": daily_spending_rounded,
+        "daily_category_groups": daily_category_groups_rounded,
+        "daily_categories": daily_categories_rounded,
     }
 
     return {
@@ -3922,6 +3954,9 @@ async def fetch_and_compute_spending_report(
             "expense_offset_groups": sorted_offset_groups,
             "cc_fees_vs_benefits": cc_fees_vs_benefits,
             "monthly_income": monthly_income_rounded,
+            "daily_spending": daily_spending_rounded,
+            "daily_category_groups": daily_category_groups_rounded,
+            "daily_categories": daily_categories_rounded,
         },
         "server_group_aggregates": server_group_aggregates,
         "category_groups": category_group_breakdown,
@@ -3930,6 +3965,9 @@ async def fetch_and_compute_spending_report(
         "monthly_spending": monthly_breakdown,
         "monthly_category_groups": monthly_category_group_breakdown,
         "monthly_categories": monthly_categorized_breakdown,
+        "daily_spending": daily_spending_rounded,
+        "daily_category_groups": daily_category_groups_rounded,
+        "daily_categories": daily_categories_rounded,
     }
 
 

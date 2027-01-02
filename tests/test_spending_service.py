@@ -3552,3 +3552,185 @@ def test_spending_html_multi_year_and_last_12m_controls():
     assert "sum.monthly_income" in html
 
 
+@pytest.mark.asyncio
+async def test_fetch_and_compute_spending_report_daily_breakdowns():
+    from bridge_app.services.spending_service import fetch_and_compute_spending_report
+
+    mock_categories = {
+        "categories": [
+            {
+                "id": "cat_travel",
+                "name": "Travel & Vacation",
+                "group": {"id": "grp_travel", "name": "Travel & Lifestyle", "type": "expense"},
+            },
+            {
+                "id": "cat_food",
+                "name": "Groceries",
+                "group": {"id": "grp_food", "name": "Food", "type": "expense"},
+            },
+            {
+                "id": "261971193764397207",
+                "name": "Expense Offset",
+                "group": {"id": "grp_offset", "name": "Expense Offset", "type": "expense"},
+            },
+            {
+                "id": "cat_salary",
+                "name": "Paychecks",
+                "group": {"id": "grp_inc", "name": "Income", "type": "income"},
+            },
+        ]
+    }
+    mock_accounts = {
+        "accounts": [
+            {"id": "acc_chk", "displayName": "Checking", "type": {"name": "depository"}}
+        ]
+    }
+    mock_cashflow = {
+        "summary": [
+            {
+                "summary": {
+                    "sumExpense": -315.45,
+                    "sumIncome": 1000.0,
+                    "savings": 684.55,
+                    "savingsRate": 0.68455,
+                }
+            }
+        ]
+    }
+    mock_transactions = {
+        "allTransactions": {
+            "totalCount": 5,
+            "results": [
+                {
+                    "date": "2026-03-15",
+                    "amount": -120.123,
+                    "category": {"id": "cat_travel", "name": "Travel & Vacation"},
+                    "account": {"id": "acc_chk", "displayName": "Checking"},
+                },
+                {
+                    "date": "2026-03-15",
+                    "amount": -80.456,
+                    "category": {"id": "cat_food", "name": "Groceries"},
+                    "account": {"id": "acc_chk", "displayName": "Checking"},
+                },
+                {
+                    "date": "2026-01-05",
+                    "amount": -150.00,
+                    "category": {"id": "cat_travel", "name": "Travel & Vacation"},
+                    "account": {"id": "acc_chk", "displayName": "Checking"},
+                },
+                {
+                    "date": "2026-03-16",
+                    "amount": 35.129,
+                    "category": {"id": "261971193764397207", "name": "Expense Offset"},
+                    "account": {"id": "acc_chk", "displayName": "Checking"},
+                },
+                {
+                    "date": "2026-03-15",
+                    "amount": 1000.0,
+                    "category": {"id": "cat_salary", "name": "Paychecks"},
+                    "account": {"id": "acc_chk", "displayName": "Checking"},
+                },
+            ],
+        }
+    }
+
+    mock_mm = SimpleNamespace(
+        get_transaction_categories=AsyncMock(return_value=mock_categories),
+        get_accounts=AsyncMock(return_value=mock_accounts),
+        get_cashflow=AsyncMock(return_value=mock_cashflow),
+        get_transactions=AsyncMock(return_value=mock_transactions),
+    )
+
+    result = await fetch_and_compute_spending_report(
+        mock_mm, start_date="2026-01-01", end_date="2026-12-31"
+    )
+
+    expected_daily_spending = {
+        "2026-01-05": 150.0,
+        "2026-03-15": 200.58,
+        "2026-03-16": -35.13,
+    }
+    expected_daily_groups = {
+        "2026-01-05": {"Travel & Lifestyle": 150.0},
+        "2026-03-15": {"Food": 80.46, "Travel & Lifestyle": 120.12},
+        "2026-03-16": {"Expense Offset": -35.13},
+    }
+    expected_daily_cats = {
+        "2026-01-05": {"Travel & Vacation": 150.0},
+        "2026-03-15": {"Groceries": 80.46, "Travel & Vacation": 120.12},
+        "2026-03-16": {"Expense Offset": -35.13},
+    }
+
+    assert list(result["daily_spending"].keys()) == ["2026-01-05", "2026-03-15", "2026-03-16"]
+    for container in (result, result["summary"], result["itemized_summary"]):
+        assert container["daily_spending"] == expected_daily_spending
+        assert container["daily_category_groups"] == expected_daily_groups
+        assert container["daily_categories"] == expected_daily_cats
+
+
+@pytest.mark.asyncio
+async def test_spending_api_exposes_daily_breakdowns_with_empty_fallback():
+    from sqlalchemy import delete
+    from bridge_app.database import AsyncSessionLocal
+    from bridge_app.main import get_spending_report_endpoint
+    from bridge_app.models import SpendingReport
+
+    daily_spending = {"2026-03-15": 200.58}
+    daily_groups = {"2026-03-15": {"Travel & Lifestyle": 200.58}}
+    daily_cats = {"2026-03-15": {"Travel & Vacation": 200.58}}
+
+    async with AsyncSessionLocal() as db:
+        await db.execute(delete(SpendingReport).where(SpendingReport.year.in_([2024, 2026])))
+        db.add(
+            SpendingReport(
+                user_id=1,
+                year=2024,
+                start_date="2024-01-01",
+                end_date="2024-12-31",
+                summary={"total_expense": 5000.0},
+                sync_status="ready",
+            )
+        )
+        db.add(
+            SpendingReport(
+                user_id=1,
+                year=2026,
+                start_date="2026-01-01",
+                end_date="2026-12-31",
+                summary={
+                    "total_expense": 200.58,
+                    "daily_spending": daily_spending,
+                    "daily_category_groups": daily_groups,
+                    "daily_categories": daily_cats,
+                },
+                sync_status="ready",
+            )
+        )
+        await db.commit()
+
+    dummy_request = SimpleNamespace()
+    async with AsyncSessionLocal() as db:
+        res_2024 = await get_spending_report_endpoint(dummy_request, year=2024, db=db)
+        assert res_2024["daily_spending"] == {}
+        assert res_2024["daily_category_groups"] == {}
+        assert res_2024["daily_categories"] == {}
+
+        res_2026 = await get_spending_report_endpoint(dummy_request, year=2026, db=db)
+        assert res_2026["daily_spending"] == daily_spending
+        assert res_2026["daily_category_groups"] == daily_groups
+        assert res_2026["daily_categories"] == daily_cats
+
+
+def test_spending_html_annual_yoy_dollar_and_ytd_baseline():
+    html = Path("bridge_app/static/spending.html").read_text(encoding="utf-8")
+    assert "function getAnnualYoYBaseline(" in html
+    assert "Y/Y vs ${prevTargetYear} (thru ${baseline.cutoffLabel})" in html
+    assert "Refresh ${prevTargetYear} for Y/Y thru ${baseline.cutoffLabel}" in html
+    assert 'style="text-align:right; width:125px;">Y/Y</th>' in html
+    assert "const delta = displayAmt - prevAmt;" in html
+    assert "const delta = pct - prevPct;" not in html
+    assert "▲ +${formatCurrency(delta)} vs ${prevLabel}" in html
+    assert "🔻-${formatCurrency(Math.abs(delta))} vs ${prevLabel}" in html
+
+

@@ -5217,7 +5217,7 @@
                                         <th>Category</th>
                                         <th style="text-align:right;">Spending</th>
                                         <th class="col-pct" style="text-align:right; width:90px;">% of Total</th>
-                                        <th class="col-delta" style="text-align:right; width:100px;">Y/Y</th>
+                                        <th class="col-delta" style="text-align:right; width:125px;">Y/Y</th>
                                     </tr>
                                 </thead>
                                 <tbody id="categoryTableBody">
@@ -5689,6 +5689,125 @@
             renderCategoryTable(cats, totalExpense, query, { showYoY: false });
         }
 
+        // Compute Y/Y comparison baseline:
+        // - Completed years: full prior-year totals
+        // - Current calendar year: prior-year YTD through today's MM-DD (inclusive) from daily breakdowns
+        function getAnnualYoYBaseline(targetYear, prevData, referenceDate = new Date()) {
+            const prevYear = targetYear - 1;
+            if (!prevData || !prevData.summary) {
+                return {
+                    hasBaseline: false,
+                    isYtd: false,
+                    needsPrevRefresh: false,
+                    prevYear,
+                    prevLabel: String(prevYear),
+                    cutoffLabel: '',
+                    prevGroups: {},
+                    prevCats: {},
+                    prevTotalExpense: 0
+                };
+            }
+
+            const now = referenceDate instanceof Date ? referenceDate : new Date();
+            const isCurrentYear = (targetYear === now.getFullYear());
+
+            if (!isCurrentYear) {
+                const prevTotalExpense = Number(prevData.summary?.total_expense || 0);
+                return {
+                    hasBaseline: prevTotalExpense > 0,
+                    isYtd: false,
+                    needsPrevRefresh: false,
+                    prevYear,
+                    prevLabel: String(prevYear),
+                    cutoffLabel: '',
+                    prevGroups: prevData.category_groups || {},
+                    prevCats: prevData.categories || {},
+                    prevTotalExpense
+                };
+            }
+
+            const cutoffMonth = now.getMonth() + 1;
+            const cutoffDay = now.getDate();
+            const cutoffMmDd = `${String(cutoffMonth).padStart(2, '0')}-${String(cutoffDay).padStart(2, '0')}`;
+            const cutoffLabel = `${MONTH_SHORT_NAMES[cutoffMonth] || cutoffMonth} ${cutoffDay}`;
+            const prevLabel = `${prevYear} thru ${cutoffLabel}`;
+
+            const dailyGroupsTop = prevData.daily_category_groups;
+            const dailyGroups = (dailyGroupsTop && Object.keys(dailyGroupsTop).length > 0)
+                ? dailyGroupsTop
+                : (prevData.summary?.daily_category_groups || {});
+            const dailyCatsTop = prevData.daily_categories;
+            const dailyCats = (dailyCatsTop && Object.keys(dailyCatsTop).length > 0)
+                ? dailyCatsTop
+                : (prevData.summary?.daily_categories || {});
+            const dailySpendingTop = prevData.daily_spending;
+            const dailySpending = (dailySpendingTop && Object.keys(dailySpendingTop).length > 0)
+                ? dailySpendingTop
+                : (prevData.summary?.daily_spending || {});
+
+            const hasDailyData = (
+                Object.keys(dailyGroups).length > 0 ||
+                Object.keys(dailyCats).length > 0 ||
+                Object.keys(dailySpending).length > 0
+            );
+
+            if (!hasDailyData) {
+                return {
+                    hasBaseline: false,
+                    isYtd: true,
+                    needsPrevRefresh: Number(prevData.summary?.total_expense || 0) > 0,
+                    prevYear,
+                    prevLabel,
+                    cutoffLabel,
+                    prevGroups: {},
+                    prevCats: {},
+                    prevTotalExpense: 0
+                };
+            }
+
+            const prevGroups = {};
+            const prevCats = {};
+            let prevTotalExpense = 0;
+
+            Object.entries(dailyGroups).forEach(([dateKey, grpMap]) => {
+                if (dateKey && dateKey.length >= 10 && dateKey.slice(5, 10) <= cutoffMmDd && grpMap) {
+                    Object.entries(grpMap).forEach(([gName, val]) => {
+                        prevGroups[gName] = (prevGroups[gName] || 0) + Number(val || 0);
+                    });
+                }
+            });
+
+            Object.entries(dailyCats).forEach(([dateKey, catMap]) => {
+                if (dateKey && dateKey.length >= 10 && dateKey.slice(5, 10) <= cutoffMmDd && catMap) {
+                    Object.entries(catMap).forEach(([cName, val]) => {
+                        prevCats[cName] = (prevCats[cName] || 0) + Number(val || 0);
+                    });
+                }
+            });
+
+            if (Object.keys(dailySpending).length > 0) {
+                Object.entries(dailySpending).forEach(([dateKey, val]) => {
+                    if (dateKey && dateKey.length >= 10 && dateKey.slice(5, 10) <= cutoffMmDd) {
+                        prevTotalExpense += Number(val || 0);
+                    }
+                });
+            } else {
+                prevTotalExpense = Object.values(prevGroups).reduce((sum, v) => sum + Number(v || 0), 0);
+            }
+
+            return {
+                hasBaseline: true,
+                isYtd: true,
+                needsPrevRefresh: false,
+                prevYear,
+                prevLabel,
+                cutoffLabel,
+                prevGroups,
+                prevCats,
+                prevTotalExpense
+            };
+        }
+
         // Render Annual Category Group and Ranked Categories in-place
         async function renderAnnualSection(targetYear) {
             const cardEl = document.getElementById('annualCategoryGroupCard');
@@ -5791,19 +5910,21 @@
             const totalExpense = sum.total_expense || 0;
             const catGroups = data.category_groups || {};
             const cats = data.categories || {};
-            const hasPrevYear = prevData && (prevData.summary?.total_expense || 0) > 0;
+            const baseline = getAnnualYoYBaseline(targetYear, prevData);
 
             if (totalEl) totalEl.innerHTML = `<span class="total-prefix">Total: </span>${formatCurrency(totalExpense)}`;
             if (subTitleEl) {
-                subTitleEl.textContent = hasPrevYear ? `Y/Y vs ${prevTargetYear} (% of total spend)` : '';
+                subTitleEl.textContent = baseline.hasBaseline
+                    ? (baseline.isYtd ? `Y/Y vs ${prevTargetYear} (thru ${baseline.cutoffLabel})` : `Y/Y vs ${prevTargetYear}`)
+                    : (baseline.needsPrevRefresh ? `Refresh ${prevTargetYear} for Y/Y thru ${baseline.cutoffLabel}` : '');
             }
 
             // Populate Category Groups List with Y/Y comparison
             if (groupContainer) {
                 groupContainer.innerHTML = '';
                 const sortedGroups = Object.entries(catGroups).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
-                const prevTotalExpense = prevData?.summary?.total_expense || 0;
-                const prevCatGroups = prevData?.category_groups || {};
+                const prevTotalExpense = baseline.prevTotalExpense;
+                const prevCatGroups = baseline.prevGroups;
 
                 const frag = document.createDocumentFragment();
                 sortedGroups.forEach(([name, amt], idx) => {
@@ -5814,19 +5935,19 @@
 
                     let yyBadge = '';
                     let groupTip = '';
-                    if (hasPrevYear) {
+                    if (baseline.hasBaseline) {
                         const prevAmtRaw = prevCatGroups[name] || 0;
                         const prevAmt = isOffset ? Math.abs(prevAmtRaw) : prevAmtRaw;
                         const prevPct = prevTotalExpense > 0 ? (prevAmt / prevTotalExpense) * 100 : 0;
-                        groupTip = `<span style="color:#a5b4fc; font-weight:600;">${prevTargetYear}:</span> ${formatCurrency(prevAmt)} <span style="color:#94a3b8;">(${prevPct.toFixed(1)}%)</span>`;
+                        groupTip = `<span style="color:#a5b4fc; font-weight:600;">${escHtml(baseline.prevLabel)}:</span> ${formatCurrency(prevAmt)} <span style="color:#94a3b8;">(${prevPct.toFixed(1)}%)</span>`;
 
-                        const delta = pct - prevPct;
-                        if (Math.abs(delta) < 0.05) {
-                            yyBadge = `, <span style="color:var(--text-muted); font-size:0.75rem;">0.0%</span>`;
+                        const delta = displayAmt - prevAmt;
+                        if (Math.abs(delta) < 0.005) {
+                            yyBadge = `, <span style="color:var(--text-muted); font-size:0.75rem;">$0.00</span>`;
                         } else if (delta > 0) {
-                            yyBadge = `, <span style="color:#10b981; font-weight:600; font-size:0.75rem;">▲ +${delta.toFixed(1)}%</span>`;
+                            yyBadge = `, <span style="color:#10b981; font-weight:600; font-size:0.75rem;">▲ +${formatCurrency(delta)}</span>`;
                         } else {
-                            yyBadge = `, <span style="color:#ff9a86; font-weight:600; font-size:0.75rem;">🔻${Math.abs(delta).toFixed(1)}%</span>`;
+                            yyBadge = `, <span style="color:#ff9a86; font-weight:600; font-size:0.75rem;">🔻-${formatCurrency(Math.abs(delta))}</span>`;
                         }
                     }
 
@@ -5856,8 +5977,8 @@
                 });
                 groupContainer.appendChild(frag);
 
-                // Render Donut Chart with correct Y/Y target year
-                renderGroupDonutChart(sortedGroups, prevData, totalExpense, targetYear);
+                // Render Donut Chart with correct Y/Y baseline
+                renderGroupDonutChart(sortedGroups, baseline, totalExpense, targetYear);
             }
 
             // Populate Annual Categories Table
@@ -5943,9 +6064,10 @@
 
             const prevTargetYear = annualSectionYear - 1;
             const prevData = showYoY ? (cachedAnnualReports[prevTargetYear] || null) : null;
-            const prevTotalExpense = prevData?.summary?.total_expense || 0;
-            const prevCats = prevData?.categories || {};
-            const hasPrevYear = Boolean(showYoY && prevData && prevTotalExpense > 0);
+            const baseline = showYoY ? getAnnualYoYBaseline(annualSectionYear, prevData) : null;
+            const prevTotalExpense = baseline ? baseline.prevTotalExpense : 0;
+            const prevCats = baseline ? baseline.prevCats : {};
+            const hasPrevYear = Boolean(showYoY && baseline && baseline.hasBaseline);
 
             const frag = document.createDocumentFragment();
             sorted.forEach(([name, amt], idx) => {
@@ -5960,15 +6082,15 @@
                     const prevAmtRaw = prevCats[name] || 0;
                     const prevAmt = isOffset ? Math.abs(prevAmtRaw) : prevAmtRaw;
                     const prevPct = prevTotalExpense > 0 ? (prevAmt / prevTotalExpense) * 100 : 0;
-                    cellTooltip = `<span style="color:#a5b4fc; font-weight:600;">${prevTargetYear}:</span> ${formatCurrency(prevAmt)} <span style="color:#94a3b8;">(${prevPct.toFixed(1)}%)</span>`;
+                    cellTooltip = `<span style="color:#a5b4fc; font-weight:600;">${escHtml(baseline.prevLabel)}:</span> ${formatCurrency(prevAmt)} <span style="color:#94a3b8;">(${prevPct.toFixed(1)}%)</span>`;
 
-                    const delta = pct - prevPct;
-                    if (Math.abs(delta) < 0.05) {
-                        yyHtml = `<span style="color:var(--text-muted); font-size:0.82rem;">0.0%</span>`;
+                    const delta = displayAmt - prevAmt;
+                    if (Math.abs(delta) < 0.005) {
+                        yyHtml = `<span style="color:var(--text-muted); font-size:0.82rem;">$0.00</span>`;
                     } else if (delta > 0) {
-                        yyHtml = `<span style="color:#10b981; font-weight:600; font-size:0.82rem;">▲ +${delta.toFixed(1)}%</span>`;
+                        yyHtml = `<span style="color:#10b981; font-weight:600; font-size:0.82rem;">▲ +${formatCurrency(delta)}</span>`;
                     } else {
-                        yyHtml = `<span style="color:#ff9a86; font-weight:600; font-size:0.82rem;">🔻${Math.abs(delta).toFixed(1)}%</span>`;
+                        yyHtml = `<span style="color:#ff9a86; font-weight:600; font-size:0.82rem;">🔻-${formatCurrency(Math.abs(delta))}</span>`;
                     }
                 }
 
@@ -6310,14 +6432,11 @@
         }
 
         // Render Group Donut Chart with Y/Y Comparison Tooltip
-        function renderGroupDonutChart(sortedGroups, prevYearData = null, totalExpense = 0, targetYear = annualSectionYear) {
+        function renderGroupDonutChart(sortedGroups, yoyBaseline = null, totalExpense = 0, targetYear = annualSectionYear) {
             const chartDom = document.getElementById('groupDonutChart');
             if (!chartDom) return;
             if (groupChart) groupChart.dispose();
             groupChart = echarts.init(chartDom);
-
-            const prevTotalExpense = prevYearData?.summary?.total_expense || 0;
-            const prevCatGroups = prevYearData?.category_groups || {};
 
             // Filter out Expense Offsets and non-positive slices from expense donut chart
             const filteredGroups = sortedGroups.filter(([name, val]) => !isExpenseOffsetGroup(name) && val > 0);
@@ -6335,14 +6454,16 @@
                     formatter: (p) => {
                         const actualPct = totalExpense > 0 ? (p.value / totalExpense) * 100 : 0;
                         let res = `<b>${escHtml(p.name)}</b><br/>${formatCurrency(p.value)} (${actualPct.toFixed(1)}%)`;
-                        if (prevYearData && prevTotalExpense > 0) {
-                            const prevAmt = prevCatGroups[p.name] || 0;
-                            const prevPct = (prevAmt / prevTotalExpense) * 100;
-                            const delta = actualPct - prevPct;
-                            if (delta > 0.05) {
-                                res += `<br/><span style="color:#059669; font-size:0.85em;">▲ +${delta.toFixed(1)}% vs ${targetYear - 1} (${prevPct.toFixed(1)}%)</span>`;
-                            } else if (delta < -0.05) {
-                                res += `<br/><span style="color:#dc2626; font-size:0.85em;">🔻${Math.abs(delta).toFixed(1)}% vs ${targetYear - 1} (${prevPct.toFixed(1)}%)</span>`;
+                        if (yoyBaseline && yoyBaseline.hasBaseline) {
+                            const prevAmt = (yoyBaseline.prevGroups && yoyBaseline.prevGroups[p.name]) || 0;
+                            const delta = p.value - prevAmt;
+                            const prevLabel = escHtml(yoyBaseline.prevLabel || String(targetYear - 1));
+                            if (delta > 0.005) {
+                                res += `<br/><span style="color:#059669; font-size:0.85em;">▲ +${formatCurrency(delta)} vs ${prevLabel} (${formatCurrency(prevAmt)})</span>`;
+                            } else if (delta < -0.005) {
+                                res += `<br/><span style="color:#dc2626; font-size:0.85em;">🔻-${formatCurrency(Math.abs(delta))} vs ${prevLabel} (${formatCurrency(prevAmt)})</span>`;
+                            } else {
+                                res += `<br/><span style="color:var(--text-muted); font-size:0.85em;">$0.00 vs ${prevLabel}</span>`;
                             }
                         }
                         return res;

@@ -2687,6 +2687,7 @@
                         <option value="all">All-Time (since Jan 2024)</option>
                         <option value="trailing_12m">Trailing 12 Months</option>
                         <option value="ytd">This Year (YTD)</option>
+                        <option value="last_year">Last Year</option>
                         <option value="last_3m">Last 3 Months</option>
                         <option value="last_30d">Last 30 Days</option>
                     </select>
@@ -3782,7 +3783,7 @@
                     <ul>
                         <li><strong>Last 3 Months / YTD:</strong> Annualizes the spending in that window to a 12-month run-rate (<code>spending × (12 ÷ covered months)</code>).</li>
                         <li><strong>All Time:</strong> Computes the average spending for 12 months across all elapsed history (<code>total spending × (12 ÷ all-time covered months)</code>).</li>
-                        <li><strong>Trailing 12 Months:</strong> Uses actual spending across the trailing 12-month window.</li>
+                        <li><strong>Trailing 12 Months / Last Year:</strong> Uses actual spending across the full 12-month window.</li>
                     </ul>
                     <p>Months covered are counted by day, so a partial current month (e.g. the 1st–9th) counts as its exact fractional month rather than distorting the rate.</p>
                 `,
@@ -4725,6 +4726,19 @@
             };
         }
 
+        function getLastYearFromMonths(months, fallbackCurrentYear = null) {
+            if (Array.isArray(months) && months.length > 0) {
+                const validYears = months
+                    .map(m => parseInt(String(m.month || '').slice(0, 4), 10))
+                    .filter(y => Number.isFinite(y) && y >= 1900);
+                if (validYears.length > 0) {
+                    return String(Math.max(...validYears) - 1);
+                }
+            }
+            const refYear = Number.isFinite(fallbackCurrentYear) ? fallbackCurrentYear : new Date().getFullYear();
+            return String(refYear - 1);
+        }
+
         function populateStartPeriodOptions(rawHistory) {
             const selectEl = document.getElementById('startPeriodSelect');
             if (!selectEl || !Array.isArray(rawHistory) || rawHistory.length === 0) return;
@@ -4754,6 +4768,19 @@
                     .filter(y => /^\d{4}$/.test(y))
             )).sort();
 
+            const lastYearOpt = selectEl.querySelector('option[value="last_year"]');
+            if (lastYearOpt) {
+                const prevYear = getLastYearFromMonths(rawHistory);
+                const hasPrevYear = years.includes(prevYear);
+                if (hasPrevYear) {
+                    lastYearOpt.textContent = `Last Year (${prevYear})`;
+                    lastYearOpt.disabled = false;
+                } else {
+                    lastYearOpt.textContent = 'Last Year';
+                    lastYearOpt.disabled = true;
+                }
+            }
+
             const dynamicValues = new Set();
             years.forEach((yr, idx) => {
                 if (idx > 0) {
@@ -4773,7 +4800,7 @@
                 selectEl.appendChild(opt);
             });
 
-            if (Array.from(selectEl.options).some(o => o.value === currentVal)) {
+            if (Array.from(selectEl.options).some(o => o.value === currentVal && !o.disabled)) {
                 selectEl.value = currentVal;
             } else {
                 selectEl.value = 'all';
@@ -5006,6 +5033,9 @@
                     ? String(scopedMonthsWithAth[scopedMonthsWithAth.length - 1].month).slice(0, 4)
                     : String(new Date().getFullYear());
                 filteredMonths = scopedMonthsWithAth.filter(m => m.month >= `${latestYear}-01`);
+            } else if (startPeriod === 'last_year') {
+                const prevYear = getLastYearFromMonths(scopedMonthsWithAth);
+                filteredMonths = scopedMonthsWithAth.filter(m => String(m.month || '').startsWith(`${prevYear}-`));
             } else if (startPeriod && startPeriod !== 'all') {
                 filteredMonths = scopedMonthsWithAth.filter(m => m.month >= startPeriod);
             }
@@ -5418,7 +5448,8 @@
                     isAnnualizedWindow,
                     windowCoveredMonths,
                     isTrailing30dAligned,
-                    sinceMonth
+                    sinceMonth,
+                    endMonth: lastItem ? lastItem.month : ''
                 },
                 investments: {
                     scope: normScope,
@@ -5451,6 +5482,7 @@
                 retirement: {
                     hasTypeBreakdown,
                     startPeriod,
+                    lastYearLabel: startPeriod === 'last_year' ? getLastYearFromMonths(scopedMonthsWithAth) : '',
                     isAnnualizedWindow,
                     twrTotalPercent,
                     twrAnnualizedPercent,
@@ -5654,8 +5686,14 @@
 
             const sinceEl = document.getElementById('kpiTotalSinceLabel');
             if (sinceEl) {
+                const startPeriod = document.getElementById('startPeriodSelect')?.value || currentFilteredView?.startPeriod || 'all';
                 const humanSince = formatMonthHuman(kpis.sinceMonth) || 'Jan 2024';
-                sinceEl.textContent = `since ${humanSince}`;
+                if (startPeriod === 'last_year' && kpis.endMonth) {
+                    const humanEnd = formatMonthHuman(kpis.endMonth) || kpis.endMonth;
+                    sinceEl.textContent = `${humanSince} – ${humanEnd}`;
+                } else {
+                    sinceEl.textContent = `since ${humanSince}`;
+                }
             }
 
             const gainEl = document.getElementById('kpiTotalDollarGain');
@@ -5833,6 +5871,11 @@
                         covLabel = `12M avg across ${covMos.toFixed(1)} mo`;
                     } else if (sp === 'trailing_12m') {
                         covLabel = covMos >= 11.95 ? '12M' : `trailing 12M (${covMos.toFixed(1)} mo)`;
+                    } else if (sp === 'last_year') {
+                        const yrLabel = String(ret.lastYearLabel || '').trim();
+                        covLabel = covMos >= 11.95
+                            ? (yrLabel ? `full ${yrLabel}` : '12M')
+                            : `${yrLabel || 'last year'} (${covMos.toFixed(1)} mo)`;
                     } else if (sp === 'ytd' || sp === 'last_3m' || covMos < 11.95) {
                         covLabel = `ann. from ${covMos.toFixed(1)} mo`;
                     } else {
@@ -6047,6 +6090,23 @@
                 }
                 points = filtered;
                 baseSubtitle = `Weekly valuation · ${currentYear} (${points.length} weekly points)`;
+            } else if (startPeriod === 'last_year') {
+                const targetYear = getLastYearFromMonths(currentFilteredView?.scopedMonths, currentYear);
+                const startOfYear = `${targetYear}-01-01`;
+                const endOfYear = `${targetYear}-12-31`;
+                let filtered = weekly.filter(p => p.date >= startOfYear && p.date <= endOfYear);
+                let pointKind = 'weekly';
+                if (filtered.length === 0 && daily.length > 0) {
+                    filtered = daily.filter(p => p.date >= startOfYear && p.date <= endOfYear);
+                    pointKind = 'daily';
+                }
+                if (filtered.length === 0 && currentFilteredView?.filteredMonths?.length > 0) {
+                    filtered = synthesizePointsFromMonthly(currentFilteredView.filteredMonths).weekly;
+                    pointKind = 'weekly';
+                }
+                points = filtered;
+                const kindCap = pointKind === 'daily' ? 'Daily' : 'Weekly';
+                baseSubtitle = `${kindCap} valuation · ${targetYear} (${points.length} ${pointKind} points)`;
             } else if (startPeriod === 'trailing_12m') {
                 const d12 = new Date(latestDate);
                 d12.setDate(d12.getDate() - 365);
@@ -7589,10 +7649,12 @@
             const lastCompletedMonth = completedScoped[completedScoped.length - 1]?.month || '';
             let effectiveHistory = safeHistory;
             if (excludedPartialMonth) {
+                let excludedFromHistory = false;
                 const mapped = [];
                 for (const item of safeHistory) {
                     const resolvedEnd = resolveEndMonth(item);
                     if (resolvedEnd === excludedPartialMonth.month) {
+                        excludedFromHistory = true;
                         if (/^\d{4}-\d{2}$/.test(String(item?.month || ''))) {
                             continue;
                         }
@@ -7608,6 +7670,9 @@
                     } else {
                         mapped.push(item);
                     }
+                }
+                if (!excludedFromHistory) {
+                    excludedPartialMonth = null;
                 }
                 effectiveHistory = mapped.length > 0 ? mapped : [completedScoped[completedScoped.length - 1]];
             }
