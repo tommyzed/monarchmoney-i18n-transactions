@@ -121,3 +121,13 @@ def test_net_worth_page_has_last_year_period_option():
     assert "getLastYearFromMonths" in html
     assert "startPeriod === 'last_year'" in html
     assert "sp === 'last_year'" in html
+
+
+def test_investments_page_uses_period_ending_balance():
+    html = (STATIC / "investments.html").read_text(encoding="utf-8")
+    assert "const periodEndRow = sliced.length > 0 ? sliced[sliced.length - 1] : null;" in html
+    assert "period_balance: periodBalance" in html
+    assert "processedAccounts.reduce((s, a) => s + Number(a.period_balance || 0), 0)" in html
+    assert "a.tax_bucket === 'taxable').reduce((s, a) => s + Number(a.period_balance || 0), 0)" in html
+    assert "a.tax_bucket === 'retirement').reduce((s, a) => s + Number(a.period_balance || 0), 0)" in html
+    assert "((a.period_balance / totalBal) * 100)" in html

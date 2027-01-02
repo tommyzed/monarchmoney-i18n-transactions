@@ -3502,10 +3502,15 @@
 
             const processedAccounts = scopedAccounts.map(acc => {
                 const sliced = (acc.monthly_history || []).filter(r => targetMonthSet.has(r.month));
+                const periodEndRow = sliced.length > 0 ? sliced[sliced.length - 1] : null;
+                const periodBalance = (periodEndRow && periodEndRow.end_balance !== undefined && periodEndRow.end_balance !== null)
+                    ? Number(periodEndRow.end_balance)
+                    : Number(acc.current_balance || 0);
                 const stats = computeSliceStats(sliced, 'twr_percent');
                 const periodPassiveIncome = Number(sliced.reduce((s, r) => s + Number(r.passive_income || 0), 0).toFixed(2));
                 return {
                     ...acc,
+                    period_balance: periodBalance,
                     slice_monthly: stats.rows,
                     slice_annual: stats.annualReturns,
                     slice_1m: sliced.length ? stats.ret1m : acc.return_1m_percent,
@@ -3520,15 +3525,15 @@
                 };
             }).filter(acc => acc.slice_monthly.length > 0 || startPeriod === 'all');
 
-            const totalBal = Number(processedAccounts.reduce((s, a) => s + Number(a.current_balance || 0), 0).toFixed(2));
-            const taxableBal = Number(processedAccounts.filter(a => a.tax_bucket === 'taxable').reduce((s, a) => s + Number(a.current_balance || 0), 0).toFixed(2));
-            const retirementBal = Number(processedAccounts.filter(a => a.tax_bucket === 'retirement').reduce((s, a) => s + Number(a.current_balance || 0), 0).toFixed(2));
+            const totalBal = Number(processedAccounts.reduce((s, a) => s + Number(a.period_balance || 0), 0).toFixed(2));
+            const taxableBal = Number(processedAccounts.filter(a => a.tax_bucket === 'taxable').reduce((s, a) => s + Number(a.period_balance || 0), 0).toFixed(2));
+            const retirementBal = Number(processedAccounts.filter(a => a.tax_bucket === 'retirement').reduce((s, a) => s + Number(a.period_balance || 0), 0).toFixed(2));
             const totalTtmIncome = Number(processedAccounts.reduce((s, a) => s + Number(a.ttm_passive_income || 0), 0).toFixed(2));
             const spendableTtm = Number(processedAccounts.filter(a => a.tax_bucket === 'taxable').reduce((s, a) => s + Number(a.ttm_passive_income || 0), 0).toFixed(2));
             const lockedTtm = Number(processedAccounts.filter(a => a.tax_bucket === 'retirement').reduce((s, a) => s + Number(a.ttm_passive_income || 0), 0).toFixed(2));
 
             processedAccounts.forEach(a => {
-                a.scope_balance_share = totalBal > 0 ? Number(((a.current_balance / totalBal) * 100).toFixed(1)) : 0;
+                a.scope_balance_share = totalBal > 0 ? Number(((a.period_balance / totalBal) * 100).toFixed(1)) : 0;
                 a.scope_income_share = totalTtmIncome > 0 ? Number(((a.ttm_passive_income / totalTtmIncome) * 100).toFixed(1)) : 0;
             });
 
@@ -3581,7 +3586,7 @@
                 : portfolioStats;
 
             // Compute weighted average TTM portfolio yield
-            const weightedYieldDenom = processedAccounts.reduce((s, a) => s + (a.ttm_yield_percent > 0 || a.current_balance > 0 ? Number(a.current_balance || 0) : 0), 0);
+            const weightedYieldDenom = processedAccounts.reduce((s, a) => s + (a.ttm_yield_percent > 0 || a.period_balance > 0 ? Number(a.period_balance || 0) : 0), 0);
             const portfolioTtmYieldPct = weightedYieldDenom > 0 ? Number(((totalTtmIncome / weightedYieldDenom) * 100).toFixed(2)) : 0;
 
             return {
@@ -3617,7 +3622,7 @@
             const getSortVal = (a) => {
                 switch (sortColumn) {
                     case 'name': return String(a.name || '').toLowerCase();
-                    case 'balance': return Number(a.current_balance || 0);
+                    case 'balance': return Number(a.period_balance ?? a.current_balance ?? 0);
                     case 'ret1m': return Number(a.slice_1m ?? -9999);
                     case 'retYtd': return Number(a.slice_ytd ?? -9999);
                     case 'ret1y': return Number(a.slice_1y ?? -9999);
@@ -3625,7 +3630,7 @@
                     case 'maxDd': return Number(a.slice_max_dd ?? -9999);
                     case 'vol': return Number(a.slice_vol ?? -9999);
                     case 'yieldDollars': return Number(a.ttm_passive_income || 0);
-                    default: return Number(a.current_balance || 0);
+                    default: return Number(a.period_balance ?? a.current_balance ?? 0);
                 }
             };
             list.sort((a, b) => {
@@ -3697,7 +3702,7 @@
             accounts.forEach(a => {
                 const opt = document.createElement('option');
                 opt.value = a.id;
-                opt.textContent = `${a.name} (${formatCurrency0(a.current_balance)})`;
+                opt.textContent = `${a.name} (${formatCurrency0(a.period_balance ?? a.current_balance)})`;
                 sel.appendChild(opt);
             });
             sel.value = selectedAccountId;
@@ -3932,7 +3937,7 @@
                             </span>
                         </div>
                     </th>
-                    <td>${formatCurrency0(acc.current_balance)}<span class="cell-sub">${acc.scope_balance_share.toFixed(1)}% of view</span></td>
+                    <td>${formatCurrency0(acc.period_balance ?? acc.current_balance)}<span class="cell-sub">${acc.scope_balance_share.toFixed(1)}% of view</span></td>
                     <td class="${pctClass(acc.slice_1m)}">${renderBeatSpyBadge(cmp?.ret1m)}${formatSignedPct(acc.slice_1m, 2)}</td>
                     <td class="${pctClass(acc.slice_ytd)}">${renderBeatSpyBadge(cmp?.retYtd, fullBenchYtdCount)}${formatSignedPct(acc.slice_ytd, 2)}</td>
                     <td class="${pctClass(acc.slice_1y)}">${acc.slice_1y !== null && acc.slice_1y !== undefined ? renderBeatSpyBadge(cmp?.ret1y, 12) : ''}${formatSignedPct(acc.slice_1y, 2)}</td>
@@ -4345,7 +4350,7 @@
                     ? `${formatSignedPct(alpha, 1)} vs. S&P 500 (${formatSignedPct(alignedBenchStats.periodReturn, 1)}${accBenchIsPartial ? ` · ${escapeHtml(accBenchTag)}` : ''})`
                     : `${acc.return_method_badge} calculation`;
                 calloutEl.innerHTML = [
-                    renderCard('Account Balance', formatCurrency0(acc.current_balance), `${acc.scope_balance_share.toFixed(1)}% of view · ${escapeHtml(acc.tax_bucket_label)}`, 'info'),
+                    renderCard('Account Balance', formatCurrency0(acc.period_balance ?? acc.current_balance), `${acc.scope_balance_share.toFixed(1)}% of view · ${escapeHtml(acc.tax_bucket_label)}`, 'info'),
                     renderCard(acc.slice_is_annualized ? 'Annualized CAGR' : 'Period Return', formatSignedPct(acc.slice_period_return, 2), alphaSub, retCls),
                     renderCard('TTM Passive Income', `${formatCurrency0(acc.ttm_passive_income)}/yr`, `${acc.ttm_yield_percent.toFixed(2)}% yield · ${formatCurrency0(acc.ttm_passive_income / 12)}/mo`, 'positive'),
                     renderCard('Max DD / Volatility', formatPctOrDash(acc.slice_max_dd, 1), `Annualized vol: ${formatPctOrDash(acc.slice_vol, 1)}`, acc.slice_max_dd < -10 ? 'negative' : 'warning')
@@ -4649,16 +4654,16 @@
 
             const ct = getChartThemeColors();
             const eligible = view.accounts.filter(a => a.slice_vol !== null && a.slice_vol !== undefined);
-            const maxBal = Math.max(1, ...eligible.map(a => Number(a.current_balance || 0)));
+            const maxBal = Math.max(1, ...eligible.map(a => Number(a.period_balance ?? a.current_balance ?? 0)));
             const radiusFor = (bal) => 7 + Math.round(Math.sqrt(Math.max(0, bal) / maxBal) * 18);
 
             const taxablePts = eligible.filter(a => a.tax_bucket === 'taxable').map(a => ({
-                x: a.slice_vol, y: a.slice_period_return, r: radiusFor(a.current_balance),
-                accName: a.name, bal: a.current_balance, maxDd: a.slice_max_dd, bucket: a.tax_bucket_label
+                x: a.slice_vol, y: a.slice_period_return, r: radiusFor(a.period_balance ?? a.current_balance),
+                accName: a.name, bal: a.period_balance ?? a.current_balance, maxDd: a.slice_max_dd, bucket: a.tax_bucket_label
             }));
             const retPts = eligible.filter(a => a.tax_bucket !== 'taxable').map(a => ({
-                x: a.slice_vol, y: a.slice_period_return, r: radiusFor(a.current_balance),
-                accName: a.name, bal: a.current_balance, maxDd: a.slice_max_dd, bucket: a.tax_bucket_label
+                x: a.slice_vol, y: a.slice_period_return, r: radiusFor(a.period_balance ?? a.current_balance),
+                accName: a.name, bal: a.period_balance ?? a.current_balance, maxDd: a.slice_max_dd, bucket: a.tax_bucket_label
             }));
 
             const datasets = [];
