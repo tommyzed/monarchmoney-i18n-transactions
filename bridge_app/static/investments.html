@@ -4132,14 +4132,30 @@
                 label: acc.name,
                 data: years.map(y => acc.slice_annual?.[y]?.return_percent ?? null),
                 backgroundColor: palette[idx % palette.length],
-                borderRadius: 4
+                borderRadius: 4,
+                order: 1
             }));
-            if (showBenchmark && years.length > 0) {
+            const benchValues = showBenchmark
+                ? years.map(y => view.benchmark.stats.annualReturns?.[y]?.return_percent ?? null)
+                : [];
+            const hasBenchmarkData = showBenchmark && benchValues.some(v => v !== null && v !== undefined && Number.isFinite(Number(v)));
+            if (hasBenchmarkData) {
                 datasets.push({
+                    type: 'line',
                     label: view.benchmark.isPartial ? `S&P 500 (SPY · ${view.benchmark.coverageTag})` : 'S&P 500 (SPY)',
-                    data: years.map(y => view.benchmark.stats.annualReturns?.[y]?.return_percent ?? null),
-                    backgroundColor: ct.amberLine,
-                    borderRadius: 4,
+                    data: benchValues,
+                    borderColor: ct.amberLine,
+                    backgroundColor: 'transparent',
+                    borderDash: [6, 4],
+                    borderWidth: 2.5,
+                    showLine: false,
+                    pointRadius: 0,
+                    pointHoverRadius: 5,
+                    pointHitRadius: 10,
+                    pointBackgroundColor: ct.amberLine,
+                    pointBorderColor: ct.pointBorder,
+                    pointBorderWidth: 2,
+                    order: 0,
                     isBenchmark: true
                 });
             }
@@ -4149,14 +4165,109 @@
                 ...topAccounts.map(a => a.slice_annual?.[yr]?.months_count || 0)
             );
 
+            const benchmarkHorizontalLinesPlugin = {
+                id: 'benchmarkHorizontalLines',
+                afterDatasetsDraw(chart) {
+                    const benchIdx = chart.data.datasets.findIndex(ds => ds.isBenchmark);
+                    if (benchIdx < 0 || !chart.isDatasetVisible(benchIdx)) return;
+                    const chartArea = chart.chartArea;
+                    const xScale = chart.scales?.x;
+                    const yScale = chart.scales?.y;
+                    if (!chartArea || !xScale || !yScale) return;
+
+                    const benchData = chart.data.datasets[benchIdx].data || [];
+                    const n = years.length;
+                    const slotWidth = chartArea.width / Math.max(1, n);
+                    const ctx2d = chart.ctx;
+
+                    for (let i = 0; i < n; i++) {
+                        const rawVal = benchData[i];
+                        if (rawVal === null || rawVal === undefined || !Number.isFinite(Number(rawVal))) continue;
+                        const val = Number(rawVal);
+                        const yPx = yScale.getPixelForValue(val);
+                        if (!Number.isFinite(yPx) || yPx < chartArea.top - 1 || yPx > chartArea.bottom + 1) continue;
+
+                        let x1, x2;
+                        if (n === 1) {
+                            x1 = chartArea.left;
+                            x2 = chartArea.right;
+                        } else {
+                            const xCenter = xScale.getPixelForValue(i);
+                            const halfSpan = slotWidth * 0.44;
+                            x1 = Math.max(chartArea.left, xCenter - halfSpan);
+                            x2 = Math.min(chartArea.right, xCenter + halfSpan);
+                        }
+
+                        ctx2d.save();
+
+                        // Subtle contrast halo along the dashes so the amber line stays crisp over colored bars
+                        ctx2d.strokeStyle = ct.pointBorder;
+                        ctx2d.lineWidth = 4.5;
+                        ctx2d.globalAlpha = 0.75;
+                        ctx2d.setLineDash([6, 4]);
+                        ctx2d.beginPath();
+                        ctx2d.moveTo(x1, yPx);
+                        ctx2d.lineTo(x2, yPx);
+                        ctx2d.stroke();
+
+                        // Primary dashed benchmark line
+                        ctx2d.strokeStyle = ct.amberLine;
+                        ctx2d.lineWidth = 2.5;
+                        ctx2d.globalAlpha = 1;
+                        ctx2d.setLineDash([6, 4]);
+                        ctx2d.beginPath();
+                        ctx2d.moveTo(x1, yPx);
+                        ctx2d.lineTo(x2, yPx);
+                        ctx2d.stroke();
+
+                        // Compact value pill label if it fits cleanly within the segment
+                        const labelText = n === 1 ? `S&P 500 ${formatSignedPct(val, 1)}` : formatSignedPct(val, 1);
+                        ctx2d.setLineDash([]);
+                        ctx2d.font = "600 10px 'JetBrains Mono', monospace";
+                        const tw = ctx2d.measureText(labelText).width;
+                        const padX = 5, pillH = 16, pillW = tw + padX * 2;
+                        if (pillW <= (x2 - x1) - 4) {
+                            const pillX = Math.max(chartArea.left + 2, Math.min(chartArea.right - pillW - 2, x2 - pillW - 2));
+                            let pillY = yPx - pillH - 4;
+                            if (pillY < chartArea.top + 2) {
+                                pillY = yPx + 4;
+                            }
+                            pillY = Math.max(chartArea.top + 2, Math.min(chartArea.bottom - pillH - 2, pillY));
+
+                            ctx2d.beginPath();
+                            if (typeof ctx2d.roundRect === 'function') {
+                                ctx2d.roundRect(pillX, pillY, pillW, pillH, 4);
+                            } else {
+                                ctx2d.rect(pillX, pillY, pillW, pillH);
+                            }
+                            ctx2d.fillStyle = ct.isLight ? 'rgba(247, 250, 248, 0.92)' : 'rgba(35, 46, 41, 0.92)';
+                            ctx2d.fill();
+                            ctx2d.strokeStyle = ct.amberLine;
+                            ctx2d.lineWidth = 1;
+                            ctx2d.globalAlpha = 0.75;
+                            ctx2d.stroke();
+
+                            ctx2d.globalAlpha = 1;
+                            ctx2d.fillStyle = ct.amberLine;
+                            ctx2d.textAlign = 'center';
+                            ctx2d.textBaseline = 'middle';
+                            ctx2d.fillText(labelText, pillX + pillW / 2, pillY + pillH / 2);
+                        }
+
+                        ctx2d.restore();
+                    }
+                }
+            };
+
             comparisonChartInstance = new Chart(ctx, {
                 type: 'bar',
                 data: { labels: years, datasets },
+                plugins: [benchmarkHorizontalLinesPlugin],
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
                     animation: getChartAnimationOption(),
-                    interaction: { mode: 'nearest', intersect: true },
+                    interaction: { mode: 'index', intersect: false },
                     plugins: {
                         legend: { display: true, labels: { color: ct.legendColor, font: { size: 11 } } },
                         tooltip: {

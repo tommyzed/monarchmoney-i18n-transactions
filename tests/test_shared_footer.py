@@ -82,6 +82,22 @@ def test_investments_page_has_refresh_progress_widget():
     assert "removeAttribute('value')" not in html
 
 
+def test_investments_multi_account_annual_chart_uses_horizontal_dashed_benchmark_line():
+    html = (STATIC / "investments.html").read_text(encoding="utf-8")
+    start = html.index("function renderComparisonChart(")
+    end = html.index("function renderAccountDetailChart(")
+    fn_src = html[start:end]
+
+    assert "benchmarkHorizontalLinesPlugin" in fn_src
+    assert "afterDatasetsDraw(chart)" in fn_src
+    assert "plugins: [benchmarkHorizontalLinesPlugin]" in fn_src
+    assert "showLine: false" in fn_src
+    assert "borderDash: [6, 4]" in fn_src
+    assert "isBenchmark: true" in fn_src
+    assert "type: 'line'" in fn_src
+    assert "interaction: { mode: 'index', intersect: false }" in fn_src
+
+
 def test_net_worth_page_has_refresh_modal_and_progress_widget():
     html = (STATIC / "net_worth.html").read_text(encoding="utf-8")
     assert 'id="refreshModal"' in html
